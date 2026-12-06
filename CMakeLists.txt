@@ -19,6 +19,27 @@ endif()
 find_package(LLVM 18.1 REQUIRED CONFIG)
 message(STATUS "LLVM ${LLVM_PACKAGE_VERSION} found at ${LLVM_DIR}")
 
+# The prebuilt Windows LLVM archive hard-codes the DIA SDK path of the machine that
+# built it (VS2019). Re-point it to the local Visual Studio, or drop it: nzc never uses
+# the PDB/DIA reader, so the library is not needed for linking.
+if(WIN32 AND TARGET LLVMDebugInfoPDB)
+    get_target_property(_pdb_libs LLVMDebugInfoPDB INTERFACE_LINK_LIBRARIES)
+    set(_pdb_fixed "")
+    foreach(_l IN LISTS _pdb_libs)
+        if(_l MATCHES "diaguids\\.lib$" AND NOT EXISTS "${_l}")
+            file(TO_CMAKE_PATH "$ENV{VSINSTALLDIR}" _vs)
+            if(_vs AND EXISTS "${_vs}/DIA SDK/lib/amd64/diaguids.lib")
+                list(APPEND _pdb_fixed "${_vs}/DIA SDK/lib/amd64/diaguids.lib")
+            else()
+                message(STATUS "diaguids.lib not found: linking LLVMDebugInfoPDB without it")
+            endif()
+        else()
+            list(APPEND _pdb_fixed "${_l}")
+        endif()
+    endforeach()
+    set_property(TARGET LLVMDebugInfoPDB PROPERTY INTERFACE_LINK_LIBRARIES "${_pdb_fixed}")
+endif()
+
 include_directories(${LLVM_INCLUDE_DIRS})
 separate_arguments(LLVM_DEFS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 add_definitions(${LLVM_DEFS_LIST})
