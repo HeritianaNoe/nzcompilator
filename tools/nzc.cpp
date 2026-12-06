@@ -49,9 +49,12 @@ static void usage(const char* argv0) {
               << "  -o <file>     Output executable name (default: a.out, a.exe on Windows)\n"
               << "  --emit-ir     Write LLVM IR to <n>.ll\n"
               << "  --emit-obj    Keep object file <n>.o\n"
+              << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  -run          Compile and run immediately\n"
               << "  -h, --help    Show this help\n"
-              << "Environment: NZ_CLANG=<path to clang>  NZ_RUNTIME=<path to nz_runtime.c>\n";
+              << "Environment: NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
+              << "A toolchain placed in <nzc dir>/toolchain (llvm-mingw) is used automatically on Windows,\n"
+              << "so no LLVM / Visual Studio installation is required.\n";
 }
 
 // Directory containing the nzc executable.
@@ -101,6 +104,39 @@ static std::string findClang(const fs::path& binDir) {
     return "";
 }
 
+
+struct Toolchain {
+    std::string clang;   // command line prefix (quoted)
+    std::string triple;  // "" = host default
+    bool bundled = false;
+};
+
+static bool isWindowsTriple(const std::string& t) {
+    return t.find("windows") != std::string::npos || t.find("mingw") != std::string::npos;
+}
+
+// Resolution order: NZ_CLANG, bundled llvm-mingw (Windows host), system clang.
+static Toolchain findToolchain(const fs::path& binDir, const std::string& requestedTriple) {
+    Toolchain tc;
+    tc.triple = requestedTriple;
+    std::error_code ec;
+    if (const char* env = std::getenv("NZ_CLANG")) {
+        tc.clang = quote(std::string(env));
+        return tc;
+    }
+    if (kWindows) {
+        fs::path bundled = binDir / "toolchain" / "bin" / "x86_64-w64-mingw32-clang.exe";
+        if (fs::exists(bundled, ec)) {
+            tc.clang = quote(bundled);
+            tc.bundled = true;
+            if (tc.triple.empty()) tc.triple = "x86_64-w64-windows-gnu";
+            return tc;
+        }
+    }
+    tc.clang = findClang(binDir);
+    return tc;
+}
+
 static fs::path findRuntime(const fs::path& binDir) {
     std::error_code ec;
     if (const char* env = std::getenv("NZ_RUNTIME")) {
@@ -126,6 +162,8 @@ int main(int argc, char** argv) {
 
     std::string inputPath;
     std::string outputName;
+    std::string targetTriple;
+    if (const char* t = std::getenv("NZ_TARGET")) targetTriple = t;
     bool emitObj = false;
     bool runAfter = false;
 
@@ -136,6 +174,8 @@ int main(int argc, char** argv) {
             return 0;
         } else if (arg == "-o" && i + 1 < argc) {
             outputName = argv[++i];
+        } else if (arg == "--target" && i + 1 < argc) {
+            targetTriple = argv[++i];
         } else if (arg == "--emit-ir") {
             // IR is always written; flag kept for compatibility
         } else if (arg == "--emit-obj") {
@@ -155,10 +195,14 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Default output name; on Windows the executable always ends with .exe
-    if (outputName.empty()) outputName = kWindows ? "a.exe" : "a.out";
+    // Resolve the toolchain first: it decides the target (and so the .exe suffix).
+    fs::path binDir = exeDir(argv[0]);
+    Toolchain tc = findToolchain(binDir, targetTriple);
+    const bool winTarget = tc.triple.empty() ? kWindows : isWindowsTriple(tc.triple);
+
+    if (outputName.empty()) outputName = winTarget ? "a.exe" : "a.out";
     fs::path exePath(outputName);
-    if (kWindows && exePath.extension() != ".exe") exePath += ".exe";
+    if (winTarget && exePath.extension() != ".exe") exePath += ".exe";
 
     // Base name for intermediate files (strip a known extension only)
     fs::path basePath(outputName);
@@ -168,8 +212,9 @@ int main(int argc, char** argv) {
             basePath.replace_extension("");
     }
     fs::path irFile = basePath; irFile += ".ll";
-    fs::path objFile = basePath; objFile += kWindows ? ".obj" : ".o";
-    fs::path rtObj = basePath; rtObj += kWindows ? "_rt.obj" : "_rt.o";
+    fs::path objFile = basePath; objFile += ".o";
+    fs::path rtObj = basePath; rtObj += "_rt.o";
+    const std::string targetFlag = tc.triple.empty() ? "" : " --target=" + tc.triple;
 
     try {
         std::string source = readFile(inputPath);
@@ -195,6 +240,7 @@ int main(int argc, char** argv) {
 
         std::cout << "[nzc] Generating LLVM IR...\n";
         Codegen cg("nz_module");
+        if (!tc.triple.empty()) cg.setTargetTriple(tc.triple);
         if (!cg.generate(*unit)) {
             std::cerr << "Code generation failed\n";
             return 1;
@@ -203,14 +249,14 @@ int main(int argc, char** argv) {
         cg.emitIR(irFile.string());
         std::cout << "[nzc] Wrote " << irFile.string() << "\n";
 
-        fs::path binDir = exeDir(argv[0]);
-        std::string clang = findClang(binDir);
+        std::string clang = tc.clang;
         if (clang.empty()) {
-            std::cerr << "Error: clang not found. Install LLVM 18 (https://github.com/llvm/llvm-project/releases)\n"
-                         "       and add its bin directory to PATH, or set NZ_CLANG.\n"
+            std::cerr << "Error: no C compiler/linker found. Place the llvm-mingw toolchain in <nzc dir>/toolchain,\n"
+                         "       or install clang and add it to PATH, or set NZ_CLANG.\n"
                          "       The LLVM IR was written to " << irFile.string() << "\n";
             return 1;
         }
+        if (tc.bundled) std::cout << "[nzc] Using bundled toolchain (no external install needed)\n";
 
         fs::path runtimeSrc = findRuntime(binDir);
         if (runtimeSrc.empty()) {
@@ -220,19 +266,19 @@ int main(int argc, char** argv) {
         }
 
         std::cout << "[nzc] Compiling runtime...\n";
-        if (runCmd(clang + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(rtObj)) != 0) {
+        if (runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(rtObj)) != 0) {
             std::cerr << "Failed to compile runtime\n";
             return 1;
         }
 
         std::cout << "[nzc] Compiling IR to object...\n";
-        if (runCmd(clang + " -O2 -Wno-override-module -c " + quote(irFile) + " -o " + quote(objFile)) != 0) {
+        if (runCmd(clang + targetFlag + " -O2 -Wno-override-module -c " + quote(irFile) + " -o " + quote(objFile)) != 0) {
             std::cerr << "Failed to compile IR\n";
             return 1;
         }
 
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
-        if (runCmd(clang + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath)) != 0) {
+        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath)) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }
@@ -244,7 +290,9 @@ int main(int argc, char** argv) {
 
         std::cout << "[nzc] Success -> " << exePath.string() << "\n";
 
-        if (runAfter) {
+        if (runAfter && winTarget != kWindows) {
+            std::cout << "[nzc] Cross-compiled: not running on this host.\n";
+        } else if (runAfter) {
             std::cout << "[nzc] Running...\n";
             fs::path abs = fs::absolute(exePath, ec);
             return runCmd(quote(abs));

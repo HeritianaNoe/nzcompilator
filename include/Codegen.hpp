@@ -27,6 +27,8 @@ public:
 
     // Emit LLVM IR text to file or stdout
     bool emitIR(const std::string& filename = "");
+    /// Override the target triple written in the IR (default: host triple).
+    void setTargetTriple(const std::string& triple) { targetTriple_ = triple; }
 
     // Emit object file (.o) via TargetMachine (simple path)
     bool emitObject(const std::string& filename);
@@ -35,6 +37,7 @@ public:
     void dump() { module_->print(llvm::outs(), nullptr); }
 
 private:
+    std::string targetTriple_;
     std::unique_ptr<llvm::LLVMContext> context_;
     std::unique_ptr<llvm::Module> module_;
     std::unique_ptr<llvm::IRBuilder<>> builder_;

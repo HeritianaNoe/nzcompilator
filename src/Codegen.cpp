@@ -700,7 +700,7 @@ llvm::Value* Codegen::genTernary(TernaryExpr* t) {
 bool Codegen::emitIR(const std::string& filename) {
     // Tag the module with the host triple (x86_64-pc-windows-msvc on Windows,
     // x86_64-pc-linux-gnu on Linux) so clang produces the right ABI/object format.
-    module_->setTargetTriple(llvm::sys::getDefaultTargetTriple());
+    module_->setTargetTriple(targetTriple_.empty() ? llvm::sys::getDefaultTargetTriple() : targetTriple_);
     if (filename.empty()) {
         module_->print(llvm::outs(), nullptr);
         return true;

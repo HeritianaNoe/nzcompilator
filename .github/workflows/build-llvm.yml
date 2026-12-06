@@ -9,6 +9,7 @@ on:
 
 env:
   LLVM_VERSION: "18.1.8"
+  LLVM_MINGW_TAG: "20240619"   # llvm-mingw built on LLVM 18.1.8
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -56,21 +57,51 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Package compiler
+      - name: Cache llvm-mingw toolchain (bundled with nzc.exe)
+        id: cache-mingw
+        uses: actions/cache@v4
+        with:
+          path: llvm-mingw
+          key: llvm-mingw-${{ env.LLVM_MINGW_TAG }}-ucrt-x86_64-v1
+
+      - name: Download llvm-mingw (clang + lld + Windows CRT, self-contained)
+        if: steps.cache-mingw.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/llvm-mingw-$env:LLVM_MINGW_TAG-ucrt-x86_64.zip"
+          curl.exe -L --fail --retry 3 -o mingw.zip $url
+          New-Item -ItemType Directory -Force -Path llvm-mingw | Out-Null
+          tar -xf mingw.zip -C llvm-mingw --strip-components=1
+          Remove-Item mingw.zip
+
+      - name: Package standalone compiler (nzc.exe + toolchain + runtime)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist\runtime, dist\examples | Out-Null
           Copy-Item build\nzc.exe dist\
           Copy-Item runtime\nz_runtime.c, runtime\nz_runtime.h dist\runtime\
           Copy-Item examples\hello.nz dist\examples\
+          # Toolchain: keep only what is needed for x86_64 Windows targets
+          Copy-Item -Recurse llvm-mingw dist\toolchain
+          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
+            Remove-Item -Recurse -Force "dist\toolchain\$d" -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem dist\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+          # App-local Visual C++ runtime so nzc.exe runs on a clean machine
+          foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
+            Copy-Item "$env:WINDIR\System32\$dll" dist\ -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem dist | Format-Table Name, Length
 
-      - name: Compile and run examples/hello.nz with nzc.exe
+      - name: Test on a clean PATH (no LLVM, no clang, no Visual Studio tools)
         shell: pwsh
         run: |
-          $env:PATH = "C:\llvm\bin;$env:PATH"
+          $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
+          where.exe clang 2>$null; if ($LASTEXITCODE -eq 0) { Write-Error "clang unexpectedly on PATH"; exit 1 }
           .\dist\nzc.exe examples\hello.nz -o hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\hello.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item hello.exe dist\examples\hello.exe
 
       - name: Upload nzc-windows-x64

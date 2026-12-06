@@ -8,16 +8,19 @@ Compiler for the **`.nz`** language — C++ frontend + LLVM backend + C runtime.
 
 ## Quick start
 
-### Windows (nzc.exe)
+### Windows (nzc.exe) - standalone
 
-Download the `nzc-windows-x64` artifact from GitHub Actions, then install
-[LLVM 18](https://github.com/llvm/llvm-project/releases) (provides `clang`) and
-Visual Studio Build Tools (linker + Windows SDK). Keep `runtime\` next to `nzc.exe`.
+Download the `nzc-windows-x64` artifact from GitHub Actions and unzip it. It is self-contained:
+`nzc.exe` + `toolchain\` (llvm-mingw: clang, lld, Windows CRT) + `runtime\`. No LLVM or
+Visual Studio installation is required.
 
 ```bat
 nzc.exe examples\hello.nz -o hello.exe
 hello.exe
 ```
+
+Generated programs only depend on Windows 10/11 system DLLs (KERNEL32, UCRT).
+Cross-compile from any OS with `--target x86_64-w64-windows-gnu`.
 
 Build from source (needs LLVM 18.1.x with CMake files, e.g. the
 `clang+llvm-18.1.8-x86_64-pc-windows-msvc` archive extracted to `C:\llvm`):
