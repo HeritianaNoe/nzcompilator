@@ -1,0 +1,24 @@
+// hello.nz – simple demo for nz-compiler Step 5
+
+void main() {
+    write("Hello from .nz language!");
+
+    int x = 10;
+    int y = 32;
+    int sum = x + y;
+    write(sum);
+
+    if (sum > 40) {
+        write("sum is big");
+    } else {
+        write("sum is small");
+    }
+
+    int[] nums = {};
+    nums.push(1);
+    nums.push(2);
+    nums.push(3);
+    write(nums.length);
+
+    write("Done.");
+}

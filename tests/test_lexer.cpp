@@ -1,0 +1,124 @@
+#include "Lexer.hpp"
+#include <iostream>
+#include <cassert>
+#include <vector>
+#include <string>
+
+using namespace nz;
+
+void printToken(const Token& t) {
+    std::cout << tokenTypeName(t.type) << "  \"" << t.lexeme << "\""
+              << "  (line " << t.line << ":" << t.column << ")";
+    if (t.hasInterpolation) std::cout << "  [interp]";
+    std::cout << "\n";
+}
+
+int main() {
+    const char* source = R"(
+// Comment line
+/* multi
+   line */
+import "std.nz";
+
+class Personne {
+    string nom;
+    int age = 20;
+
+    Personne(string n, int a = 20) {
+        this.nom = n;
+        this.age = a;
+    }
+
+    string getNom() => nom;
+    void setNom(string n) => nom = n;
+}
+
+void main() {
+    Personne p = Personne("Rakoto", 25);
+    write("Nom: {p.nom}, Age: {p.age}");
+    int[] t = {};
+    t.push(10);
+    if (t.length > 0) {
+        write("ok");
+    }
+}
+)";
+
+    Lexer lexer(source);
+    std::vector<Token> tokens;
+
+    std::cout << "=== Token stream ===\n";
+    while (true) {
+        Token t = lexer.nextToken();
+        tokens.push_back(t);
+        printToken(t);
+        if (t.type == TokenType::Eof || t.type == TokenType::Error) break;
+    }
+
+    // Quick assertions
+    assert(!tokens.empty());
+    assert(tokens.back().type == TokenType::Eof);
+
+    // First real token should be import
+    bool foundImport = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::KwImport) {
+            foundImport = true;
+            break;
+        }
+    }
+    assert(foundImport && "Expected 'import' keyword");
+
+    // String literal "std.nz"
+    bool foundStd = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::StringLiteral && t.lexeme == "std.nz") {
+            foundStd = true;
+            break;
+        }
+    }
+    assert(foundStd && "Expected string literal \"std.nz\"");
+
+    // class keyword
+    bool foundClass = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::KwClass) {
+            foundClass = true;
+            break;
+        }
+    }
+    assert(foundClass && "Expected 'class' keyword");
+
+    // Arrow =>
+    bool foundArrow = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::Arrow) {
+            foundArrow = true;
+            break;
+        }
+    }
+    assert(foundArrow && "Expected '=>' token");
+
+    // String with interpolation
+    bool foundInterp = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::StringLiteral && t.hasInterpolation) {
+            foundInterp = true;
+            break;
+        }
+    }
+    assert(foundInterp && "Expected interpolated string");
+
+    // Identifiers
+    bool foundPersonne = false;
+    for (const auto& t : tokens) {
+        if (t.type == TokenType::Ident && t.lexeme == "Personne") {
+            foundPersonne = true;
+            break;
+        }
+    }
+    assert(foundPersonne && "Expected identifier Personne");
+
+    std::cout << "\n✅ All lexer unit tests passed (" << tokens.size() << " tokens).\n";
+    return 0;
+}
