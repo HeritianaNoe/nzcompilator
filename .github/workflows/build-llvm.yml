@@ -1,0 +1,37 @@
+name: Build C with LLVM
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install LLVM (Clang & LLD)
+        shell: pwsh
+        run: |
+          winget install --id LLVM.LLVM -e --silent --accept-source-agreements --accept-package-agreements
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          if (Test-Path $llvmBin) {
+            echo "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
+      - name: Compile main.c to program.exe
+        shell: cmd
+        run: |
+          clang -O2 -Wall -Wextra main.c -o program.exe
+
+      - name: Upload Windows .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: program-windows-x64
+          path: program.exe
+          if-no-files-found: error
