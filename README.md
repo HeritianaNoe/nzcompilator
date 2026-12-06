@@ -1,30 +1,25 @@
 # nz-compiler
 
-**Compiler for the `.nz` programming language** — C++20 frontend + LLVM backend.
+Compiler for the **`.nz`** language — C++ frontend + LLVM backend + C runtime.
 
-**Status: Step 5 – Runtime, dynamic arrays, executable**
+**Status: Step 5+ (interpolation, vtables slot, string[], refcount GC)**
 
 ---
 
 ## Quick start
 
 ```bash
-# Dependencies (Ubuntu)
 sudo apt install llvm-18-dev clang-18 cmake
-
-# Build
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-
-# Compile & run a program
-./build/nzc examples/hello.nz -o hello -run
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+./build/nzc examples/hello.nz -o hello
+./hello
 ```
 
-Expected output of `hello.nz`:
-
+Output:
 ```
 Hello from .nz language!
 42
+sum = 42
 sum is big
 3
 Done.
@@ -32,69 +27,51 @@ Done.
 
 ---
 
+## New in this iteration
+
+| Feature | Description |
+|---------|-------------|
+| **String interpolation** | `"sum = {sum}"` → runtime concat (`nz_str_concat` + `nz_str_from_int`) |
+| **string[]** | Dynamic string arrays in runtime (`nz_str_array_*`) |
+| **Refcount GC** | `NzObject` header + `nz_retain` / `nz_release` on arrays |
+| **Vtable slot** | Every class struct starts with a vtable pointer field |
+| **Runtime** | Unified helpers for write, arrays, strings |
+
+---
+
 ## Pipeline
 
 ```
-.nz source
-   ↓ Lexer
-   ↓ Parser → AST
-   ↓ Semantic Analyzer (types, scopes, override, implements…)
-   ↓ LLVM IR Codegen
-   ↓ clang + nz_runtime
-   → native executable
+.nz → Lexer → Parser → Semantic → LLVM IR → clang + nz_runtime → executable
+```
+
+Driver: `nzc input.nz [-o out] [--emit-ir] [-run]`
+
+---
+
+## Layout
+
+```
+include/   AST, Lexer, Parser, Semantic, Codegen, Symbol, Token
+src/
+runtime/   nz_runtime.c / .h
+tools/nzc.cpp
+examples/hello.nz
+tests/
 ```
 
 ---
 
-## Language features supported
+## Roadmap
 
-| Feature | Status |
-|---------|--------|
-| `int`, `bool`, `double`, `string` | ✅ |
-| `int[]` dynamic arrays (`.push`, `.length`, `.isEmpty`) | ✅ |
-| `write(...)` | ✅ (via runtime) |
-| `if` / `else`, `while`, `for` | ✅ |
-| Classes, constructors, methods | ✅ (basic layout + ctor) |
-| `extends` / `implements` / `override` (semantic checks) | ✅ |
-| Expression-bodied members (`=>`) | ✅ (parser + semantic) |
-| String interpolation `{expr}` | 🔶 marked by lexer; full lowering in progress |
-| Vtables / virtual dispatch | 🔶 structure ready, full impl next |
-| Modules (`import`) | 🔶 circular detection done |
-
----
-
-## Project layout
-
-```
-nz-compiler/
-├── include/          Token, Lexer, AST, Parser, Symbol, Semantic, Codegen
-├── src/
-├── runtime/          nz_runtime.c / .h  (arrays, write, strings)
-├── tools/nzc.cpp     Compiler driver
-├── examples/hello.nz
-├── tests/
-└── CMakeLists.txt
-```
-
----
-
-## Driver options
-
-```
-nzc input.nz [-o out] [--emit-ir] [--emit-obj] [-run]
-```
-
----
-
-## Roadmap completed
-
-| Step | Component | Status |
-|------|-----------|--------|
-| 1 | Lexer + Tokens | ✅ |
-| 2 | AST + Recursive-descent Parser | ✅ |
-| 3 | Semantic Analyzer / Type Checker | ✅ |
-| 4 | LLVM IR Codegen | ✅ |
-| 5 | Runtime + arrays + executable | ✅ |
+| Step | Status |
+|------|--------|
+| 1 Lexer | ✅ |
+| 2 AST + Parser | ✅ |
+| 3 Semantic Analyzer | ✅ |
+| 4 LLVM IR Codegen | ✅ |
+| 5 Runtime + executable | ✅ |
+| 5+ Interpolation, vtable slot, string[], refcount | ✅ |
 
 ---
 

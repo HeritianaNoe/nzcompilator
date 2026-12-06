@@ -1,4 +1,4 @@
-// hello.nz – simple demo for nz-compiler Step 5
+// hello.nz – interpolation + arrays demo
 
 void main() {
     write("Hello from .nz language!");
@@ -7,6 +7,8 @@ void main() {
     int y = 32;
     int sum = x + y;
     write(sum);
+
+    write("sum = {sum}");
 
     if (sum > 40) {
         write("sum is big");

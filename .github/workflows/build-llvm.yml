@@ -9,52 +9,34 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install full LLVM (headers + libs + llvm-config)
-        uses: yasuo-ozu/llvm-full@v1
-        id: llvm
-        with:
-          version: "18.1.8"
-
-      - name: Compile NZ compiler (program.exe)
-        shell: pwsh
+      - name: Install LLVM 18, clang and CMake
         run: |
-          $llvmBin = "${{ steps.llvm.outputs.prefix }}\bin"
-          $env:PATH = "$llvmBin;$env:PATH"
+          sudo apt-get update
+          sudo apt-get install -y llvm-18-dev clang-18 cmake
 
-          $llvmInc = & "$llvmBin\llvm-config.exe" --includedir
-          $llvmLibFiles = (& "$llvmBin\llvm-config.exe" --libfiles core bitwriter analysis) -split '\s+'
-          $sysLibs      = (& "$llvmBin\llvm-config.exe" --system-libs) -split '\s+'
-
-          clang -std=c17 -O2 -Wall -Wextra `
-            "-I$llvmInc" `
-            main.c nz_lexer.c nz_ast.c nz_parser.c nz_sema.c nz_codegen.c `
-            @llvmLibFiles @sysLibs `
-            -o program.exe
-
-      - name: Compile runtime and run test.nz
-        shell: pwsh
+      - name: Build nzc and tests
         run: |
-          $llvmBin = "${{ steps.llvm.outputs.prefix }}\bin"
-          $env:PATH = "$llvmBin;$env:PATH"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
 
-          clang -std=c17 -O2 -Wall -Wextra -c nz_runtime.c -o nz_runtime.o
-          .\program.exe test.nz -o test.ll --bc test.bc
-          clang -O2 test.ll nz_runtime.o -o test_app.exe
-          .\test_app.exe
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Compile and run examples/hello.nz
+        run: ./build/nzc examples/hello.nz -o hello -run
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nz-compiler-windows-x64
+          name: nz-compiler-linux-x64
           path: |
-            program.exe
-            test_app.exe
-            test.ll
-            test.bc
+            build/nzc
+            hello
+            hello.ll
           if-no-files-found: error

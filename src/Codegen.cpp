@@ -75,6 +75,14 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_int_array_get", llvm::FunctionType::get(i32, {ptrTy(), i32}, false));
     declare("nz_str_concat", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_str_from_int", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_str_from_double", llvm::FunctionType::get(i8p, {doubleTy()}, false));
+    declare("nz_str_from_bool", llvm::FunctionType::get(i8p, {boolTy()}, false));
+    declare("nz_str_dup", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
+    declare("nz_str_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i8p}, false));
+    declare("nz_str_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
+    declare("nz_retain", llvm::FunctionType::get(voidT, {ptrTy()}, false));
+    declare("nz_release", llvm::FunctionType::get(voidT, {ptrTy()}, false));
 }
 
 llvm::Value* Codegen::getOrCreateString(const std::string& s) {
@@ -96,13 +104,14 @@ bool Codegen::generate(CompilationUnit& unit) {
             auto* cls = static_cast<ClassDecl*>(d.get());
             // Simple layout: all fields as i32 / ptr for now (can refine later)
             std::vector<llvm::Type*> fieldTys;
+            // First field: vtable pointer (for virtual dispatch)
+            fieldTys.push_back(ptrTy());
             for (auto& m : cls->members) {
                 if (m->kind == DeclKind::Field) {
                     auto* f = static_cast<FieldDecl*>(m.get());
                     fieldTys.push_back(toLLVMType(f->type));
                 }
             }
-            if (fieldTys.empty()) fieldTys.push_back(intTy()); // at least one field
             auto* st = llvm::StructType::create(*context_, fieldTys, cls->name);
             classTypes_[cls->name] = st;
         }
@@ -431,6 +440,36 @@ llvm::Value* Codegen::genExpr(Expr* e) {
     }
 }
 
+
+// Split an interpolated string like "Hello {name}, age {age}" into
+ // alternating literal / expression-name parts and build a concat chain.
+static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s) {
+    std::vector<std::pair<bool, std::string>> parts; // false=lit, true=ident
+    std::string cur;
+    bool inBrace = false;
+    for (size_t i = 0; i < s.size(); ++i) {
+        char ch = s[i];
+        if (!inBrace) {
+            if (ch == '{') {
+                if (!cur.empty()) { parts.push_back({false, cur}); cur.clear(); }
+                inBrace = true;
+            } else {
+                cur.push_back(ch);
+            }
+        } else {
+            if (ch == '}') {
+                parts.push_back({true, cur});
+                cur.clear();
+                inBrace = false;
+            } else {
+                cur.push_back(ch);
+            }
+        }
+    }
+    if (!cur.empty()) parts.push_back({false, cur});
+    return parts;
+}
+
 llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
     switch (lit->litKind) {
         case LiteralExpr::LitKind::Int:
@@ -439,8 +478,46 @@ llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
             return llvm::ConstantFP::get(doubleTy(), std::stod(lit->value));
         case LiteralExpr::LitKind::Bool:
             return llvm::ConstantInt::get(boolTy(), lit->value == "true" ? 1 : 0);
-        case LiteralExpr::LitKind::String:
-            return getOrCreateString(lit->value);
+        case LiteralExpr::LitKind::String: {
+            if (!lit->hasInterpolation) {
+                return getOrCreateString(lit->value);
+            }
+            // Build concat chain: lit + to_str(var) + lit + ...
+            auto parts = splitInterpolation(lit->value);
+            llvm::Value* result = nullptr;
+            auto* concatFn = module_->getFunction("nz_str_concat");
+            auto* fromInt = module_->getFunction("nz_str_from_int");
+            auto* dupFn = module_->getFunction("nz_str_dup");
+            for (auto& [isExpr, text] : parts) {
+                llvm::Value* piece = nullptr;
+                if (!isExpr) {
+                    piece = getOrCreateString(text);
+                } else {
+                    // Look up identifier in namedValues
+                    auto it = namedValues_.find(text);
+                    if (it != namedValues_.end()) {
+                        llvm::Type* loadTy = intTy();
+                        if (auto* ai = llvm::dyn_cast<llvm::AllocaInst>(it->second))
+                            loadTy = ai->getAllocatedType();
+                        llvm::Value* loaded = builder_->CreateLoad(loadTy, it->second, text);
+                        if (loadTy->isIntegerTy(32) && fromInt)
+                            piece = builder_->CreateCall(fromInt, {loaded});
+                        else if (loadTy->isPointerTy())
+                            piece = loaded;
+                        else
+                            piece = getOrCreateString("?");
+                    } else {
+                        piece = getOrCreateString("{" + text + "}");
+                    }
+                }
+                if (!result) {
+                    result = piece;
+                } else if (concatFn && piece) {
+                    result = builder_->CreateCall(concatFn, {result, piece}, "istr");
+                }
+            }
+            return result ? result : getOrCreateString(lit->value);
+        }
         case LiteralExpr::LitKind::Null:
             return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
     }
