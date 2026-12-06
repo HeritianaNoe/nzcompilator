@@ -46,9 +46,11 @@ jobs:
       - name: Configure
         shell: pwsh
         run: |
+          # Use MSVC cl.exe: the Visual Studio STL on the runner requires clang >= 22,
+          # which is newer than the LLVM 18 headers/libs we link against.
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_C_COMPILER=C:/llvm/bin/clang-cl.exe `
-            -DCMAKE_CXX_COMPILER=C:/llvm/bin/clang-cl.exe `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl `
             -DLLVM_DIR=C:/llvm/lib/cmake/llvm
 
       - name: Build nzc.exe and tests
@@ -74,41 +76,55 @@ jobs:
           tar -xf mingw.zip -C llvm-mingw --strip-components=1
           Remove-Item mingw.zip
 
-      - name: Package standalone compiler (nzc.exe + toolchain + runtime)
+      - name: Package nzc.exe (small) and the toolchain (separate zip)
         shell: pwsh
         run: |
+          # 1) compiler: nzc.exe + runtime + examples + app-local VC++ runtime
           New-Item -ItemType Directory -Force -Path dist\runtime, dist\examples | Out-Null
           Copy-Item build\nzc.exe dist\
           Copy-Item runtime\nz_runtime.c, runtime\nz_runtime.h dist\runtime\
           Copy-Item examples\hello.nz dist\examples\
-          # Toolchain: keep only what is needed for x86_64 Windows targets
-          Copy-Item -Recurse llvm-mingw dist\toolchain
-          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
-            Remove-Item -Recurse -Force "dist\toolchain\$d" -ErrorAction SilentlyContinue
-          }
-          Get-ChildItem dist\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
-          # App-local Visual C++ runtime so nzc.exe runs on a clean machine
           foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
             Copy-Item "$env:WINDIR\System32\$dll" dist\ -ErrorAction SilentlyContinue
           }
-          Get-ChildItem dist | Format-Table Name, Length
+          # 2) toolchain: clang + lld + Windows CRT, x86_64 only. Zip root = "toolchain\"
+          New-Item -ItemType Directory -Force -Path toolchain-dist | Out-Null
+          Copy-Item -Recurse llvm-mingw toolchain-dist\toolchain
+          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
+            Remove-Item -Recurse -Force "toolchain-dist\toolchain\$d" -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem toolchain-dist\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
 
       - name: Test on a clean PATH (no LLVM, no clang, no Visual Studio tools)
         shell: pwsh
         run: |
+          # Simulate the user: unzip both archives into the same folder
+          New-Item -ItemType Directory -Force -Path usertest | Out-Null
+          Copy-Item -Recurse dist\* usertest\
+          Copy-Item -Recurse toolchain-dist\toolchain usertest\toolchain
           $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
           where.exe clang 2>$null; if ($LASTEXITCODE -eq 0) { Write-Error "clang unexpectedly on PATH"; exit 1 }
-          .\dist\nzc.exe examples\hello.nz -o hello.exe
+          Push-Location usertest
+          .\nzc.exe examples\hello.nz -o hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Copy-Item hello.exe dist\examples\hello.exe
+          Pop-Location
+          Copy-Item usertest\hello.exe dist\examples\hello.exe
 
-      - name: Upload nzc-windows-x64
+      - name: Upload nzc-windows-x64 (nzc.exe, small)
         uses: actions/upload-artifact@v4
         with:
           name: nzc-windows-x64
           path: dist
+          if-no-files-found: error
+
+      - name: Upload nzc-toolchain-windows-x64 (clang + lld, unzip next to nzc.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nzc-toolchain-windows-x64
+          path: toolchain-dist
+          compression-level: 9
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------

@@ -52,9 +52,9 @@ static void usage(const char* argv0) {
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  -run          Compile and run immediately\n"
               << "  -h, --help    Show this help\n"
-              << "Environment: NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
-              << "A toolchain placed in <nzc dir>/toolchain (llvm-mingw) is used automatically on Windows,\n"
-              << "so no LLVM / Visual Studio installation is required.\n";
+              << "Environment: NZ_TOOLCHAIN=<dir> NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
+              << "The toolchain zip (llvm-mingw) unpacked in <nzc dir>/toolchain is used automatically on\n"
+              << "Windows, so no LLVM / Visual Studio installation is required.\n";
 }
 
 // Directory containing the nzc executable.
@@ -125,12 +125,20 @@ static Toolchain findToolchain(const fs::path& binDir, const std::string& reques
         return tc;
     }
     if (kWindows) {
-        fs::path bundled = binDir / "toolchain" / "bin" / "x86_64-w64-mingw32-clang.exe";
-        if (fs::exists(bundled, ec)) {
-            tc.clang = quote(bundled);
-            tc.bundled = true;
-            if (tc.triple.empty()) tc.triple = "x86_64-w64-windows-gnu";
-            return tc;
+        // Toolchain zip (llvm-mingw: clang + lld) unpacked as "toolchain\\" next to nzc.exe,
+        // one level up, or anywhere pointed to by NZ_TOOLCHAIN.
+        std::vector<fs::path> roots;
+        if (const char* r = std::getenv("NZ_TOOLCHAIN")) roots.push_back(r);
+        roots.push_back(binDir / "toolchain");
+        roots.push_back(binDir / ".." / "toolchain");
+        for (auto& root : roots) {
+            fs::path bundled = root / "bin" / "x86_64-w64-mingw32-clang.exe";
+            if (fs::exists(bundled, ec)) {
+                tc.clang = quote(bundled);
+                tc.bundled = true;
+                if (tc.triple.empty()) tc.triple = "x86_64-w64-windows-gnu";
+                return tc;
+            }
         }
     }
     tc.clang = findClang(binDir);
@@ -251,8 +259,8 @@ int main(int argc, char** argv) {
 
         std::string clang = tc.clang;
         if (clang.empty()) {
-            std::cerr << "Error: no C compiler/linker found. Place the llvm-mingw toolchain in <nzc dir>/toolchain,\n"
-                         "       or install clang and add it to PATH, or set NZ_CLANG.\n"
+            std::cerr << "Error: no clang/lld found. Unzip nzc-toolchain-windows-x64.zip next to nzc.exe (creates .\\toolchain),\n"
+                         "       or install clang and add it to PATH, or set NZ_CLANG / NZ_TOOLCHAIN.\n"
                          "       The LLVM IR was written to " << irFile.string() << "\n";
             return 1;
         }

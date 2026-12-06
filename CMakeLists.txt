@@ -47,8 +47,8 @@ add_definitions(${LLVM_DEFS_LIST})
 # "native" pulls in the code generator of the host target (x86, aarch64...)
 llvm_map_components_to_libnames(NZ_LLVM_LIBS core support bitwriter analysis passes native)
 
-if(MSVC) # cl.exe and clang-cl
-    add_compile_options(/EHsc /GR- /utf-8 /permissive-)
+if(MSVC) # cl.exe (CI) or clang-cl
+    add_compile_options(/EHsc /GR- /utf-8 /permissive- $<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>)
     add_definitions(-DNOMINMAX -DWIN32_LEAN_AND_MEAN)
 else()
     add_definitions(-D_GNU_SOURCE)

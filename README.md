@@ -8,10 +8,16 @@ Compiler for the **`.nz`** language — C++ frontend + LLVM backend + C runtime.
 
 ## Quick start
 
-### Windows (nzc.exe) - standalone
+### Windows (nzc.exe)
 
-Download the `nzc-windows-x64` artifact from GitHub Actions and unzip it. It is self-contained:
-`nzc.exe` + `toolchain\` (llvm-mingw: clang, lld, Windows CRT) + `runtime\`. No LLVM or
+Two downloads from GitHub Actions (artifacts):
+
+| Zip | Content |
+|-----|---------|
+| `nzc-windows-x64` | `nzc.exe`, `runtime\`, `examples\` (small) |
+| `nzc-toolchain-windows-x64` | `toolchain\` = clang + lld + Windows CRT (llvm-mingw) |
+
+Unzip both into the **same folder** (so that `toolchain\` sits next to `nzc.exe`). No LLVM or
 Visual Studio installation is required.
 
 ```bat
@@ -19,14 +25,15 @@ nzc.exe examples\hello.nz -o hello.exe
 hello.exe
 ```
 
-Generated programs only depend on Windows 10/11 system DLLs (KERNEL32, UCRT).
+The toolchain zip is downloaded once and can be shared by several versions of `nzc.exe`
+(`NZ_TOOLCHAIN=<dir>`). Generated programs only depend on Windows 10/11 system DLLs.
 Cross-compile from any OS with `--target x86_64-w64-windows-gnu`.
 
 Build from source (needs LLVM 18.1.x with CMake files, e.g. the
 `clang+llvm-18.1.8-x86_64-pc-windows-msvc` archive extracted to `C:\llvm`):
 
 ```bat
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=C:/llvm/bin/clang-cl.exe -DCMAKE_CXX_COMPILER=C:/llvm/bin/clang-cl.exe -DLLVM_DIR=C:/llvm/lib/cmake/llvm
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DLLVM_DIR=C:/llvm/lib/cmake/llvm
 cmake --build build
 ```
 
