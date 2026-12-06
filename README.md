@@ -8,12 +8,37 @@ Compiler for the **`.nz`** language — C++ frontend + LLVM backend + C runtime.
 
 ## Quick start
 
+### Windows (nzc.exe)
+
+Download the `nzc-windows-x64` artifact from GitHub Actions, then install
+[LLVM 18](https://github.com/llvm/llvm-project/releases) (provides `clang`) and
+Visual Studio Build Tools (linker + Windows SDK). Keep `runtime\` next to `nzc.exe`.
+
+```bat
+nzc.exe examples\hello.nz -o hello.exe
+hello.exe
+```
+
+Build from source (needs LLVM 18.1.x with CMake files, e.g. the
+`clang+llvm-18.1.8-x86_64-pc-windows-msvc` archive extracted to `C:\llvm`):
+
+```bat
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=C:/llvm/bin/clang-cl.exe -DCMAKE_CXX_COMPILER=C:/llvm/bin/clang-cl.exe -DLLVM_DIR=C:/llvm/lib/cmake/llvm
+cmake --build build
+```
+
+### Linux
+
 ```bash
-sudo apt install llvm-18-dev clang-18 cmake
+sudo apt install llvm-18-dev clang-18 cmake libzstd-dev
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 ./build/nzc examples/hello.nz -o hello
 ./hello
 ```
+
+Environment: `NZ_CLANG` (path to clang), `NZ_RUNTIME` (path to `nz_runtime.c`).
+
+---
 
 Output:
 ```
