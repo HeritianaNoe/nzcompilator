@@ -15,43 +15,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install LLVM (Clang, LLD & LLVM C API)
-        shell: pwsh
-        run: |
-          winget install --id LLVM.LLVM -e --silent --accept-source-agreements --accept-package-agreements
-          $llvmBin = "C:\Program Files\LLVM\bin"
-          if (-not (Test-Path "$llvmBin\clang.exe")) {
-            throw "clang.exe not found in $llvmBin"
-          }
-          echo "$llvmBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install full LLVM (headers + libs + llvm-config)
+        uses: yasuo-ozu/llvm-full@v1
+        id: llvm
+        with:
+          version: "18.1.8"   # na "20.1.8" / "21.1.4" raha tianao vaovao kokoa
+          # directory: ${{ runner.temp }}/llvm   # optional
 
       - name: Compile NZ compiler (program.exe)
         shell: pwsh
         run: |
-          $llvmDir = "C:\Program Files\LLVM"
-          $llvmBin = "$llvmDir\bin"
-          $llvmInc = "$llvmDir\include"
-          $llvmLibDir = "$llvmDir\lib"
+          $llvmBin = "${{ steps.llvm.outputs.prefix }}/bin"
+          $llvmInc = & "$llvmBin/llvm-config.exe" --includedir
+          $llvmLibFiles = & "$llvmBin/llvm-config.exe" --libfiles core bitwriter analysis
+          $sysLibs = & "$llvmBin/llvm-config.exe" --system-libs
 
-          if (-not (Test-Path $llvmLibDir)) {
-            throw "LLVM lib directory not found at $llvmLibDir"
-          }
+          # Ataovy antoka fa ao amin'ny PATH ny clang
+          $env:PATH = "$llvmBin;$env:PATH"
 
-          $libs = Get-ChildItem -Path $llvmLibDir -Filter "*.lib" | ForEach-Object { $_.FullName }
-
-          & "$llvmBin\clang.exe" -std=c17 -O2 -Wall -Wextra `
+          clang -std=c17 -O2 -Wall -Wextra `
             "-I$llvmInc" `
             main.c nz_lexer.c nz_ast.c nz_parser.c nz_sema.c nz_codegen.c `
-            $libs `
+            $llvmLibFiles $sysLibs `
             -o program.exe
 
       - name: Compile runtime and run test.nz
         shell: pwsh
         run: |
-          $clang = "C:\Program Files\LLVM\bin\clang.exe"
-          & $clang -std=c17 -O2 -Wall -Wextra -c nz_runtime.c -o nz_runtime.o
+          $llvmBin = "${{ steps.llvm.outputs.prefix }}/bin"
+          $env:PATH = "$llvmBin;$env:PATH"
+
+          clang -std=c17 -O2 -Wall -Wextra -c nz_runtime.c -o nz_runtime.o
           .\program.exe test.nz -o test.ll --bc test.bc
-          & $clang -O2 test.ll nz_runtime.o -o test_app.exe
+          clang -O2 test.ll nz_runtime.o -o test_app.exe
           .\test_app.exe
 
       - name: Upload build artifacts
