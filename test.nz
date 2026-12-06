@@ -1,0 +1,109 @@
+interface Animal {
+    void soratra();
+}
+
+struct map {
+    string nom;
+    int age;
+}
+
+class Personne {
+    string nom;
+    int age;
+
+    Personne() {
+        this.nom = "Tsy fantatra";
+        this.age = 20;
+    }
+
+    Personne(nom, age=20) {
+        this.nom = nom;
+        this.age = age;
+    }
+
+    string getNom => nom;
+    void setNom(string n) => nom = n;
+
+    int doubelAge() {
+        return this.age * 2;
+    }
+
+    interface NestedGreeter {
+        void greet();
+    }
+}
+
+class Chien extends Animal {
+    string anarana;
+
+    Chien(string n) {
+        this.anarana = n;
+    }
+
+    override void soratra() {
+        write("Woof avy amin'i " + this.anarana);
+    }
+}
+
+void main() {
+    int i;
+    int j = 0;
+    bool b = true;
+    double d = 0.345;
+    string s = "azerty";
+    int[] t = [1, 2, 3];
+
+    t.push(4);
+    int popped = t.pop();
+    t.add(10);
+    write(t.length);
+    write(s.length);
+
+    const k = 0;
+    const p = Personne("Hery", 28);
+    p.setNom = "Tiana";
+    p.setNom("Toky");
+    write(p.getNom);
+    write(p.doubelAge());
+
+    const m = {"nom":"rakoto"; "age":23;};
+    map m2 = map;
+    m2['nom'] = "rakoto";
+    m2['age'] = 23;
+    write(m2['nom']);
+    write(m2['age']);
+
+    int sum = 0;
+    for (int idx = 0; idx < 5; idx++) {
+        sum += idx;
+    }
+    write(sum);
+
+    bool flag = sum > 5 ? true : false;
+    write(flag);
+
+    select (2) {
+        case 1:
+            write(100);
+            break;
+        case 2:
+            write(200);
+            break;
+        default:
+            write(0);
+    }
+
+    string nom = "Hery";
+    int age = 28;
+    write("Nom: {nom} - Age: {age} ans");
+
+    Chien c = Chien("Rex");
+    c.soratra();
+    write(d);
+    write(b);
+    write(i);
+    write(j);
+    write(k);
+    write(popped);
+    write(t[0]);
+}
