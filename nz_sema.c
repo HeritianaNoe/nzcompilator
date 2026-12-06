@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "nz_sema.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -94,8 +95,8 @@ static NzType *check_expr(NzSema *s, NzExpr *e);
 static void check_stmt(NzSema *s, NzStmt *st);
 
 static NzType *check_expr(NzSema *s, NzExpr *e) {
-    if (!e) return make_ty(s->prog->arena, TY_VOID, NULL, NULL, false);
-    NzArena *a = s->prog->arena;
+    if (!e) return make_ty(&s->prog->arena, TY_VOID, NULL, NULL, false);
+    NzArena *a = &s->prog->arena;
 
     switch (e->kind) {
         case EXPR_INT:
@@ -331,7 +332,7 @@ static NzType *check_expr(NzSema *s, NzExpr *e) {
 
 static void check_stmt(NzSema *s, NzStmt *st) {
     if (!st || s->had_error) return;
-    NzArena *a = s->prog->arena;
+    NzArena *a = &s->prog->arena;
 
     switch (st->kind) {
         case STMT_BLOCK: {
@@ -503,6 +504,9 @@ bool nz_sema_analyze(NzSema *s, NzProgram *prog) {
             }
         }
     }
+
+    /* Clean remaining symbols (top-level scope) */
+    pop_to(s, NULL);
 
     return !s->had_error;
 }

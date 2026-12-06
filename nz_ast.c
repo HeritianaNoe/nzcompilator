@@ -12,6 +12,7 @@ void *nz_arena_alloc(NzArena *arena, size_t size) {
     if (!arena->head || arena->head->used + aligned > arena->head->cap) {
         size_t cap = aligned > arena->default_block_size ? aligned * 2 : arena->default_block_size;
         NzArenaBlock *blk = (NzArenaBlock *)malloc(sizeof(NzArenaBlock) + cap);
+        if (!blk) return NULL;
         blk->next = arena->head;
         blk->cap = cap;
         blk->used = 0;

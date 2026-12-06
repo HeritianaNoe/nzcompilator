@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,16 +124,24 @@ void *nz_map_new(void) {
     return m;
 }
 
-static NzMapEntry *find_or_create_entry(NzMap *m, const char *key) {
+static NzMapEntry *find_entry(NzMap *m, const char *key) {
     const char *k = key ? key : "";
     for (size_t i = 0; i < m->count; i++) {
         if (strcmp(m->entries[i].key, k) == 0) return &m->entries[i];
     }
+    return NULL;
+}
+
+static NzMapEntry *find_or_create_entry(NzMap *m, const char *key) {
+    NzMapEntry *e = find_entry(m, key);
+    if (e) return e;
+    const char *k = key ? key : "";
     if (m->count >= m->cap) {
         m->cap *= 2;
         m->entries = (NzMapEntry *)realloc(m->entries, sizeof(NzMapEntry) * m->cap);
+        if (!m->entries) return NULL;
     }
-    NzMapEntry *e = &m->entries[m->count++];
+    e = &m->entries[m->count++];
     e->key = strdup(k);
     e->val = NULL;
     return e;
@@ -142,21 +151,21 @@ void nz_map_set(void *map_ptr, const char *key, void *val) {
     NzMap *m = (NzMap *)map_ptr;
     if (!m) return;
     NzMapEntry *e = find_or_create_entry(m, key);
-    e->val = val;
+    if (e) e->val = val;
 }
 
 void *nz_map_get(void *map_ptr, const char *key) {
     NzMap *m = (NzMap *)map_ptr;
     if (!m) return NULL;
-    NzMapEntry *e = find_or_create_entry(m, key);
-    return e->val;
+    NzMapEntry *e = find_entry(m, key);
+    return e ? e->val : NULL;
 }
 
 void **nz_map_get_ptr(void *map_ptr, const char *key) {
     NzMap *m = (NzMap *)map_ptr;
     if (!m) return NULL;
     NzMapEntry *e = find_or_create_entry(m, key);
-    return &e->val;
+    return e ? &e->val : NULL;
 }
 
 void nz_write_int(int64_t v)    { printf("%lld\n", (long long)v); }

@@ -17,6 +17,10 @@ static char *read_file(const char *path) {
     long sz = ftell(f);
     rewind(f);
     char *buf = (char *)malloc((size_t)sz + 1);
+    if (!buf) {
+        fclose(f);
+        return NULL;
+    }
     size_t rd = fread(buf, 1, (size_t)sz, f);
     buf[rd] = '\0';
     fclose(f);
@@ -44,15 +48,15 @@ int main(int argc, char **argv) {
     char *src = read_file(input_path);
     if (!src) return 1;
 
-    NzArena arena;
-    nz_arena_init(&arena, 65536);
+    NzProgram prog;
+    memset(&prog, 0, sizeof(prog));
+    nz_arena_init(&prog.arena, 65536);
 
     NzParser parser;
-    NzProgram prog;
-    if (!nz_parse_program(&parser, &arena, src, &prog)) {
+    if (!nz_parse_program(&parser, &prog.arena, src, &prog)) {
         fprintf(stderr, "%s\n", parser.error_msg);
         free(src);
-        nz_arena_free(&arena);
+        nz_arena_free(&prog.arena);
         return 1;
     }
 
@@ -60,7 +64,7 @@ int main(int argc, char **argv) {
     if (!nz_sema_analyze(&sema, &prog)) {
         fprintf(stderr, "%s\n", sema.error_msg);
         free(src);
-        nz_arena_free(&arena);
+        nz_arena_free(&prog.arena);
         return 1;
     }
 
@@ -68,26 +72,26 @@ int main(int argc, char **argv) {
     if (!nz_codegen_run(&cg, &prog, input_path)) {
         fprintf(stderr, "%s\n", cg.error_msg);
         free(src);
-        nz_arena_free(&arena);
+        nz_arena_free(&prog.arena);
         return 1;
     }
 
     if (!nz_codegen_emit_ir_file(&cg, ll_path)) {
         fprintf(stderr, "%s\n", cg.error_msg);
         free(src);
-        nz_arena_free(&arena);
+        nz_arena_free(&prog.arena);
         return 1;
     }
 
     if (bc_path && !nz_codegen_emit_bc_file(&cg, bc_path)) {
         fprintf(stderr, "%s\n", cg.error_msg);
         free(src);
-        nz_arena_free(&arena);
+        nz_arena_free(&prog.arena);
         return 1;
     }
 
     printf("Emitted LLVM IR to %s\n", ll_path);
     free(src);
-    nz_arena_free(&arena);
+    nz_arena_free(&prog.arena);
     return 0;
 }
