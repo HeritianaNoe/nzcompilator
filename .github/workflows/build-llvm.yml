@@ -19,30 +19,28 @@ jobs:
         uses: yasuo-ozu/llvm-full@v1
         id: llvm
         with:
-          version: "18.1.8"   # na "20.1.8" / "21.1.4" raha tianao vaovao kokoa
-          # directory: ${{ runner.temp }}/llvm   # optional
+          version: "18.1.8"
 
       - name: Compile NZ compiler (program.exe)
         shell: pwsh
         run: |
-          $llvmBin = "${{ steps.llvm.outputs.prefix }}/bin"
-          $llvmInc = & "$llvmBin/llvm-config.exe" --includedir
-          $llvmLibFiles = & "$llvmBin/llvm-config.exe" --libfiles core bitwriter analysis
-          $sysLibs = & "$llvmBin/llvm-config.exe" --system-libs
-
-          # Ataovy antoka fa ao amin'ny PATH ny clang
+          $llvmBin = "${{ steps.llvm.outputs.prefix }}\bin"
           $env:PATH = "$llvmBin;$env:PATH"
+
+          $llvmInc = & "$llvmBin\llvm-config.exe" --includedir
+          $llvmLibFiles = (& "$llvmBin\llvm-config.exe" --libfiles core bitwriter analysis) -split '\s+'
+          $sysLibs      = (& "$llvmBin\llvm-config.exe" --system-libs) -split '\s+'
 
           clang -std=c17 -O2 -Wall -Wextra `
             "-I$llvmInc" `
             main.c nz_lexer.c nz_ast.c nz_parser.c nz_sema.c nz_codegen.c `
-            $llvmLibFiles $sysLibs `
+            @llvmLibFiles @sysLibs `
             -o program.exe
 
       - name: Compile runtime and run test.nz
         shell: pwsh
         run: |
-          $llvmBin = "${{ steps.llvm.outputs.prefix }}/bin"
+          $llvmBin = "${{ steps.llvm.outputs.prefix }}\bin"
           $env:PATH = "$llvmBin;$env:PATH"
 
           clang -std=c17 -O2 -Wall -Wextra -c nz_runtime.c -o nz_runtime.o
