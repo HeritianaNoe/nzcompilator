@@ -596,6 +596,29 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             }
             break;
         }
+        case StmtKind::Try: {
+            auto* t = static_cast<TryStmt*>(stmt);
+            analyzeStmt(t->body.get());
+            symbols_.pushScope();
+            if (t->catchType.kind == TypeKind::Unknown ||
+                (t->catchType.kind == TypeKind::Class && t->catchType.name.empty())) {
+                t->catchType = makeBuiltin(TypeKind::String);
+            }
+            Symbol catchSym(SymbolKind::Variable, t->catchName, t->catchType, t->location);
+            catchSym.initialized = true;
+            if (!symbols_.define(t->catchName, catchSym)) {
+                error(t->location, "Redeclaration of catch variable '" + t->catchName + "'");
+            }
+            analyzeStmt(t->catchBody.get());
+            symbols_.popScope();
+            break;
+        }
+        case StmtKind::Throw: {
+            auto* th = static_cast<ThrowStmt*>(stmt);
+            if (th->value) analyzeExpr(th->value.get());
+            else error(stmt->location, "'throw' requires an expression");
+            break;
+        }
         case StmtKind::Switch: {
             auto* s = static_cast<SwitchStmt*>(stmt);
             analyzeExpr(s->condition.get());

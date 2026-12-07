@@ -104,13 +104,24 @@ A class can be assigned to a variable of its base class or interface type.
 `override` may target a base-class method or an interface method.
 
 Each example is a folder with its own `main.nz`:
-`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo,math_demo}/main.nz`.
+`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo,math_demo,exceptions}/main.nz`.
 
 **Loops.** `for`, `while`, `do-while` support `break` and `continue`.
 
+**Exceptions.** `try` / `catch` / `throw` (messages as `string`, runtime setjmp/longjmp):
+```
+try {
+    throw "boom";
+} catch (string e) {
+    write(e);
+}
+// catch (e)  → type string implicite
+```
+Uncaught → message on stderr + `exit(1)`. Helper: `lib/exception.nz` (`Err.ensure`, `Err.fail`).
+
 **Instantiation.** No `new` keyword required: `Dog d = Dog("Rex");` (optional `new` is still accepted).
 
-**Math library.** `lib/math.nz` — class `Math` with static helpers (`abs`, `min`, `max`, `pow`, `fact`, `fib`, `gcd`, `lcm`, `isPrime`, `isqrt`, …). Import with:
+**Math library.** `lib/math.nz` — class `Math` with static helpers (`abs`, `min`, `max`, `pow`, `fact`, `fib`, `gcd`, `lcm`, `isPrime`, `sin`, `cos`, `sqrt`, `exp`, `ln`, …). Import with:
 ```
 import "lib/math.nz";          // from examples/import/
 import "../../lib/math.nz";    // from examples/math_demo/

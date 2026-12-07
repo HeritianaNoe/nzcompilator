@@ -528,6 +528,72 @@ class Math {
     }
 
     // ==========================================================
+    // Hyperboliques (via exp)
+    // ==========================================================
+    static double sinh(double x) {
+        double e1 = Math.exp(x);
+        double e2 = Math.exp(-x);
+        return (e1 - e2) / 2.0;
+    }
+
+    static double cosh(double x) {
+        double e1 = Math.exp(x);
+        double e2 = Math.exp(-x);
+        return (e1 + e2) / 2.0;
+    }
+
+    static double tanh(double x) {
+        double c = Math.cosh(x);
+        if (Math.absD(c) < 1.0e-15) return Math.signD(x);
+        return Math.sinh(x) / c;
+    }
+
+    // ==========================================================
+    // Racine cubique
+    // ==========================================================
+    static double cbrt(double x) {
+        if (x == 0.0) return 0.0;
+        int neg = 0;
+        if (x < 0.0) {
+            x = -x;
+            neg = 1;
+        }
+        // Newton : y^3 - x = 0
+        double y = x;
+        if (x < 1.0) y = 1.0;
+        int i = 0;
+        while (i < 40) {
+            y = (2.0 * y + x / (y * y)) / 3.0;
+            i = i + 1;
+        }
+        if (neg == 1) return -y;
+        return y;
+    }
+
+    // ==========================================================
+    // Random – stubs (codegen appelle le runtime LCG)
+    // Math.seed(n)  Math.random()  Math.randomInt()  Math.randomRange(lo, hi)
+    // ==========================================================
+    static void seed(int n) {
+        // implementé par le runtime (nz_rand_seed)
+    }
+
+    static double random() {
+        // implementé par le runtime (nz_rand_double) → [0, 1)
+        return 0.0;
+    }
+
+    static int randomInt() {
+        // implementé par le runtime (nz_rand)
+        return 0;
+    }
+
+    static int randomRange(int lo, int hi) {
+        // implementé par le runtime (nz_rand_range)
+        return lo;
+    }
+
+    // ==========================================================
     // Divers
     // ==========================================================
     static double frac(double x) {
@@ -541,5 +607,11 @@ class Math {
     static double smoothstep(double edge0, double edge1, double x) {
         double t = Math.clampD((x - edge0) / (edge1 - edge0), 0.0, 1.0);
         return t * t * (3.0 - 2.0 * t);
+    }
+
+    static double map(double x, double inLo, double inHi, double outLo, double outHi) {
+        if (inHi == inLo) return outLo;
+        double t = (x - inLo) / (inHi - inLo);
+        return outLo + t * (outHi - outLo);
     }
 }

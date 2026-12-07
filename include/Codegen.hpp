@@ -103,6 +103,9 @@ private:
     };
     std::vector<LoopCtx> loopStack_;
 
+    // Nested try depth in the current function (for cleanup on return)
+    int tryDepth_ = 0;
+
     // Class model helpers
     ClassInfo* findClass(const std::string& name);
     ClassInfo* classOfType(const Type& t);
@@ -175,6 +178,8 @@ private:
     void genReturn(ReturnStmt* r);
     void genBreak(BreakStmt* b);
     void genContinue(ContinueStmt* c);
+    void genTry(TryStmt* t);
+    void genThrow(ThrowStmt* t);
 
     // Expressions → Value*
     llvm::Value* genExpr(Expr* e);

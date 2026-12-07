@@ -185,3 +185,82 @@ void nz_write_bool(bool v) {
 void nz_write(const char* s) {
     nz_write_str(s);
 }
+
+/* ================================================================
+ * Exceptions – setjmp / longjmp stack
+ * ================================================================ */
+#include <setjmp.h>
+
+#define NZ_MAX_TRY 64
+
+typedef struct {
+    jmp_buf buf;
+    char*   message;
+} NzTryFrame;
+
+static NzTryFrame nz_try_stack[NZ_MAX_TRY];
+static int        nz_try_sp = 0;
+
+int nz_try_begin(void) {
+    if (nz_try_sp >= NZ_MAX_TRY) {
+        fprintf(stderr, "nz: try nesting limit exceeded\n");
+        abort();
+    }
+    NzTryFrame* f = &nz_try_stack[nz_try_sp++];
+    f->message = NULL;
+    return setjmp(f->buf);
+}
+
+void nz_try_end(void) {
+    if (nz_try_sp <= 0) return;
+    NzTryFrame* f = &nz_try_stack[--nz_try_sp];
+    free(f->message);
+    f->message = NULL;
+}
+
+void nz_throw(const char* msg) {
+    if (nz_try_sp <= 0) {
+        fprintf(stderr, "Uncaught exception: %s\n", msg ? msg : "(null)");
+        exit(1);
+    }
+    NzTryFrame* f = &nz_try_stack[nz_try_sp - 1];
+    free(f->message);
+    f->message = msg ? strdup(msg) : strdup("(null)");
+    longjmp(f->buf, 1);
+}
+
+const char* nz_caught_message(void) {
+    if (nz_try_sp <= 0) return "";
+    NzTryFrame* f = &nz_try_stack[nz_try_sp - 1];
+    return f->message ? f->message : "";
+}
+
+/* ================================================================
+ * Pseudo-random – Linear Congruential Generator
+ * ================================================================ */
+static uint32_t nz_rng_state = 1u;
+
+void nz_rand_seed(int32_t seed) {
+    if (seed == 0) seed = 1;
+    nz_rng_state = (uint32_t)seed;
+}
+
+int32_t nz_rand(void) {
+    /* Numerical Recipes LCG */
+    nz_rng_state = nz_rng_state * 1664525u + 1013904223u;
+    return (int32_t)(nz_rng_state >> 1); /* 0 .. 2^31-1 */
+}
+
+double nz_rand_double(void) {
+    return (double)nz_rand() / 2147483647.0;
+}
+
+int32_t nz_rand_range(int32_t lo, int32_t hi) {
+    if (hi < lo) {
+        int32_t t = lo; lo = hi; hi = t;
+    }
+    if (lo == hi) return lo;
+    int32_t span = hi - lo + 1;
+    if (span <= 0) return lo;
+    return lo + (nz_rand() % span);
+}

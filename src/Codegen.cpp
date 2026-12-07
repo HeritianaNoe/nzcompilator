@@ -86,6 +86,16 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
     declare("nz_retain", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     declare("nz_release", llvm::FunctionType::get(voidT, {ptrTy()}, false));
+    // exceptions
+    declare("nz_try_begin", llvm::FunctionType::get(i32, {}, false));
+    declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
+    declare("nz_throw", llvm::FunctionType::get(voidT, {i8p}, false));
+    declare("nz_caught_message", llvm::FunctionType::get(i8p, {}, false));
+    // random (LCG)
+    declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));
+    declare("nz_rand", llvm::FunctionType::get(i32, {}, false));
+    declare("nz_rand_double", llvm::FunctionType::get(doubleTy(), {}, false));
+    declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
 }
 
 llvm::Value* Codegen::getOrCreateString(const std::string& s) {
@@ -571,6 +581,8 @@ void Codegen::genStmt(Stmt* s) {
         case StmtKind::Return:  genReturn(static_cast<ReturnStmt*>(s)); break;
         case StmtKind::Break:   genBreak(static_cast<BreakStmt*>(s)); break;
         case StmtKind::Continue:genContinue(static_cast<ContinueStmt*>(s)); break;
+        case StmtKind::Try:     genTry(static_cast<TryStmt*>(s)); break;
+        case StmtKind::Throw:   genThrow(static_cast<ThrowStmt*>(s)); break;
         default: break;
     }
 }
@@ -740,6 +752,13 @@ void Codegen::genFor(ForStmt* f) {
 }
 
 void Codegen::genReturn(ReturnStmt* r) {
+    // Pop any active try frames before leaving the function
+    if (llvm::Function* endFn = module_->getFunction("nz_try_end")) {
+        for (int i = 0; i < tryDepth_; ++i) {
+            builder_->CreateCall(endFn, {});
+        }
+    }
+
     llvm::Type* retTy = currentFn_->getReturnType();
 
     if (retTy->isVoidTy()) {
@@ -771,6 +790,76 @@ void Codegen::genBreak(BreakStmt* /*b*/) {
 void Codegen::genContinue(ContinueStmt* /*c*/) {
     if (loopStack_.empty()) return;
     builder_->CreateBr(loopStack_.back().continueBB);
+}
+
+void Codegen::genTry(TryStmt* t) {
+    auto* tryBB   = llvm::BasicBlock::Create(*context_, "try.body", currentFn_);
+    auto* catchBB = llvm::BasicBlock::Create(*context_, "try.catch", currentFn_);
+    auto* afterBB = llvm::BasicBlock::Create(*context_, "try.after", currentFn_);
+
+    // int nz_try_begin() → 0 = try path, nonzero = catch path
+    llvm::Function* beginFn = module_->getFunction("nz_try_begin");
+    llvm::Function* endFn   = module_->getFunction("nz_try_end");
+    llvm::Function* msgFn   = module_->getFunction("nz_caught_message");
+    llvm::Value* code = builder_->CreateCall(beginFn, {}, "trycode");
+    llvm::Value* isTry = builder_->CreateICmpEQ(
+        code, llvm::ConstantInt::get(intTy(), 0), "istry");
+    builder_->CreateCondBr(isTry, tryBB, catchBB);
+
+    // --- try body ---
+    builder_->SetInsertPoint(tryBB);
+    ++tryDepth_;
+    genStmt(t->body.get());
+    --tryDepth_;
+    if (!builder_->GetInsertBlock()->getTerminator()) {
+        builder_->CreateCall(endFn, {});
+        builder_->CreateBr(afterBB);
+    }
+
+    // --- catch body ---
+    builder_->SetInsertPoint(catchBB);
+    // bind catch variable to the exception message (string)
+    llvm::Value* msg = builder_->CreateCall(msgFn, {}, "exmsg");
+    llvm::AllocaInst* slot = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName);
+    builder_->CreateStore(msg, slot);
+    namedValues_[t->catchName] = slot;
+    localTypes_[t->catchName] = Type(TypeKind::String);
+    // pop frame after reading the message
+    builder_->CreateCall(endFn, {});
+    genStmt(t->catchBody.get());
+    if (!builder_->GetInsertBlock()->getTerminator()) {
+        builder_->CreateBr(afterBB);
+    }
+
+    builder_->SetInsertPoint(afterBB);
+}
+
+void Codegen::genThrow(ThrowStmt* t) {
+    llvm::Value* msg = nullptr;
+    if (t->value) {
+        llvm::Value* v = genExpr(t->value.get());
+        // convert to string if needed
+        if (v) {
+            llvm::Type* ty = v->getType();
+            if (ty->isPointerTy()) {
+                msg = v; // already i8* string
+            } else if (ty->isIntegerTy(1)) {
+                msg = builder_->CreateCall(module_->getFunction("nz_str_from_bool"), {v});
+            } else if (ty->isIntegerTy()) {
+                msg = builder_->CreateCall(module_->getFunction("nz_str_from_int"),
+                                           {coerceValue(v, intTy())});
+            } else if (ty->isFloatingPointTy()) {
+                msg = builder_->CreateCall(module_->getFunction("nz_str_from_double"),
+                                           {coerceValue(v, doubleTy())});
+            } else {
+                msg = getOrCreateString("(exception)");
+            }
+        }
+    }
+    if (!msg) msg = getOrCreateString("(exception)");
+    builder_->CreateCall(module_->getFunction("nz_throw"), {msg});
+    // unreachable after throw
+    builder_->CreateUnreachable();
 }
 
 
@@ -1304,6 +1393,24 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         // Static call:  ClassName.method(...)
         if (mem->object->kind == ExprKind::Ident) {
             auto* oid = static_cast<IdentExpr*>(mem->object.get());
+            // Built-in Math.random* / Math.seed → runtime LCG
+            if (oid->name == "Math") {
+                if (method == "seed" && c->args.size() >= 1) {
+                    llvm::Value* s = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_rand_seed"), {s});
+                }
+                if (method == "random" && c->args.empty()) {
+                    return builder_->CreateCall(module_->getFunction("nz_rand_double"), {}, "rnd");
+                }
+                if (method == "randomInt" && c->args.empty()) {
+                    return builder_->CreateCall(module_->getFunction("nz_rand"), {}, "rndi");
+                }
+                if (method == "randomRange" && c->args.size() >= 2) {
+                    llvm::Value* lo = coerceValue(genExpr(c->args[0].get()), intTy());
+                    llvm::Value* hi = coerceValue(genExpr(c->args[1].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_rand_range"), {lo, hi}, "rndr");
+                }
+            }
             if (!namedValues_.count(oid->name) && !(currentInfo_ && currentInfo_->fields.count(oid->name))) {
                 if (ClassInfo* sc = findClass(oid->name)) {
                     auto m = sc->methods.find(method);

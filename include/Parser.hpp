@@ -59,6 +59,8 @@ private:
     StmtPtr parseFor();
     StmtPtr parseSwitch();
     StmtPtr parseReturn();
+    StmtPtr parseTry();
+    StmtPtr parseThrow();
 
     // Expressions (Pratt / precedence climbing)
     ExprPtr parseExpr();

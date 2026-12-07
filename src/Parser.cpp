@@ -70,6 +70,8 @@ void Parser::synchronize() {
             case TokenType::KwDo:
             case TokenType::KwBreak:
             case TokenType::KwContinue:
+            case TokenType::KwTry:
+            case TokenType::KwThrow:
             case TokenType::KwReturn:
             case TokenType::KwVoid:
             case TokenType::KwInt:
@@ -356,6 +358,8 @@ StmtPtr Parser::parseStatement() {
         consume(TokenType::Semicolon, "Expected ';' after continue");
         return std::make_unique<ContinueStmt>(loc);
     }
+    if (match(TokenType::KwTry))     return parseTry();
+    if (match(TokenType::KwThrow))   return parseThrow();
     if (match(TokenType::KwConst))    return parseVarDecl(true);
 
     // Variable declaration: type name ...  (built-in or user-defined type)
@@ -512,6 +516,35 @@ StmtPtr Parser::parseReturn() {
     }
     consume(TokenType::Semicolon, "Expected ';' after return");
     return std::make_unique<ReturnStmt>(retTok, std::move(val));
+}
+
+StmtPtr Parser::parseTry() {
+    Token tryTok = previous_;
+    auto body = parseBlock();
+    consume(TokenType::KwCatch, "Expected 'catch' after try block");
+    consume(TokenType::LParen, "Expected '(' after catch");
+    // catch (string name)  or  catch (name)  → string by default
+    Type catchType(TypeKind::String);
+    if (isTypeKeyword(current_.type) ||
+        (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0])))) {
+        // might be type then name
+        Token next = lexer_.peekToken();
+        if (next.type == TokenType::Ident) {
+            catchType = parseType();
+        }
+    }
+    Token nameTok = consume(TokenType::Ident, "Expected catch variable name");
+    consume(TokenType::RParen, "Expected ')' after catch parameter");
+    auto catchBody = parseBlock();
+    return std::make_unique<TryStmt>(tryTok, std::move(body), std::move(catchType),
+                                     nameTok.lexeme, std::move(catchBody));
+}
+
+StmtPtr Parser::parseThrow() {
+    Token throwTok = previous_;
+    auto val = parseExpr();
+    consume(TokenType::Semicolon, "Expected ';' after throw");
+    return std::make_unique<ThrowStmt>(throwTok, std::move(val));
 }
 
 // ------------------------------------------------------------

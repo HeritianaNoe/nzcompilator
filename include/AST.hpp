@@ -150,7 +150,8 @@ struct MapLiteralExpr : Expr {
 // Statements
 // ------------------------------------------------------------
 enum class StmtKind {
-    Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Break, Continue, Empty
+    Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Break, Continue,
+    Try, Throw, Empty
 };
 
 struct Stmt {
@@ -239,6 +240,23 @@ struct BreakStmt : Stmt {
 
 struct ContinueStmt : Stmt {
     explicit ContinueStmt(Token loc) : Stmt(StmtKind::Continue, std::move(loc)) {}
+};
+
+// try { body } catch (Type? name) { catchBody }
+struct TryStmt : Stmt {
+    StmtPtr body;
+    Type catchType;                 // default: string
+    std::string catchName;
+    StmtPtr catchBody;
+    TryStmt(Token loc, StmtPtr b, Type ct, std::string cn, StmtPtr cb)
+        : Stmt(StmtKind::Try, std::move(loc)), body(std::move(b)),
+          catchType(std::move(ct)), catchName(std::move(cn)), catchBody(std::move(cb)) {}
+};
+
+struct ThrowStmt : Stmt {
+    ExprPtr value;                  // message (string preferred)
+    ThrowStmt(Token loc, ExprPtr v)
+        : Stmt(StmtKind::Throw, std::move(loc)), value(std::move(v)) {}
 };
 
 struct EmptyStmt : Stmt {

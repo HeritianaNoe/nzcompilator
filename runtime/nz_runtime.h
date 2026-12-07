@@ -69,3 +69,15 @@ typedef struct {
 }
 #endif
 #endif
+
+/* ---- Exceptions (setjmp / longjmp) ---- */
+int         nz_try_begin(void);          /* 0 = enter try, 1 = entered via throw */
+void        nz_try_end(void);            /* pop the current try frame */
+void        nz_throw(const char* msg);   /* longjmp to nearest try; abort if none */
+const char* nz_caught_message(void);     /* message of the current catch */
+
+/* ---- Pseudo-random (LCG) ---- */
+void     nz_rand_seed(int32_t seed);
+int32_t  nz_rand(void);              /* 0 .. 2147483646 */
+double   nz_rand_double(void);       /* [0.0, 1.0) */
+int32_t  nz_rand_range(int32_t lo, int32_t hi); /* inclusive */

@@ -1,76 +1,65 @@
-// math_demo/main.nz – bibliothèque Math static (trigo, exp, log, sqrt, …)
+// math_demo/main.nz – Math static : trigo, log, random, hyperboliques
 
 import "../../lib/math.nz";
 
 void main() {
-    write("=== Math lib (static) ===");
+    write("=== Math lib ===");
     write("");
 
-    // Constantes
     write("--- constantes ---");
-    write("pi  = {Math.pi()}");
-    write("e   = {Math.e()}");
-    write("tau = {Math.tau()}");
+    write("pi = {Math.pi()}");
+    write("e  = {Math.e()}");
     write("");
 
-    // Trigonométrie
     write("--- sin / cos / tan ---");
-    write("sin(0)           = {Math.sin(0.0)}");
-    write("sin(pi/2)        = {Math.sin(Math.pi() / 2.0)}");
-    write("sin(pi)          = {Math.sin(Math.pi())}");
-    write("cos(0)           = {Math.cos(0.0)}");
-    write("cos(pi/2)        = {Math.cos(Math.pi() / 2.0)}");
-    write("cos(pi)          = {Math.cos(Math.pi())}");
-    write("tan(pi/4)        = {Math.tan(Math.pi() / 4.0)}");
-    write("sin(30°)         = {Math.sin(Math.toRad(30.0))}");
-    write("cos(60°)         = {Math.cos(Math.toRad(60.0))}");
+    write("sin(pi/2)  = {Math.sin(Math.pi() / 2.0)}");
+    write("cos(0)     = {Math.cos(0.0)}");
+    write("tan(pi/4)  = {Math.tan(Math.pi() / 4.0)}");
+    write("sin(30°)   = {Math.sin(Math.toRad(30.0))}");
+    write("cos(60°)   = {Math.cos(Math.toRad(60.0))}");
     write("");
 
-    // Inverses
-    write("--- asin / acos / atan ---");
-    write("asin(0.5)        = {Math.asin(0.5)}");
-    write("acos(0.5)        = {Math.acos(0.5)}");
-    write("atan(1)          = {Math.atan(1.0)}");
-    write("atan2(1,1)       = {Math.atan2(1.0, 1.0)}");
-    write("toDeg(atan(1))   = {Math.toDeg(Math.atan(1.0))}");
+    write("--- asin / atan ---");
+    write("asin(0.5)  = {Math.asin(0.5)}");
+    write("atan(1)    = {Math.atan(1.0)}");
+    write("atan2(1,1) = {Math.atan2(1.0, 1.0)}");
     write("");
 
-    // Racines & puissances
-    write("--- sqrt / pow ---");
-    write("sqrt(2)          = {Math.sqrt(2.0)}");
-    write("sqrt(100)        = {Math.sqrt(100.0)}");
-    write("isqrt(25)        = {Math.isqrt(25)}");
-    write("pow(2,10)        = {Math.pow(2, 10)}");
-    write("powD(2, 0.5)     = {Math.powD(2.0, 0.5)}");
-    write("powi(1.5, 4)     = {Math.powi(1.5, 4)}");
+    write("--- sinh / cosh / tanh ---");
+    write("sinh(0)    = {Math.sinh(0.0)}");
+    write("cosh(0)    = {Math.cosh(0.0)}");
+    write("tanh(1)    = {Math.tanh(1.0)}");
     write("");
 
-    // Exp / Log
-    write("--- exp / ln / log10 ---");
-    write("exp(1)           = {Math.exp(1.0)}");
-    write("exp(0)           = {Math.exp(0.0)}");
-    write("ln(e)            = {Math.ln(Math.e())}");
-    write("ln(10)           = {Math.ln(10.0)}");
-    write("log10(1000)      = {Math.log10(1000.0)}");
-    write("log(8, 2)        = {Math.log(8.0, 2.0)}");
+    write("--- sqrt / cbrt / pow ---");
+    write("sqrt(2)    = {Math.sqrt(2.0)}");
+    write("cbrt(27)   = {Math.cbrt(27.0)}");
+    write("pow(2,10)  = {Math.pow(2, 10)}");
+    write("powD(2,0.5)= {Math.powD(2.0, 0.5)}");
     write("");
 
-    // Arrondis
-    write("--- floor / ceil / round ---");
-    write("floor(3.7)       = {Math.floor(3.7)}");
-    write("ceil(3.2)        = {Math.ceil(3.2)}");
-    write("round(3.5)       = {Math.round(3.5)}");
-    write("trunc(-2.8)      = {Math.trunc(-2.8)}");
+    write("--- exp / ln / log ---");
+    write("exp(1)     = {Math.exp(1.0)}");
+    write("ln(e)      = {Math.ln(Math.e())}");
+    write("log10(1000)= {Math.log10(1000.0)}");
+    write("log(8,2)   = {Math.log(8.0, 2.0)}");
     write("");
 
-    // Divers
+    write("--- random ---");
+    Math.seed(42);
+    write("random()        = {Math.random()}");
+    write("random()        = {Math.random()}");
+    write("randomInt()     = {Math.randomInt()}");
+    write("randomRange(1,6)= {Math.randomRange(1, 6)}");
+    write("randomRange(1,6)= {Math.randomRange(1, 6)}");
+    write("randomRange(1,6)= {Math.randomRange(1, 6)}");
+    write("");
+
     write("--- divers ---");
-    write("hypot(3,4)       = {Math.hypot(3.0, 4.0)}");
-    write("dist(0,0,3,4)    = {Math.dist(0.0, 0.0, 3.0, 4.0)}");
-    write("lerp(0,10,0.3)   = {Math.lerp(0.0, 10.0, 0.3)}");
-    write("fact(7)          = {Math.fact(7)}");
-    write("gcd(48,18)       = {Math.gcd(48, 18)}");
-    write("isPrime(17)      = {Math.isPrime(17)}");
+    write("hypot(3,4) = {Math.hypot(3.0, 4.0)}");
+    write("floor(3.7) = {Math.floor(3.7)}");
+    write("lerp(0,10,0.3) = {Math.lerp(0.0, 10.0, 0.3)}");
+    write("map(5,0,10,0,100) = {Math.map(5.0, 0.0, 10.0, 0.0, 100.0)}");
 
     write("");
     write("Demo Math terminée.");
