@@ -20,6 +20,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <system_error>
+#include <algorithm>
+#include <map>
+#include <set>
 
 #ifdef _WIN32
 // Declared by hand to avoid pulling <windows.h> (its macros clash with our enums).
@@ -43,6 +46,99 @@ static std::string readFile(const std::string& path) {
     ss << in.rdbuf();
     return ss.str();
 }
+
+
+// ---------------------------------------------------------------------------
+// Multi-file programs: `import "path/file.nz";`
+//   * the path is relative to the file that contains the import (".nz" optional)
+//   * a file is loaded once, even if several files import it
+//   * circular imports and duplicate top-level names are errors
+//   * imported declarations are merged in front of the importing file's own
+//   * only the entry file (main.nz) may define main()
+// ---------------------------------------------------------------------------
+struct UnitLoader {
+    std::set<std::string> done;
+    std::vector<std::string> stack;
+    std::map<std::string, std::string> declaredIn;   // top-level name -> file
+    std::vector<DeclPtr> decls;
+
+    static const char* declName(Decl* d, std::string& out) {
+        switch (d->kind) {
+            case DeclKind::Class:     out = static_cast<ClassDecl*>(d)->name; return "class";
+            case DeclKind::Struct:    out = static_cast<StructDecl*>(d)->name; return "struct";
+            case DeclKind::Interface: out = static_cast<InterfaceDecl*>(d)->name; return "interface";
+            case DeclKind::Function:  out = static_cast<FunctionDecl*>(d)->name; return "function";
+            default: return nullptr;
+        }
+    }
+
+    bool load(const fs::path& file, bool entry, bool imported) {
+        std::error_code ec;
+        const std::string key = fs::weakly_canonical(file, ec).string();
+
+        if (std::find(stack.begin(), stack.end(), key) != stack.end()) {
+            std::cerr << "[nzc] error: circular import: ";
+            for (auto& f : stack) std::cerr << fs::path(f).filename().string() << " -> ";
+            std::cerr << file.filename().string() << "\n";
+            return false;
+        }
+        if (done.count(key)) return true;   // already loaded (diamond import)
+
+        std::cout << "[nzc] " << (imported ? "Importing " : "Parsing ") << file.string() << "...\n";
+        stack.push_back(key);
+
+        std::string source = readFile(file.string());
+        Lexer lexer(source);
+        Parser parser(lexer);
+        auto unit = parser.parseCompilationUnit(file.string());
+        if (!unit) {
+            std::cerr << "Parse failed: " << file.string() << "\n";
+            return false;
+        }
+
+        // 1. imports first (depth-first), so their declarations come before ours
+        for (auto& d : unit->declarations) {
+            if (d->kind != DeclKind::Import) continue;
+            auto* imp = static_cast<ImportDecl*>(d.get());
+            fs::path target(imp->path);
+            if (target.extension() != ".nz") target += ".nz";
+            if (target.is_relative()) target = file.parent_path() / target;
+            if (!fs::exists(target, ec)) {
+                std::cerr << file.string() << ":" << imp->location.line
+                          << ": error: cannot find imported file \"" << imp->path << "\" (looked for "
+                          << target.string() << ")\n";
+                return false;
+            }
+            if (!load(target, false, true)) return false;
+        }
+
+        // 2. this file's own declarations
+        for (auto& d : unit->declarations) {
+            if (d->kind == DeclKind::Import) continue;
+            std::string name;
+            const char* what = declName(d.get(), name);
+            if (what) {
+                if (name == "main" && !entry) {
+                    std::cerr << "[nzc] warning: main() in imported file " << file.string()
+                              << " is ignored (only the entry file has a main)\n";
+                    continue;
+                }
+                auto prev = declaredIn.find(name);
+                if (prev != declaredIn.end()) {
+                    std::cerr << file.string() << ":" << d->location.line << ": error: " << what << " '" << name
+                              << "' is already defined in " << prev->second << "\n";
+                    return false;
+                }
+                declaredIn[name] = file.string();
+            }
+            decls.push_back(std::move(d));
+        }
+
+        done.insert(key);
+        stack.pop_back();
+        return true;
+    }
+};
 
 static void usage(const char* argv0) {
     std::cerr << "Usage: " << argv0 << " [main.nz | <dir>] [options]\n"
@@ -236,16 +332,11 @@ int main(int argc, char** argv) {
     const std::string targetFlag = tc.triple.empty() ? "" : " --target=" + tc.triple;
 
     try {
-        std::string source = readFile(inputPath);
-        std::cout << "[nzc] Parsing " << inputPath << "...\n";
-
-        Lexer lexer(source);
-        Parser parser(lexer);
-        auto unit = parser.parseCompilationUnit(inputPath);
-        if (!unit) {
-            std::cerr << "Parse failed\n";
-            return 1;
-        }
+        UnitLoader loader;
+        if (!loader.load(inputPath, true, false)) return 1;
+        auto unit = std::make_unique<CompilationUnit>();
+        unit->filename = inputPath;
+        unit->declarations = std::move(loader.decls);
 
         std::cout << "[nzc] Semantic analysis...\n";
         SemanticAnalyzer sema;

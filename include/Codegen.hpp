@@ -11,6 +11,8 @@
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Support/FileSystem.h>
+#include <llvm/IR/GlobalVariable.h>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -44,16 +46,92 @@ private:
 
     // Current function / block
     llvm::Function* currentFn_ = nullptr;
-    ClassDecl* currentClass_ = nullptr;
 
-    // Symbol → LLVM value mapping (named values in current scopes)
+    // Symbol → LLVM value mapping (named values in current function)
     std::unordered_map<std::string, llvm::Value*> namedValues_;
-    // Class name → LLVM StructType
-    std::unordered_map<std::string, llvm::StructType*> classTypes_;
-    // Class name → ordered field names (index 0 in StructType is vtable ptr, fields start at 1)
-    std::unordered_map<std::string, std::unordered_map<std::string, unsigned>> classFieldIndices_;
-    // Function name → LLVM Function
+    // Static (declared) type of each local / parameter, used for dispatch & field access
+    std::unordered_map<std::string, Type> localTypes_;
+    // Free function name → LLVM Function
     std::unordered_map<std::string, llvm::Function*> functions_;
+    // Free function name → declaration (signature lookup)
+    std::unordered_map<std::string, FunctionDecl*> freeFns_;
+
+    // ---- Class model -------------------------------------------------------
+    struct FieldInfo {
+        std::string name;
+        Type type;
+        unsigned index = 0;         // index in the LLVM struct (0 = vtable pointer)
+        Expr* init = nullptr;       // default value expression (may be null)
+    };
+    struct MethodInfo {
+        FunctionDecl* decl = nullptr;
+        llvm::Function* fn = nullptr;   // null when the method has no body (abstract)
+    };
+    struct ClassInfo {
+        std::string name;
+        std::string base;
+        std::vector<std::string> interfaces;
+        bool isStruct = false;
+        bool isAbstract = false;
+        std::vector<DeclPtr>* members = nullptr;
+        llvm::StructType* st = nullptr;
+        std::vector<llvm::Type*> elems;                  // struct layout (base first)
+        std::unordered_map<std::string, FieldInfo> fields;   // own + inherited
+        std::vector<std::string> ownFieldOrder;
+        std::unordered_map<std::string, MethodInfo> methods; // declared in this class
+        ConstructorDecl* ctor = nullptr;
+        llvm::GlobalVariable* vtable = nullptr;
+        llvm::Function* fieldInit = nullptr;   // void(ptr this)
+        llvm::Function* init = nullptr;        // void(ptr this, ctor params...)
+        llvm::Function* ctorFn = nullptr;      // ptr(ctor params...)  allocate + init
+        bool layoutDone = false;
+    };
+    std::map<std::string, ClassInfo> classes_;
+    // interface name → (method name → signature)
+    std::map<std::string, std::map<std::string, FunctionDecl*>> ifaces_;
+    // One vtable slot per distinct method name (shared by all classes & interfaces)
+    std::vector<std::string> slotNames_;
+    std::unordered_map<std::string, unsigned> slotIndex_;
+
+    ClassInfo* currentInfo_ = nullptr;   // class whose method / ctor is being generated
+    bool inInit_ = false;                // generating a constructor body (super call allowed)
+
+    // Class model helpers
+    ClassInfo* findClass(const std::string& name);
+    ClassInfo* classOfType(const Type& t);
+    void registerSlot(const std::string& method);
+    void buildLayout(ClassInfo& ci);
+    FunctionDecl* findSig(const std::string& cls, const std::string& method);
+    FunctionDecl* findSigAnywhere(const std::string& method);
+    llvm::Function* findImpl(const std::string& cls, const std::string& method);
+    llvm::FunctionType* methodType(FunctionDecl* fd);
+    bool classHasField(ClassInfo* ci, const std::string& name) const;
+    llvm::Value* fieldAddr(llvm::Value* obj, ClassInfo* ci, const std::string& field, Type* outType, llvm::Type** outLLVM);
+    ClassInfo* classWithField(const std::string& field);
+
+    // Static typing helper
+    Type typeOf(Expr* e);
+
+    // L-values (variables, fields, array elements)
+    struct LValue {
+        llvm::Value* addr = nullptr;     // variable / field address
+        llvm::Type* ty = nullptr;        // type of the stored value
+        bool isIndex = false;
+        bool strElem = false;
+        llvm::Value* arr = nullptr;
+        llvm::Value* idx = nullptr;
+    };
+    bool genLValue(Expr* target, LValue& lv);
+    llvm::Value* loadLValue(const LValue& lv);
+    void storeLValue(const LValue& lv, llvm::Value* v);
+    llvm::Value* emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R);
+    llvm::Value* emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
+                                 std::vector<Expr*> args);
+    llvm::Value* toStringValue(llvm::Value* v);
+
+    // Function body helpers
+    void beginFunction(llvm::Function* fn, const std::vector<Param>& params, bool hasThis);
+    void endFunction(llvm::Function* fn);
 
     // Runtime helpers
     llvm::Function* printfFn_ = nullptr;
@@ -70,9 +148,12 @@ private:
 
     // Declarations
     void genDecl(Decl* d);
-    void genClass(ClassDecl* cls);
-    void genFunction(FunctionDecl* fn, bool isMethod = false);
-    void genConstructor(ConstructorDecl* ctor, ClassDecl* cls);
+    void genClassBodies(ClassInfo& ci);
+    void declareClassFunctions(ClassInfo& ci);
+    void genFieldInit(ClassInfo& ci);
+    void genInit(ClassInfo& ci);
+    void genCtorWrapper(ClassInfo& ci);
+    void genFunction(FunctionDecl* fn);
     void genMain(FunctionDecl* mainFn);
 
     // Statements
@@ -82,6 +163,8 @@ private:
     void genIf(IfStmt* i);
     void genWhile(WhileStmt* w);
     void genFor(ForStmt* f);
+    void genDoWhile(DoWhileStmt* w);
+    void genSwitch(SwitchStmt* sw);
     void genReturn(ReturnStmt* r);
 
     // Expressions → Value*
@@ -95,6 +178,7 @@ private:
     llvm::Value* genMember(MemberExpr* m);
     llvm::Value* genNew(NewExpr* n);
     llvm::Value* genTernary(TernaryExpr* t);
+    llvm::Value* genArrayLiteral(ArrayLiteralExpr* lit, int forceStr);
 
     // Helpers
     void declareRuntimeHelpers();

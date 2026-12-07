@@ -79,6 +79,7 @@ struct ThisExpr : Expr {
 struct UnaryExpr : Expr {
     TokenType op;
     ExprPtr operand;
+    bool postfix = false;           // i++ / i-- (value = old value)
     UnaryExpr(Token loc, TokenType o, ExprPtr e)
         : Expr(ExprKind::Unary, std::move(loc)), op(o), operand(std::move(e)) {}
 };

@@ -28,6 +28,7 @@ nzc.exe examples\conditions -o conditions.exe
 nzc.exe examples\class -o class.exe
 nzc.exe examples\interface -o interface.exe
 nzc.exe examples\struct -o struct.exe
+nzc.exe examples\import -o import.exe
 hello.exe
 ```
 
@@ -145,3 +146,29 @@ tests/
 ## License
 
 MIT
+
+
+---
+
+## Classes (fixed in this iteration)
+
+| Topic | Behaviour |
+|-------|-----------|
+| **Abstract methods** | `void speak();` has no body and no symbol; calls go through the vtable (the old direct call to `Animal_speak` caused `ld.lld: undefined symbol`) |
+| **Virtual dispatch** | one vtable per class (slot 0 of every object), one slot per method name; works through base classes and interfaces |
+| **Inheritance** | derived objects contain the base fields first; `Base(args);` in a constructor calls the parent constructor |
+| **Fields** | implicit `this.` inside methods (`{name}`, `value += 1`), default value `null`/`0`, field initialisers (`int value = 0;`) |
+| **Operators** | `+=  -=  *=  /=`, prefix/postfix `++` `--`, `a[i]`, `a[i] = v`, string `+`, `do { } while`, `switch` (no fall-through) |
+
+## Import
+
+```
+import "lib/mathx.nz";     // relative to the file containing the import
+import "lib/animals";      // ".nz" is optional
+```
+
+* a file imported several times is loaded once; circular imports are an error
+* a top-level name defined twice (class / struct / interface / function) is an error
+* only the entry file (`main.nz`) has `main()`
+
+See `examples/import/`.

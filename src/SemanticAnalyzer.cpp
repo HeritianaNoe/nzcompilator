@@ -157,6 +157,18 @@ bool SemanticAnalyzer::analyzeProject(std::vector<std::unique_ptr<CompilationUni
 // ------------------------------------------------------------
 void SemanticAnalyzer::collectTypes(CompilationUnit& unit) {
     for (auto& d : unit.declarations) {
+        // Top-level functions are visible everywhere (also from earlier code and
+        // from files that import them).
+        if (d->kind == DeclKind::Function) {
+            auto* fn = static_cast<FunctionDecl*>(d.get());
+            if (!symbols_.resolve(fn->name)) {
+                Symbol fs(SymbolKind::Function, fn->name, fn->returnType, fn->location);
+                fs.returnType = fn->returnType;
+                fs.declNode = d.get();
+                symbols_.define(fn->name, std::move(fs));
+            }
+            continue;
+        }
         if (d->kind == DeclKind::Class) {
             auto* cls = static_cast<ClassDecl*>(d.get());
             if (symbols_.resolveType(cls->name)) {

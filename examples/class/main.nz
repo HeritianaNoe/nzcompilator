@@ -7,14 +7,14 @@ abstract class Animal {
         this.name = name;
     }
 
-    void speak();                       // abstract method (signature only)
+    void speak();  // abstract method (signature only)
 
     string getName() => this.name;
 }
 
 class Dog extends Animal {
     Dog(string name) {
-        this.name = name;
+        Animal(name); 
     }
 
     override void speak() {
@@ -26,7 +26,7 @@ class Counter {
     int value = 0;
 
     void inc() {
-        this.value = this.value + 1;
+        this.value += 1;
     }
 
     int get() => this.value;

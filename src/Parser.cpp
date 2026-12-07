@@ -668,7 +668,9 @@ ExprPtr Parser::parsePostfix() {
         } else if (match(TokenType::PlusPlus) || match(TokenType::MinusMinus)) {
             // postfix ++/--
             Token op = previous_;
-            expr = std::make_unique<UnaryExpr>(op, op.type, std::move(expr));
+            auto post = std::make_unique<UnaryExpr>(op, op.type, std::move(expr));
+            post->postfix = true;
+            expr = std::move(post);
         } else {
             break;
         }
