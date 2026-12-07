@@ -44,10 +44,12 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::Minus:         return "-";
         case TokenType::Star:          return "*";
         case TokenType::Slash:         return "/";
+        case TokenType::Percent:       return "%";
         case TokenType::PlusEq:        return "+=";
         case TokenType::MinusEq:       return "-=";
         case TokenType::StarEq:        return "*=";
         case TokenType::SlashEq:       return "/=";
+        case TokenType::PercentEq:     return "%=";
         case TokenType::PlusPlus:      return "++";
         case TokenType::MinusMinus:    return "--";
         case TokenType::BitOr:         return "|";

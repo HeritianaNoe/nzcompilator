@@ -1103,11 +1103,12 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
 
     const bool isFP = L->getType()->isFloatingPointTy();
     switch (op) {
-        case TokenType::Plus:  return isFP ? builder_->CreateFAdd(L, R, "fadd") : builder_->CreateAdd(L, R, "add");
-        case TokenType::Minus: return isFP ? builder_->CreateFSub(L, R, "fsub") : builder_->CreateSub(L, R, "sub");
-        case TokenType::Star:  return isFP ? builder_->CreateFMul(L, R, "fmul") : builder_->CreateMul(L, R, "mul");
-        case TokenType::Slash: return isFP ? builder_->CreateFDiv(L, R, "fdiv") : builder_->CreateSDiv(L, R, "div");
-        case TokenType::EqEq:  return isFP ? builder_->CreateFCmpOEQ(L, R, "feq") : builder_->CreateICmpEQ(L, R, "eq");
+        case TokenType::Plus:    return isFP ? builder_->CreateFAdd(L, R, "fadd") : builder_->CreateAdd(L, R, "add");
+        case TokenType::Minus:   return isFP ? builder_->CreateFSub(L, R, "fsub") : builder_->CreateSub(L, R, "sub");
+        case TokenType::Star:    return isFP ? builder_->CreateFMul(L, R, "fmul") : builder_->CreateMul(L, R, "mul");
+        case TokenType::Slash:   return isFP ? builder_->CreateFDiv(L, R, "fdiv") : builder_->CreateSDiv(L, R, "div");
+        case TokenType::Percent: return isFP ? builder_->CreateFRem(L, R, "frem") : builder_->CreateSRem(L, R, "rem");
+        case TokenType::EqEq:    return isFP ? builder_->CreateFCmpOEQ(L, R, "feq") : builder_->CreateICmpEQ(L, R, "eq");
         case TokenType::NotEq: return isFP ? builder_->CreateFCmpONE(L, R, "fne") : builder_->CreateICmpNE(L, R, "ne");
         case TokenType::Lt:    return isFP ? builder_->CreateFCmpOLT(L, R, "flt") : builder_->CreateICmpSLT(L, R, "lt");
         case TokenType::Le:    return isFP ? builder_->CreateFCmpOLE(L, R, "fle") : builder_->CreateICmpSLE(L, R, "le");
@@ -1226,13 +1227,14 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
         rhs = genExpr(a->value.get());
     if (!rhs) return nullptr;
 
-    // `+=`, `-=`, `*=`, `/=`: read, combine, write back (the parser keeps the operator token)
+    // `+=`, `-=`, `*=`, `/=`, `%=`: read, combine, write back (the parser keeps the operator token)
     TokenType bop = TokenType::Assign;
     switch (a->location.type) {
-        case TokenType::PlusEq:  bop = TokenType::Plus;  break;
-        case TokenType::MinusEq: bop = TokenType::Minus; break;
-        case TokenType::StarEq:  bop = TokenType::Star;  break;
-        case TokenType::SlashEq: bop = TokenType::Slash; break;
+        case TokenType::PlusEq:    bop = TokenType::Plus;    break;
+        case TokenType::MinusEq:   bop = TokenType::Minus;   break;
+        case TokenType::StarEq:    bop = TokenType::Star;    break;
+        case TokenType::SlashEq:   bop = TokenType::Slash;   break;
+        case TokenType::PercentEq: bop = TokenType::Percent; break;
         default: break;
     }
     if (bop != TokenType::Assign) {

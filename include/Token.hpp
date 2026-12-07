@@ -16,8 +16,8 @@ enum class TokenType {
     IntLiteral, DoubleLiteral, StringLiteral, Ident,
 
     // Operators & punctuation
-    Plus, Minus, Star, Slash,           // + - * /
-    PlusEq, MinusEq, StarEq, SlashEq,   // += -= *= /=
+    Plus, Minus, Star, Slash, Percent,  // + - * / %
+    PlusEq, MinusEq, StarEq, SlashEq, PercentEq, // += -= *= /= %=
     PlusPlus, MinusMinus,               // ++ --
     BitOr, BitAnd, BitXor, BitNot,      // | & ^ ~
     Shl, Shr,                           // << >>

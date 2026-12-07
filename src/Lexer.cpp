@@ -198,6 +198,9 @@ Token Lexer::nextToken() {
         case '/':
             if (match('=')) return makeToken(TokenType::SlashEq, start, pos_);
             return makeToken(TokenType::Slash, start, pos_);
+        case '%':
+            if (match('=')) return makeToken(TokenType::PercentEq, start, pos_);
+            return makeToken(TokenType::Percent, start, pos_);
         case '=':
             if (match('=')) return makeToken(TokenType::EqEq, start, pos_);
             if (match('>')) return makeToken(TokenType::Arrow, start, pos_);

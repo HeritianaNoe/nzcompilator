@@ -525,7 +525,7 @@ ExprPtr Parser::parseAssignment() {
     auto expr = parseTernary();
 
     if (match(TokenType::Assign) || match(TokenType::PlusEq) || match(TokenType::MinusEq) ||
-        match(TokenType::StarEq) || match(TokenType::SlashEq)) {
+        match(TokenType::StarEq) || match(TokenType::SlashEq) || match(TokenType::PercentEq)) {
         Token op = previous_;
         auto value = parseAssignment();
         // For compound assign we could desugar later; for now treat as Assign
@@ -638,7 +638,7 @@ ExprPtr Parser::parseTerm() {
 
 ExprPtr Parser::parseFactor() {
     auto expr = parseUnary();
-    while (match(TokenType::Star) || match(TokenType::Slash)) {
+    while (match(TokenType::Star) || match(TokenType::Slash) || match(TokenType::Percent)) {
         Token op = previous_;
         auto right = parseUnary();
         expr = std::make_unique<BinaryExpr>(op, op.type, std::move(expr), std::move(right));

@@ -650,7 +650,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             Type lt = typeOf(b->left.get());
             Type rt = typeOf(b->right.get());
             if (b->op == TokenType::Plus || b->op == TokenType::Minus ||
-                b->op == TokenType::Star || b->op == TokenType::Slash) {
+                b->op == TokenType::Star || b->op == TokenType::Slash ||
+                b->op == TokenType::Percent) {
                 if (!typesCompatible(lt, rt) && lt.kind != TypeKind::String) {
                     // allow string + anything for concatenation later
                     if (lt.kind != TypeKind::Unknown && rt.kind != TypeKind::Unknown) {

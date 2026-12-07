@@ -163,7 +163,7 @@ MIT
 | **Virtual dispatch** | one vtable per class (slot 0 of every object), one slot per method name; works through base classes and interfaces |
 | **Inheritance** | derived objects contain the base fields first; `Base(args);` in a constructor calls the parent constructor |
 | **Fields** | implicit `this.` inside methods (`{name}`, `value += 1`), default value `null`/`0`, field initialisers (`int value = 0;`) |
-| **Operators** | `+=  -=  *=  /=`, prefix/postfix `++` `--`, `a[i]`, `a[i] = v`, string `+`, `do { } while`, `switch` (no fall-through), `break`, `continue` |
+| **Operators** | `+ - * / %`, `+= -= *= /= %=`, prefix/postfix `++` `--`, `a[i]`, `a[i] = v`, string `+`, `do { } while`, `switch` (no fall-through), `break`, `continue` |
 
 ## Import
 
