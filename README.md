@@ -119,6 +119,14 @@ try {
 ```
 Uncaught → message on stderr + `exit(1)`. Helper: `lib/exception.nz` (`Err.ensure`, `Err.fail`).
 
+**String / Int / Double builtins.**
+```
+s.startsWith("He"); s.endsWith("lo"); s.substring(1,3); s.indexOf("x");
+s.toLowerCase(); s.toUpperCase(); s.length;
+String.valueOf(42);
+parseInt("123"); Int.toHexString(255); parseDouble("3.14");
+```
+
 **Instantiation.** No `new` keyword required: `Dog d = Dog("Rex");` (optional `new` is still accepted).
 
 **Math library.** `lib/math.nz` — class `Math` with static helpers (`abs`, `min`, `max`, `pow`, `fact`, `fib`, `gcd`, `lcm`, `isPrime`, `sin`, `cos`, `sqrt`, `exp`, `ln`, …). Import with:

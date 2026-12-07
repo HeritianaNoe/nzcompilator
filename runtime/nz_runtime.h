@@ -28,6 +28,7 @@ NzIntArray* nz_int_array_new(void);
 void        nz_int_array_push(NzIntArray* a, int32_t value);
 int32_t     nz_int_array_get(NzIntArray* a, int32_t index);
 void        nz_int_array_set(NzIntArray* a, int32_t index, int32_t value);
+void        nz_int_array_remove(NzIntArray* a, int32_t index);
 int32_t     nz_int_array_length(NzIntArray* a);
 bool        nz_int_array_is_empty(NzIntArray* a);
 void        nz_int_array_free(NzIntArray* a);
@@ -42,6 +43,7 @@ typedef struct {
 NzStrArray* nz_str_array_new(void);
 void        nz_str_array_push(NzStrArray* a, const char* value);
 const char* nz_str_array_get(NzStrArray* a, int32_t index);
+void        nz_str_array_remove(NzStrArray* a, int32_t index);
 int32_t     nz_str_array_length(NzStrArray* a);
 bool        nz_str_array_is_empty(NzStrArray* a);
 
@@ -58,6 +60,37 @@ void nz_write_double(double v);
 void nz_write_bool(bool v);
 void nz_write(const char* s);
 
+/* ---- String methods ---- */
+int32_t     nz_str_length(const char* s);
+bool        nz_str_starts_with(const char* s, const char* prefix);
+bool        nz_str_ends_with(const char* s, const char* suffix);
+char*       nz_str_substring(const char* s, int32_t beginIndex);
+char*       nz_str_substring2(const char* s, int32_t beginIndex, int32_t endIndex);
+int32_t     nz_str_index_of(const char* s, const char* needle);
+int32_t     nz_str_last_index_of(const char* s, const char* needle);
+char*       nz_str_to_lower(const char* s);
+char*       nz_str_to_upper(const char* s);
+char*       nz_str_value_of(const char* s); /* dup / null-safe */
+
+/* ---- Int / Double parse & format ---- */
+int32_t     nz_parse_int(const char* s);
+double      nz_parse_double(const char* s);
+char*       nz_to_binary_string(int32_t v);
+char*       nz_to_hex_string(int32_t v);
+char*       nz_to_octal_string(int32_t v);
+
+/* ---- Exceptions (setjmp / longjmp) ---- */
+int         nz_try_begin(void);
+void        nz_try_end(void);
+void        nz_throw(const char* msg);
+const char* nz_caught_message(void);
+
+/* ---- Pseudo-random (LCG) ---- */
+void     nz_rand_seed(int32_t seed);
+int32_t  nz_rand(void);
+double   nz_rand_double(void);
+int32_t  nz_rand_range(int32_t lo, int32_t hi);
+
 typedef void* (*NzMethodPtr)(void*, ...);
 typedef struct {
     const char*   class_name;
@@ -69,15 +102,3 @@ typedef struct {
 }
 #endif
 #endif
-
-/* ---- Exceptions (setjmp / longjmp) ---- */
-int         nz_try_begin(void);          /* 0 = enter try, 1 = entered via throw */
-void        nz_try_end(void);            /* pop the current try frame */
-void        nz_throw(const char* msg);   /* longjmp to nearest try; abort if none */
-const char* nz_caught_message(void);     /* message of the current catch */
-
-/* ---- Pseudo-random (LCG) ---- */
-void     nz_rand_seed(int32_t seed);
-int32_t  nz_rand(void);              /* 0 .. 2147483646 */
-double   nz_rand_double(void);       /* [0.0, 1.0) */
-int32_t  nz_rand_range(int32_t lo, int32_t hi); /* inclusive */

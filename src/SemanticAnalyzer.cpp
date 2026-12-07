@@ -123,8 +123,15 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
     {
         Symbol writeSym(SymbolKind::Function, "write", Type(TypeKind::Void), Token{});
         writeSym.returnType = Type(TypeKind::Void);
-        // accept any args for now
         symbols_.define("write", std::move(writeSym));
+
+        Symbol pi(SymbolKind::Function, "parseInt", Type(TypeKind::Int), Token{});
+        pi.returnType = Type(TypeKind::Int);
+        symbols_.define("parseInt", std::move(pi));
+
+        Symbol pd(SymbolKind::Function, "parseDouble", Type(TypeKind::Double), Token{});
+        pd.returnType = Type(TypeKind::Double);
+        symbols_.define("parseDouble", std::move(pd));
     }
 
     // Pass 1: register all types
@@ -647,8 +654,16 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             auto* id = static_cast<IdentExpr*>(expr);
             Symbol* s = symbols_.resolve(id->name);
             if (!s) {
-                // Could be a type name used as value? or unresolved
-                if (!symbols_.resolveType(id->name)) {
+                // Type name as static receiver (String.valueOf, Int.parseInt, …)
+                // or unresolved
+                static const char* builtinStatic[] = {
+                    "String", "string", "Int", "Integer", "int", "Double", "double", "Math", nullptr
+                };
+                bool builtin = false;
+                for (int i = 0; builtinStatic[i]; ++i) {
+                    if (id->name == builtinStatic[i]) { builtin = true; break; }
+                }
+                if (!builtin && !symbols_.resolveType(id->name)) {
                     error(id->location, "Undefined identifier '" + id->name + "'");
                 }
             } else {

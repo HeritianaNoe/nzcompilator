@@ -75,6 +75,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_int_array_is_empty", llvm::FunctionType::get(boolTy(), {ptrTy()}, false));
     declare("nz_int_array_get", llvm::FunctionType::get(i32, {ptrTy(), i32}, false));
     declare("nz_int_array_set", llvm::FunctionType::get(voidT, {ptrTy(), i32, i32}, false));
+    declare("nz_int_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
     declare("nz_str_array_get", llvm::FunctionType::get(i8p, {ptrTy(), i32}, false));
     declare("nz_str_concat", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_str_from_int", llvm::FunctionType::get(i8p, {i32}, false));
@@ -83,6 +84,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_dup", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_str_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i8p}, false));
+    declare("nz_str_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
     declare("nz_str_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
     declare("nz_retain", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     declare("nz_release", llvm::FunctionType::get(voidT, {ptrTy()}, false));
@@ -96,6 +98,23 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_rand", llvm::FunctionType::get(i32, {}, false));
     declare("nz_rand_double", llvm::FunctionType::get(doubleTy(), {}, false));
     declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
+    // string methods
+    declare("nz_str_length", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_str_starts_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_str_ends_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, i32}, false));
+    declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, i32, i32}, false));
+    declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
+    declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
+    declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_value_of", llvm::FunctionType::get(i8p, {i8p}, false));
+    // parse / format
+    declare("nz_parse_int", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_parse_double", llvm::FunctionType::get(doubleTy(), {i8p}, false));
+    declare("nz_to_binary_string", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_to_hex_string", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_to_octal_string", llvm::FunctionType::get(i8p, {i32}, false));
 }
 
 llvm::Value* Codegen::getOrCreateString(const std::string& s) {
@@ -1376,6 +1395,17 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                                                        {coerceValue(first, doubleTy())})});
             return nullptr;
         }
+        // Free builtins: parseInt / parseDouble
+        if (id->name == "parseInt" && c->args.size() >= 1) {
+            llvm::Value* s = genExpr(c->args[0].get());
+            return builder_->CreateCall(module_->getFunction("nz_parse_int"),
+                                        {coerceValue(s, i8PtrTy())}, "pint");
+        }
+        if (id->name == "parseDouble" && c->args.size() >= 1) {
+            llvm::Value* s = genExpr(c->args[0].get());
+            return builder_->CreateCall(module_->getFunction("nz_parse_double"),
+                                        {coerceValue(s, i8PtrTy())}, "pdbl");
+        }
         // Method of the current class called without `this.`
         if (currentInfo_ && namedValues_.count("this") && !functions_.count(id->name)) {
             if (FunctionDecl* sig = findSig(currentInfo_->name, id->name); sig && !sig->isStatic) {
@@ -1440,9 +1470,90 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
         }
 
+        // Built-in String / Int / Double static helpers: String.valueOf, Int.toHexString, …
+        if (mem->object->kind == ExprKind::Ident) {
+            auto* oid = static_cast<IdentExpr*>(mem->object.get());
+            const std::string& cls = oid->name;
+            if ((cls == "String" || cls == "string") && method == "valueOf" && c->args.size() >= 1) {
+                llvm::Value* v = genExpr(c->args[0].get());
+                if (!v) return getOrCreateString("null");
+                if (v->getType()->isPointerTy())
+                    return builder_->CreateCall(module_->getFunction("nz_str_value_of"), {v});
+                if (v->getType()->isIntegerTy(1))
+                    return builder_->CreateCall(module_->getFunction("nz_str_from_bool"), {v});
+                if (v->getType()->isIntegerTy())
+                    return builder_->CreateCall(module_->getFunction("nz_str_from_int"), {coerceValue(v, intTy())});
+                if (v->getType()->isFloatingPointTy())
+                    return builder_->CreateCall(module_->getFunction("nz_str_from_double"), {coerceValue(v, doubleTy())});
+                return getOrCreateString("null");
+            }
+            if ((cls == "Int" || cls == "Integer" || cls == "int") && c->args.size() >= 1) {
+                if (method == "parseInt") {
+                    llvm::Value* s = genExpr(c->args[0].get());
+                    return builder_->CreateCall(module_->getFunction("nz_parse_int"),
+                                                {coerceValue(s, i8PtrTy())}, "pint");
+                }
+                if (method == "toBinaryString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_binary_string"), {v}, "bin");
+                }
+                if (method == "toHexString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_hex_string"), {v}, "hex");
+                }
+                if (method == "toOctalString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_octal_string"), {v}, "oct");
+                }
+            }
+            if ((cls == "Double" || cls == "double") && method == "parseDouble" && c->args.size() >= 1) {
+                llvm::Value* s = genExpr(c->args[0].get());
+                return builder_->CreateCall(module_->getFunction("nz_parse_double"),
+                                            {coerceValue(s, i8PtrTy())}, "pdbl");
+            }
+        }
+
         // Built-in array methods
         llvm::Value* obj = genExpr(mem->object.get());
         const int strArr = arrayElemIsString(ot);
+
+        // String instance methods: s.startsWith(...), s.substring(...), …
+        const bool isStr = (ot.kind == TypeKind::String) ||
+                           (obj && obj->getType()->isPointerTy() && ot.kind != TypeKind::Array &&
+                            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct);
+        if (isStr && obj) {
+            auto sarg = [&](size_t i) {
+                return coerceValue(genExpr(c->args[i].get()), i8PtrTy());
+            };
+            auto iarg = [&](size_t i) {
+                return coerceValue(genExpr(c->args[i].get()), intTy());
+            };
+            if (method == "startsWith" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_starts_with"), {obj, sarg(0)}, "sw");
+            if (method == "endsWith" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_ends_with"), {obj, sarg(0)}, "ew");
+            if (method == "substring") {
+                if (c->args.size() >= 2)
+                    return builder_->CreateCall(module_->getFunction("nz_str_substring2"),
+                                                {obj, iarg(0), iarg(1)}, "sub");
+                if (c->args.size() >= 1)
+                    return builder_->CreateCall(module_->getFunction("nz_str_substring"),
+                                                {obj, iarg(0)}, "sub");
+            }
+            if (method == "indexOf" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_index_of"), {obj, sarg(0)}, "idx");
+            if (method == "lastIndexOf" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_last_index_of"), {obj, sarg(0)}, "lidx");
+            if (method == "toLowerCase" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_to_lower"), {obj}, "low");
+            if (method == "toUpperCase" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_to_upper"), {obj}, "up");
+            if (method == "length" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
+            if (method == "valueOf" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_value_of"), {obj}, "svo");
+        }
+
         if (method == "push" && c->args.size() >= 1 && obj) {
             llvm::Value* val = genExpr(c->args[0].get());
             if (val) {
@@ -1451,6 +1562,13 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                     return builder_->CreateCall(module_->getFunction("nz_str_array_push"), {obj, coerceValue(val, i8PtrTy())});
                 return builder_->CreateCall(module_->getFunction("nz_int_array_push"), {obj, coerceValue(val, intTy())});
             }
+        }
+        if (method == "remove" && c->args.size() >= 1 && obj) {
+            llvm::Value* idx = coerceValue(genExpr(c->args[0].get()), intTy());
+            bool asStr = strArr == 1;
+            if (asStr)
+                return builder_->CreateCall(module_->getFunction("nz_str_array_remove"), {obj, idx});
+            return builder_->CreateCall(module_->getFunction("nz_int_array_remove"), {obj, idx});
         }
         if (method == "length" && obj)
             return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj});
@@ -1493,8 +1611,12 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
         llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
         return builder_->CreateLoad(fty, addr, m->member);
     }
-    if (m->member == "length")
+    if (m->member == "length") {
+        if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&
+            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct))
+            return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
         return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj}, "len");
+    }
     if (m->member == "isEmpty")
         return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj}, "empty");
 

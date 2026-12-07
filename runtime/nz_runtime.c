@@ -55,6 +55,14 @@ void nz_int_array_set(NzIntArray* a, int32_t index, int32_t value) {
     a->data[index] = value;
 }
 
+void nz_int_array_remove(NzIntArray* a, int32_t index) {
+    if (!a || index < 0 || index >= a->length) return;
+    for (int32_t i = index; i < a->length - 1; ++i) {
+        a->data[i] = a->data[i + 1];
+    }
+    a->length--;
+}
+
 int32_t nz_int_array_length(NzIntArray* a) {
     return a ? a->length : 0;
 }
@@ -99,6 +107,16 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
 const char* nz_str_array_get(NzStrArray* a, int32_t index) {
     if (!a || index < 0 || index >= a->length) return "";
     return a->data[index] ? a->data[index] : "";
+}
+
+void nz_str_array_remove(NzStrArray* a, int32_t index) {
+    if (!a || index < 0 || index >= a->length) return;
+    free(a->data[index]);
+    for (int32_t i = index; i < a->length - 1; ++i) {
+        a->data[i] = a->data[i + 1];
+    }
+    a->data[a->length - 1] = NULL;
+    a->length--;
 }
 
 int32_t nz_str_array_length(NzStrArray* a) {
@@ -263,4 +281,154 @@ int32_t nz_rand_range(int32_t lo, int32_t hi) {
     int32_t span = hi - lo + 1;
     if (span <= 0) return lo;
     return lo + (nz_rand() % span);
+}
+
+/* ================================================================
+ * String methods
+ * ================================================================ */
+#include <ctype.h>
+#include <errno.h>
+#include <math.h>
+
+int32_t nz_str_length(const char* s) {
+    return s ? (int32_t)strlen(s) : 0;
+}
+
+bool nz_str_starts_with(const char* s, const char* prefix) {
+    if (!s) s = "";
+    if (!prefix) prefix = "";
+    size_t n = strlen(prefix);
+    return strncmp(s, prefix, n) == 0;
+}
+
+bool nz_str_ends_with(const char* s, const char* suffix) {
+    if (!s) s = "";
+    if (!suffix) suffix = "";
+    size_t ls = strlen(s);
+    size_t lf = strlen(suffix);
+    if (lf > ls) return false;
+    return strcmp(s + (ls - lf), suffix) == 0;
+}
+
+char* nz_str_substring(const char* s, int32_t beginIndex) {
+    if (!s) s = "";
+    int32_t len = (int32_t)strlen(s);
+    if (beginIndex < 0) beginIndex = 0;
+    if (beginIndex > len) beginIndex = len;
+    return nz_str_dup(s + beginIndex);
+}
+
+char* nz_str_substring2(const char* s, int32_t beginIndex, int32_t endIndex) {
+    if (!s) s = "";
+    int32_t len = (int32_t)strlen(s);
+    if (beginIndex < 0) beginIndex = 0;
+    if (endIndex > len) endIndex = len;
+    if (beginIndex > endIndex) beginIndex = endIndex;
+    int32_t n = endIndex - beginIndex;
+    char* out = (char*)malloc((size_t)n + 1);
+    if (!out) return nz_str_dup("");
+    memcpy(out, s + beginIndex, (size_t)n);
+    out[n] = '\0';
+    return out;
+}
+
+int32_t nz_str_index_of(const char* s, const char* needle) {
+    if (!s) s = "";
+    if (!needle || !needle[0]) return 0;
+    const char* p = strstr(s, needle);
+    if (!p) return -1;
+    return (int32_t)(p - s);
+}
+
+int32_t nz_str_last_index_of(const char* s, const char* needle) {
+    if (!s) s = "";
+    if (!needle || !needle[0]) return (int32_t)strlen(s);
+    size_t nlen = strlen(needle);
+    size_t slen = strlen(s);
+    if (nlen > slen) return -1;
+    for (int32_t i = (int32_t)(slen - nlen); i >= 0; --i) {
+        if (strncmp(s + i, needle, nlen) == 0) return i;
+    }
+    return -1;
+}
+
+char* nz_str_to_lower(const char* s) {
+    if (!s) s = "";
+    size_t n = strlen(s);
+    char* out = (char*)malloc(n + 1);
+    if (!out) return nz_str_dup("");
+    for (size_t i = 0; i < n; ++i)
+        out[i] = (char)tolower((unsigned char)s[i]);
+    out[n] = '\0';
+    return out;
+}
+
+char* nz_str_to_upper(const char* s) {
+    if (!s) s = "";
+    size_t n = strlen(s);
+    char* out = (char*)malloc(n + 1);
+    if (!out) return nz_str_dup("");
+    for (size_t i = 0; i < n; ++i)
+        out[i] = (char)toupper((unsigned char)s[i]);
+    out[n] = '\0';
+    return out;
+}
+
+char* nz_str_value_of(const char* s) {
+    return nz_str_dup(s ? s : "null");
+}
+
+/* ================================================================
+ * parseInt / parseDouble / radix strings
+ * ================================================================ */
+int32_t nz_parse_int(const char* s) {
+    if (!s || !*s) return 0;
+    char* end = NULL;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (end == s) return 0;
+    if (v > INT32_MAX) return INT32_MAX;
+    if (v < INT32_MIN) return INT32_MIN;
+    return (int32_t)v;
+}
+
+double nz_parse_double(const char* s) {
+    if (!s || !*s) return 0.0;
+    char* end = NULL;
+    errno = 0;
+    double v = strtod(s, &end);
+    if (end == s) return 0.0;
+    return v;
+}
+
+char* nz_to_binary_string(int32_t v) {
+    uint32_t u = (uint32_t)v;
+    char buf[33];
+    int i = 0;
+    if (u == 0) {
+        buf[i++] = '0';
+    } else {
+        char tmp[33];
+        int n = 0;
+        while (u) {
+            tmp[n++] = (char)('0' + (u & 1u));
+            u >>= 1;
+        }
+        while (n > 0) buf[i++] = tmp[--n];
+    }
+    buf[i] = '\0';
+    return nz_str_dup(buf);
+}
+
+char* nz_to_hex_string(int32_t v) {
+    char buf[16];
+    /* lowercase hex, no 0x prefix (Java Integer.toHexString style) */
+    snprintf(buf, sizeof(buf), "%x", (unsigned)v);
+    return nz_str_dup(buf);
+}
+
+char* nz_to_octal_string(int32_t v) {
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%o", (unsigned)v);
+    return nz_str_dup(buf);
 }

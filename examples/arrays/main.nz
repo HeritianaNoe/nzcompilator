@@ -19,3 +19,13 @@ void main() {
     names.push('Rasoa');
     write(names.length);    // 2
 }
+
+    // remove(index)
+    nums.remove(1);         // enlève 99
+    write(nums.length);     // 2
+    write(nums[0]);         // 10
+    write(nums[1]);         // 30
+
+    names.remove(0);
+    write(names.length);    // 1
+    write(names[0]);        // Rasoa
