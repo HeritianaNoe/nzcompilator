@@ -14,8 +14,7 @@ void main() {
     nums[1] = 99;
     write(nums[1]);         // 99
 
-    string[] names;
-    names = [];
+    string[] names = [];
     names.push("Rakoto");
     names.push('Rasoa');
     write(names.length);    // 2

@@ -50,6 +50,8 @@ private:
     std::unordered_map<std::string, llvm::Value*> namedValues_;
     // Class name → LLVM StructType
     std::unordered_map<std::string, llvm::StructType*> classTypes_;
+    // Class name → ordered field names (index 0 in StructType is vtable ptr, fields start at 1)
+    std::unordered_map<std::string, std::unordered_map<std::string, unsigned>> classFieldIndices_;
     // Function name → LLVM Function
     std::unordered_map<std::string, llvm::Function*> functions_;
 
@@ -98,7 +100,8 @@ private:
     void declareRuntimeHelpers();
     llvm::Value* getOrCreateString(const std::string& s);
     llvm::AllocaInst* createEntryBlockAlloca(llvm::Function* fn, llvm::Type* ty, const std::string& name);
-    llvm::Value* loadIfNeeded(llvm::Value* v, llvm::Type* ty);
+    llvm::Value* toConditionI1(llvm::Value* val);
+    llvm::Value* coerceValue(llvm::Value* val, llvm::Type* targetTy);
 };
 
 } // namespace nz
