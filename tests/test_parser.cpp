@@ -226,7 +226,8 @@ class Personne {
 void main() {
     Personne p = Personne("Rakoto", 25);
     write("Nom: {p.nom}, Age: {p.age}");
-    int[] t = {};
+    int[] t;
+    t = [];
     t.push(10);
     if (t.length > 0) {
         write("ok");
@@ -271,6 +272,17 @@ void main() {
         assert(hasImport);
         assert(hasClass);
         assert(hasMain);
+
+        // Arrays: `[]` is the empty array literal; `{}` is rejected
+        {
+            Lexer okLx("void main() { int[] a; a = []; int[] b = [1, 2]; }");
+            Parser okP(okLx);
+            assert(okP.parseCompilationUnit("ok.nz") != nullptr);
+
+            Lexer badLx("void main() { int[] a = {}; }");
+            Parser badP(badLx);
+            assert(badP.parseCompilationUnit("bad.nz") == nullptr);
+        }
 
         std::cout << "✅ Parser unit tests passed.\n";
         return 0;

@@ -96,14 +96,18 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
     auto unit = std::make_unique<CompilationUnit>();
     unit->filename = filename;
 
+    bool hadError = false;
     while (!check(TokenType::Eof)) {
         try {
             unit->declarations.push_back(parseDeclaration());
         } catch (const ParseError& e) {
             std::cerr << e.what() << "\n";
+            hadError = true;
             synchronize();
         }
     }
+    // Any syntax error (e.g. the forbidden `int[] a = {};`) stops the compilation.
+    if (hadError) return nullptr;
     return unit;
 }
 
@@ -719,43 +723,46 @@ ExprPtr Parser::parsePrimary() {
         return std::make_unique<IdentExpr>(previous_, previous_.lexeme);
     }
 
-    // Array or Map literal: { ... }
+    // Array literal: [ ... ]   (empty array: [])
+    if (match(TokenType::LBracket)) {
+        Token lbracket = previous_;
+        std::vector<ExprPtr> elems;
+        if (!check(TokenType::RBracket)) {
+            do {
+                if (check(TokenType::RBracket)) break;   // trailing comma
+                elems.push_back(parseExpr());
+            } while (match(TokenType::Comma));
+        }
+        consume(TokenType::RBracket, "Expected ']' after array literal");
+        return std::make_unique<ArrayLiteralExpr>(lbracket, std::move(elems));
+    }
+
+    // Map literal: { key: value, ... }
+    // '{}' / '{a, b}' is NOT an array literal in .nz: arrays use [].
     if (match(TokenType::LBrace)) {
         Token lbrace = previous_;
-        // Decide between array and map by looking at first content
         if (check(TokenType::RBrace)) {
-            advance();
-            return std::make_unique<ArrayLiteralExpr>(lbrace, std::vector<ExprPtr>{});
+            error(lbrace, "Invalid initializer '{}': arrays use '[]' (e.g. int[] nums; nums = [];)");
         }
 
-        // Try to parse as map entry: expr : expr
-        // We look ahead a bit – if we see a colon after first expr → map
         auto first = parseExpr();
-        if (match(TokenType::Colon)) {
-            // Map
-            std::vector<std::pair<ExprPtr, ExprPtr>> entries;
-            auto value = parseExpr();
-            entries.emplace_back(std::move(first), std::move(value));
-            while (match(TokenType::Comma) || match(TokenType::Semicolon)) {
-                if (check(TokenType::RBrace)) break;
-                auto k = parseExpr();
-                consume(TokenType::Colon, "Expected ':' in map entry");
-                auto v = parseExpr();
-                entries.emplace_back(std::move(k), std::move(v));
-            }
-            consume(TokenType::RBrace, "Expected '}' after map literal");
-            return std::make_unique<MapLiteralExpr>(lbrace, std::move(entries));
-        } else {
-            // Array
-            std::vector<ExprPtr> elems;
-            elems.push_back(std::move(first));
-            while (match(TokenType::Comma)) {
-                if (check(TokenType::RBrace)) break;
-                elems.push_back(parseExpr());
-            }
-            consume(TokenType::RBrace, "Expected '}' after array literal");
-            return std::make_unique<ArrayLiteralExpr>(lbrace, std::move(elems));
+        if (!check(TokenType::Colon)) {
+            error(lbrace, "Invalid initializer '{...}': arrays use '[...]'; '{' is only for map literals (key: value)");
         }
+        consume(TokenType::Colon, "Expected ':' in map entry");
+
+        std::vector<std::pair<ExprPtr, ExprPtr>> entries;
+        auto value = parseExpr();
+        entries.emplace_back(std::move(first), std::move(value));
+        while (match(TokenType::Comma) || match(TokenType::Semicolon)) {
+            if (check(TokenType::RBrace)) break;
+            auto k = parseExpr();
+            consume(TokenType::Colon, "Expected ':' in map entry");
+            auto v = parseExpr();
+            entries.emplace_back(std::move(k), std::move(v));
+        }
+        consume(TokenType::RBrace, "Expected '}' after map literal");
+        return std::make_unique<MapLiteralExpr>(lbrace, std::move(entries));
     }
 
     if (match(TokenType::LParen)) {

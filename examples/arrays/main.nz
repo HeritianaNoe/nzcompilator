@@ -1,0 +1,22 @@
+// arrays/main.nz – tableaux : [] pour initialiser ('{}' est interdit)
+
+void main() {
+    int[] nums;
+    nums = [];              // tableau vide
+    nums.push(10);
+    nums.push(20);
+    nums.push(30);
+
+    int[] odd = [1, 3, 5];  // avec valeurs
+
+    write(nums.length);     // 3
+    write(nums[0]);         // 10
+    nums[1] = 99;
+    write(nums[1]);         // 99
+
+    string[] names;
+    names = [];
+    names.push("Rakoto");
+    names.push('Rasoa');
+    write(names.length);    // 2
+}

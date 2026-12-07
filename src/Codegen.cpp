@@ -431,9 +431,18 @@ llvm::Value* Codegen::genExpr(Expr* e) {
             return nullptr;
         }
         case ExprKind::ArrayLiteral: {
+            // [] or [1, 2, 3]  (int arrays for now)
+            auto* lit = static_cast<ArrayLiteralExpr*>(e);
             auto* fn = module_->getFunction("nz_int_array_new");
-            if (fn) return builder_->CreateCall(fn, {}, "arr");
-            return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+            if (!fn) return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+            llvm::Value* arr = builder_->CreateCall(fn, {}, "arr");
+            if (auto* push = module_->getFunction("nz_int_array_push")) {
+                for (auto& el : lit->elements) {
+                    llvm::Value* v = genExpr(el.get());
+                    if (v) builder_->CreateCall(push, {arr, v});
+                }
+            }
+            return arr;
         }
         default:
             return nullptr;

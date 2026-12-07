@@ -18,7 +18,8 @@ void main() {
     } else {
         write("small");
     }
-    int[] t = {};
+    int[] t;
+    t = [];
     t.push(42);
     write(t.length);
     write("Hello from .nz");

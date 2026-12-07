@@ -1,0 +1,34 @@
+// loops/main.nz – for, while, do-while
+
+void main() {
+    // for
+    for (int i = 0; i < 5; i++) {
+        write("i = {i}");
+    }
+
+    // while
+    int n = 3;
+    while (n > 0) {
+        write("n = {n}");
+        n = n - 1;
+    }
+
+    // do-while (s'exécute au moins une fois)
+    int k = 0;
+    do {
+        write("k = {k}");
+        k++;
+    } while (k < 3);
+
+    // parcours d'un tableau
+    int[] nums;
+    nums = [];
+    nums.push(4);
+    nums.push(5);
+    nums.push(6);
+    int sum = 0;
+    for (int j = 0; j < nums.length; j++) {
+        sum = sum + nums[j];
+    }
+    write("sum = {sum}");
+}

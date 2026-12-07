@@ -45,7 +45,7 @@ static std::string readFile(const std::string& path) {
 }
 
 static void usage(const char* argv0) {
-    std::cerr << "Usage: " << argv0 << " <input.nz> [options]\n"
+    std::cerr << "Usage: " << argv0 << " [main.nz | <dir>] [options]\n"
               << "  -o <file>     Output executable name (default: a.out, a.exe on Windows)\n"
               << "  --emit-ir     Write LLVM IR to <n>.ll\n"
               << "  --emit-obj    Keep object file <n>.o\n"
@@ -163,11 +163,6 @@ static fs::path findRuntime(const fs::path& binDir) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        usage(argv[0]);
-        return 1;
-    }
-
     std::string inputPath;
     std::string outputName;
     std::string targetTriple;
@@ -198,9 +193,25 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (inputPath.empty()) {
-        usage(argv[0]);
-        return 1;
+    // Entry point rule: a program always starts from main.nz.
+    //   nzc              -> ./main.nz
+    //   nzc <dir>        -> <dir>/main.nz
+    //   nzc other.nz     -> accepted, with a warning
+    if (inputPath.empty()) inputPath = "main.nz";
+    {
+        std::error_code ec;
+        if (fs::is_directory(inputPath, ec)) {
+            inputPath = (fs::path(inputPath) / "main.nz").string();
+        }
+        if (!fs::exists(inputPath, ec)) {
+            std::cerr << "[nzc] error: entry file not found: " << inputPath
+                      << " (a .nz program starts from main.nz)\n";
+            return 1;
+        }
+        if (fs::path(inputPath).filename() != "main.nz") {
+            std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
+                      << inputPath << ")\n";
+        }
     }
 
     // Resolve the toolchain first: it decides the target (and so the .exe suffix).

@@ -36,7 +36,8 @@ class Personne {
 void main() {
     Personne p = Personne("Rakoto", 25);
     write("Nom: {p.nom}, Age: {p.age}");
-    int[] t = {};
+    int[] t;
+    t = [];
     t.push(10);
     if (t.length > 0) {
         write("ok");
@@ -118,6 +119,16 @@ void main() {
         }
     }
     assert(foundPersonne && "Expected identifier Personne");
+
+    // Strings: "..." and '...' are both string literals (content without the quotes)
+    {
+        Lexer lx2("\"abc\" 'def' '' \"\"");
+        Token t1 = lx2.nextToken(), t2 = lx2.nextToken(), t3 = lx2.nextToken(), t4 = lx2.nextToken();
+        assert(t1.type == TokenType::StringLiteral && t1.lexeme == "abc");
+        assert(t2.type == TokenType::StringLiteral && t2.lexeme == "def");
+        assert(t3.type == TokenType::StringLiteral && t3.lexeme.empty());
+        assert(t4.type == TokenType::StringLiteral && t4.lexeme.empty());
+    }
 
     std::cout << "\n✅ All lexer unit tests passed (" << tokens.size() << " tokens).\n";
     return 0;

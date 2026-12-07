@@ -49,7 +49,8 @@ class Etudiant extends Personne implements Printable {
 void main() {
     Personne p = Personne("Rakoto", 25);
     const int x = 10;
-    int[] t = {};
+    int[] t;
+    t = [];
     t.push(10);
     if (t.length > 0) {
         write("ok");

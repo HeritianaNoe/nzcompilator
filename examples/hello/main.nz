@@ -1,4 +1,5 @@
 // hello.nz – interpolation + arrays demo
+// A .nz program always starts from main.nz; this file shows the basics.
 
 void main() {
     write("Hello from .nz language!");
@@ -8,6 +9,12 @@ void main() {
     int sum = x + y;
     write(sum);
 
+    // Strings: "..." or '...' are equivalent
+    string a = "double quotes";
+    string b = 'single quotes';
+    write(a);
+    write(b);
+
     write("sum = {sum}");
 
     if (sum > 40) {
@@ -16,7 +23,9 @@ void main() {
         write("sum is small");
     }
 
-    int[] nums = {};
+    // Arrays: '{}' is NOT valid.  Declare, then assign [] (empty array)
+    int[] nums;
+    nums = [];
     nums.push(1);
     nums.push(2);
     nums.push(3);

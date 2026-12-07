@@ -1,0 +1,44 @@
+// classTest.nz – class, constructor, fields, methods, extends, abstract
+
+abstract class Animal {
+    string name;
+
+    Animal(string name) {
+        this.name = name;
+    }
+
+    void speak();                       // abstract method (signature only)
+
+    string getName() => this.name;
+}
+
+class Dog extends Animal {
+    Dog(string name) {
+        this.name = name;
+    }
+
+    override void speak() {
+        write("{name}: Woof!");
+    }
+}
+
+class Counter {
+    int value = 0;
+
+    void inc() {
+        this.value = this.value + 1;
+    }
+
+    int get() => this.value;
+}
+
+void main() {
+    Dog d = Dog('Rex');
+    d.speak();
+    write(d.getName());
+
+    Counter c = Counter();
+    c.inc();
+    c.inc();
+    write(c.get());
+}

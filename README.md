@@ -22,6 +22,9 @@ Visual Studio installation is required.
 
 ```bat
 nzc.exe examples\hello.nz -o hello.exe
+nzc.exe examples\classTest.nz -o classTest.exe
+nzc.exe examples\interfaceTest.nz -o interfaceTest.exe
+nzc.exe examples\structTest.nz -o structTest.exe
 hello.exe
 ```
 
@@ -71,6 +74,32 @@ Done.
 | **Refcount GC** | `NzObject` header + `nz_retain` / `nz_release` on arrays |
 | **Vtable slot** | Every class struct starts with a vtable pointer field |
 | **Runtime** | Unified helpers for write, arrays, strings |
+
+---
+
+## Language notes
+
+**Entry point.** A program always starts from `main.nz` (`void main()`).
+`nzc` with no argument compiles `./main.nz`; `nzc <dir>` compiles `<dir>/main.nz`.
+Any other entry file name is accepted with a warning.
+
+**Arrays.** `{}` is *not* an array literal (`int[] nums = {};` is a syntax error).
+Declare the array, then assign `[]` (or `[1, 2, 3]`):
+
+```
+int[] nums;
+nums = [];          // empty array
+int[] odd = [1, 3, 5];
+```
+
+**Strings.** `"..."` and `'...'` are equivalent (`""` and `''` are the empty string).
+
+**Types.** `class` (fields, constructor, methods, `extends`, `implements`, `abstract`),
+`interface` (method signatures), `struct` (plain data fields).
+A class can be assigned to a variable of its base class or interface type.
+`override` may target a base-class method or an interface method.
+
+See `examples/classTest.nz`, `interfaceTest.nz`, `structTest.nz`.
 
 ---
 

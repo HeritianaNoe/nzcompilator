@@ -60,6 +60,15 @@ bool SemanticAnalyzer::typesCompatible(const Type& a, const Type& b) const {
     if (a.kind == TypeKind::Unknown || b.kind == TypeKind::Unknown) return true;
     if (a.kind == TypeKind::Null || b.kind == TypeKind::Null) return true; // null is compatible with reference types
 
+    // Class / Struct / Interface are all "named" types: a constructor call may be typed as Class
+    // while the declaration resolved to Struct or Interface, so compare by name, not by kind.
+    auto isNamed = [](TypeKind k) {
+        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface;
+    };
+    if (isNamed(a.kind) && isNamed(b.kind)) {
+        return a.name == b.name || a.name.empty() || b.name.empty();
+    }
+
     if (a.kind != b.kind) {
         // numeric promotions (very simple)
         if ((a.kind == TypeKind::Int && b.kind == TypeKind::Double) ||
@@ -79,7 +88,27 @@ bool SemanticAnalyzer::typesCompatible(const Type& a, const Type& b) const {
     return true;
 }
 
+// true if class/interface `sub` is `super`, extends it, or implements it (transitively).
+static bool isSubtypeName(SymbolTable& syms, const std::string& sub, const std::string& super, int depth = 0) {
+    if (sub == super) return true;
+    if (depth > 32) return false;                       // guard against cyclic hierarchies
+    Symbol* sym = syms.resolveType(sub);
+    if (!sym || sym->kind != SymbolKind::Class || !sym->declNode) return false;
+    auto* cls = static_cast<ClassDecl*>(sym->declNode);
+    for (const auto& i : cls->interfaces)
+        if (isSubtypeName(syms, i, super, depth + 1)) return true;
+    return !cls->baseClass.empty() && isSubtypeName(syms, cls->baseClass, super, depth + 1);
+}
+
 bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const {
+    auto isNamed = [](TypeKind k) {
+        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface;
+    };
+    // Shape s = Rect(...)  /  Animal a = Dog(...)  : upcast to base class or interface
+    if (isNamed(target.kind) && isNamed(value.kind) && !target.name.empty() && !value.name.empty() &&
+        target.name != value.name) {
+        return isSubtypeName(const_cast<SymbolTable&>(symbols_), value.name, target.name);
+    }
     return typesCompatible(target, value);
 }
 
@@ -370,30 +399,41 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
 // Override & implements
 // ------------------------------------------------------------
 void SemanticAnalyzer::checkOverride(FunctionDecl* method, ClassDecl* cls) {
-    if (cls->baseClass.empty()) {
-        error(method->location, "'override' specified but class has no base class");
+    if (cls->baseClass.empty() && cls->interfaces.empty()) {
+        error(method->location, "'override' specified but class has no base class or interface");
         return;
     }
-    Symbol* baseSym = symbols_.resolveType(cls->baseClass);
-    if (!baseSym || !baseSym->declNode) return;
 
-    auto* baseCls = static_cast<ClassDecl*>(baseSym->declNode);
-    bool found = false;
-    for (auto& m : baseCls->members) {
-        if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
-        auto* bm = static_cast<FunctionDecl*>(m.get());
-        if (bm->name == method->name) {
+    auto hasMatch = [&](const std::vector<DeclPtr>& members) {
+        for (auto& m : members) {
+            if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
+            auto* bm = static_cast<FunctionDecl*>(m.get());
             // Simple arity check (full signature later)
-            if (bm->params.size() == method->params.size()) {
-                found = true;
-                break;
-            }
+            if (bm->name == method->name && bm->params.size() == method->params.size()) return true;
+        }
+        return false;
+    };
+
+    // Base class (and, transitively, its own base classes / interfaces)
+    if (!cls->baseClass.empty()) {
+        Symbol* baseSym = symbols_.resolveType(cls->baseClass);
+        if (!baseSym || !baseSym->declNode) return;      // unknown base: reported elsewhere
+        if (baseSym->kind == SymbolKind::Class) {
+            auto* baseCls = static_cast<ClassDecl*>(baseSym->declNode);
+            if (hasMatch(baseCls->members)) return;
         }
     }
-    if (!found) {
-        error(method->location, "No matching method '" + method->name +
-              "' found in base class '" + cls->baseClass + "' to override");
+    // Interfaces implemented by this class
+    for (const auto& ifaceName : cls->interfaces) {
+        Symbol* isym = symbols_.resolveType(ifaceName);
+        if (isym && isym->kind == SymbolKind::Interface && isym->declNode) {
+            if (hasMatch(static_cast<InterfaceDecl*>(isym->declNode)->members)) return;
+        }
     }
+
+    std::string where = cls->baseClass.empty() ? "its interfaces"
+                                               : "base class '" + cls->baseClass + "' or its interfaces";
+    error(method->location, "No matching method '" + method->name + "' found in " + where + " to override");
 }
 
 void SemanticAnalyzer::checkImplements(ClassDecl* cls) {

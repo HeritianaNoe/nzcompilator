@@ -132,10 +132,10 @@ Token Lexer::scanNumber(size_t start) {
     return makeToken(isDouble ? TokenType::DoubleLiteral : TokenType::IntLiteral, start, pos_);
 }
 
-Token Lexer::scanString(size_t start) {
-    // Opening " already consumed
+Token Lexer::scanString(size_t start, char quote) {
+    // Opening quote (" or ') already consumed
     bool hasInterp = false;
-    while (peek() != '"' && peek() != '\0') {
+    while (peek() != quote && peek() != '\0') {
         if (peek() == '\\') {
             advance(); // skip escape
             if (peek() != '\0') advance();
@@ -148,10 +148,10 @@ Token Lexer::scanString(size_t start) {
         advance();
     }
 
-    if (peek() != '"') {
+    if (peek() != quote) {
         return errorToken("Unterminated string literal", start);
     }
-    advance(); // closing "
+    advance(); // closing quote
 
     // lexeme = content without the surrounding quotes
     return makeToken(TokenType::StringLiteral, start + 1, pos_ - 1, hasInterp);
@@ -176,8 +176,8 @@ Token Lexer::nextToken() {
     }
 
     // String
-    if (c == '"') {
-        return scanString(start);
+    if (c == '"' || c == '\'') {
+        return scanString(start, c);
     }
 
     // Two-character operators

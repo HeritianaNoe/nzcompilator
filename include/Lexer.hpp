@@ -39,7 +39,7 @@ private:
 
     Token scanIdentifierOrKeyword(size_t start);
     Token scanNumber(size_t start);
-    Token scanString(size_t start);          // handles "..." and detects {...}
+    Token scanString(size_t start, char quote);          // handles "..." and detects {...}
 };
 
 } // namespace nz
