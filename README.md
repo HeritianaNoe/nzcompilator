@@ -104,11 +104,18 @@ A class can be assigned to a variable of its base class or interface type.
 `override` may target a base-class method or an interface method.
 
 Each example is a folder with its own `main.nz`:
-`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo}/main.nz`.
+`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo,math_demo}/main.nz`.
 
 **Loops.** `for`, `while`, `do-while` support `break` and `continue`.
 
 **Instantiation.** No `new` keyword required: `Dog d = Dog("Rex");` (optional `new` is still accepted).
+
+**Math library.** `lib/math.nz` — class `Math` with static helpers (`abs`, `min`, `max`, `pow`, `fact`, `fib`, `gcd`, `lcm`, `isPrime`, `isqrt`, …). Import with:
+```
+import "lib/math.nz";          // from examples/import/
+import "../../lib/math.nz";    // from examples/math_demo/
+```
+Then call `Math.square(7)`, `Math.isPrime(17)`, etc.
 
 ---
 
