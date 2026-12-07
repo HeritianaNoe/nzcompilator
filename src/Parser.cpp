@@ -68,6 +68,8 @@ void Parser::synchronize() {
             case TokenType::KwFor:
             case TokenType::KwWhile:
             case TokenType::KwDo:
+            case TokenType::KwBreak:
+            case TokenType::KwContinue:
             case TokenType::KwReturn:
             case TokenType::KwVoid:
             case TokenType::KwInt:
@@ -344,6 +346,16 @@ StmtPtr Parser::parseStatement() {
     if (match(TokenType::KwFor))     return parseFor();
     if (match(TokenType::KwSwitch))  return parseSwitch();
     if (match(TokenType::KwReturn))   return parseReturn();
+    if (match(TokenType::KwBreak)) {
+        Token loc = previous_;
+        consume(TokenType::Semicolon, "Expected ';' after break");
+        return std::make_unique<BreakStmt>(loc);
+    }
+    if (match(TokenType::KwContinue)) {
+        Token loc = previous_;
+        consume(TokenType::Semicolon, "Expected ';' after continue");
+        return std::make_unique<ContinueStmt>(loc);
+    }
     if (match(TokenType::KwConst))    return parseVarDecl(true);
 
     // Variable declaration: type name ...  (built-in or user-defined type)

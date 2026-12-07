@@ -542,12 +542,16 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         case StmtKind::While: {
             auto* w = static_cast<WhileStmt*>(stmt);
             analyzeExpr(w->condition.get());
+            ++loopDepth_;
             analyzeStmt(w->body.get());
+            --loopDepth_;
             break;
         }
         case StmtKind::DoWhile: {
             auto* d = static_cast<DoWhileStmt*>(stmt);
+            ++loopDepth_;
             analyzeStmt(d->body.get());
+            --loopDepth_;
             analyzeExpr(d->condition.get());
             break;
         }
@@ -557,7 +561,9 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             if (f->init) analyzeStmt(f->init.get());
             if (f->condition) analyzeExpr(f->condition.get());
             if (f->increment) analyzeExpr(f->increment.get());
+            ++loopDepth_;
             analyzeStmt(f->body.get());
+            --loopDepth_;
             symbols_.popScope();
             break;
         }
@@ -575,6 +581,18 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                 }
             } else if (currentFunction_ && currentFunction_->returnType.kind != TypeKind::Void) {
                 error(r->location, "Non-void function must return a value");
+            }
+            break;
+        }
+        case StmtKind::Break: {
+            if (loopDepth_ <= 0) {
+                error(stmt->location, "'break' used outside of a loop");
+            }
+            break;
+        }
+        case StmtKind::Continue: {
+            if (loopDepth_ <= 0) {
+                error(stmt->location, "'continue' used outside of a loop");
             }
             break;
         }

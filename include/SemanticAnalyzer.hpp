@@ -45,6 +45,7 @@ private:
     FunctionDecl* currentFunction_ = nullptr;
     bool inStaticContext_ = false;
     bool inConstructor_ = false;
+    int loopDepth_ = 0;
 
     // Import tracking (circular detection)
     std::unordered_set<std::string> analyzingFiles_;

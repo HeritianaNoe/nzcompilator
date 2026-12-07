@@ -150,7 +150,7 @@ struct MapLiteralExpr : Expr {
 // Statements
 // ------------------------------------------------------------
 enum class StmtKind {
-    Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Empty
+    Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Break, Continue, Empty
 };
 
 struct Stmt {
@@ -231,6 +231,14 @@ struct ReturnStmt : Stmt {
     ExprPtr value;                  // may be null (void return)
     ReturnStmt(Token loc, ExprPtr v)
         : Stmt(StmtKind::Return, std::move(loc)), value(std::move(v)) {}
+};
+
+struct BreakStmt : Stmt {
+    explicit BreakStmt(Token loc) : Stmt(StmtKind::Break, std::move(loc)) {}
+};
+
+struct ContinueStmt : Stmt {
+    explicit ContinueStmt(Token loc) : Stmt(StmtKind::Continue, std::move(loc)) {}
 };
 
 struct EmptyStmt : Stmt {

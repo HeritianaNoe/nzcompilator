@@ -26,6 +26,8 @@ const std::unordered_map<std::string_view, TokenType> Lexer::keywords_ = {
     {"for", TokenType::KwFor},
     {"while", TokenType::KwWhile},
     {"do", TokenType::KwDo},
+    {"break", TokenType::KwBreak},
+    {"continue", TokenType::KwContinue},
     {"return", TokenType::KwReturn},
     {"import", TokenType::KwImport},
     {"new", TokenType::KwNew},

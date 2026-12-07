@@ -96,6 +96,13 @@ private:
     ClassInfo* currentInfo_ = nullptr;   // class whose method / ctor is being generated
     bool inInit_ = false;                // generating a constructor body (super call allowed)
 
+    // Loop stack for break / continue: each entry holds (continueTarget, breakTarget)
+    struct LoopCtx {
+        llvm::BasicBlock* continueBB = nullptr;
+        llvm::BasicBlock* breakBB = nullptr;
+    };
+    std::vector<LoopCtx> loopStack_;
+
     // Class model helpers
     ClassInfo* findClass(const std::string& name);
     ClassInfo* classOfType(const Type& t);
@@ -166,6 +173,8 @@ private:
     void genDoWhile(DoWhileStmt* w);
     void genSwitch(SwitchStmt* sw);
     void genReturn(ReturnStmt* r);
+    void genBreak(BreakStmt* b);
+    void genContinue(ContinueStmt* c);
 
     // Expressions → Value*
     llvm::Value* genExpr(Expr* e);

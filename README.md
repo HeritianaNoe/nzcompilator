@@ -103,7 +103,12 @@ int[] odd = [1, 3, 5];
 A class can be assigned to a variable of its base class or interface type.
 `override` may target a base-class method or an interface method.
 
-Each example is a folder with its own `main.nz`: `examples/{hello,arrays,loops,conditions,class,interface,struct}/main.nz`.
+Each example is a folder with its own `main.nz`:
+`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo}/main.nz`.
+
+**Loops.** `for`, `while`, `do-while` support `break` and `continue`.
+
+**Instantiation.** No `new` keyword required: `Dog d = Dog("Rex");` (optional `new` is still accepted).
 
 ---
 
@@ -158,7 +163,7 @@ MIT
 | **Virtual dispatch** | one vtable per class (slot 0 of every object), one slot per method name; works through base classes and interfaces |
 | **Inheritance** | derived objects contain the base fields first; `Base(args);` in a constructor calls the parent constructor |
 | **Fields** | implicit `this.` inside methods (`{name}`, `value += 1`), default value `null`/`0`, field initialisers (`int value = 0;`) |
-| **Operators** | `+=  -=  *=  /=`, prefix/postfix `++` `--`, `a[i]`, `a[i] = v`, string `+`, `do { } while`, `switch` (no fall-through) |
+| **Operators** | `+=  -=  *=  /=`, prefix/postfix `++` `--`, `a[i]`, `a[i] = v`, string `+`, `do { } while`, `switch` (no fall-through), `break`, `continue` |
 
 ## Import
 
