@@ -15,6 +15,7 @@ public:
 
     // Peek without consuming.
     Token peekToken();
+    Token peekSecondToken();   // token after the next one (2-token lookahead)
 
     // Useful for error reporting
     int currentLine() const { return line_; }

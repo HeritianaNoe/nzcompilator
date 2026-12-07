@@ -83,7 +83,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\runtime, dist\examples | Out-Null
           Copy-Item build\nzc.exe dist\
           Copy-Item runtime\nz_runtime.c, runtime\nz_runtime.h dist\runtime\
-          Copy-Item examples\hello.nz dist\examples\
+          Copy-Item -Recurse examples\* dist\examples\
           foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
             Copy-Item "$env:WINDIR\System32\$dll" dist\ -ErrorAction SilentlyContinue
           }
@@ -105,7 +105,7 @@ jobs:
           $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
           where.exe clang 2>$null; if ($LASTEXITCODE -eq 0) { Write-Error "clang unexpectedly on PATH"; exit 1 }
           Push-Location usertest
-          .\nzc.exe examples\hello.nz -o hello.exe
+          .\nzc.exe examples\hello -o hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -149,8 +149,8 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Compile and run examples/hello.nz
-        run: ./build/nzc examples/hello.nz -o hello -run
+      - name: Compile and run examples/hello/main.nz
+        run: ./build/nzc examples/hello -o hello -run
 
       - name: Upload nzc-linux-x64
         uses: actions/upload-artifact@v4

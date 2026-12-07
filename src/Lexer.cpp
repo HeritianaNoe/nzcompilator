@@ -248,4 +248,16 @@ Token Lexer::peekToken() {
     return t;
 }
 
+Token Lexer::peekSecondToken() {
+    size_t savedPos = pos_;
+    int savedLine = line_;
+    int savedCol = column_;
+    nextToken();
+    Token t = nextToken();
+    pos_ = savedPos;
+    line_ = savedLine;
+    column_ = savedCol;
+    return t;
+}
+
 } // namespace nz

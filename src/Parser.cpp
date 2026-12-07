@@ -353,8 +353,10 @@ StmtPtr Parser::parseStatement() {
     }
     if (check(TokenType::Ident)) {
         // Look ahead: Ident Ident  or  Ident [ ] Ident  → declaration
+        // (`nums[0] = 1;` is an index expression, not a declaration: only `Ident [ ]` is a type)
         Token next = lexer_.peekToken();
-        if (next.type == TokenType::Ident || next.type == TokenType::LBracket) {
+        if (next.type == TokenType::Ident ||
+            (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket)) {
             return parseVarDecl(false);
         }
     }
@@ -429,7 +431,8 @@ StmtPtr Parser::parseFor() {
     if (!check(TokenType::Semicolon)) {
         if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||
             (check(TokenType::Ident) && (lexer_.peekToken().type == TokenType::Ident ||
-                                         lexer_.peekToken().type == TokenType::LBracket))) {
+                                         (lexer_.peekToken().type == TokenType::LBracket &&
+                                          lexer_.peekSecondToken().type == TokenType::RBracket)))) {
             bool isConst = match(TokenType::KwConst);
             init = parseVarDecl(isConst);
             // parseVarDecl already consumed ';'

@@ -21,10 +21,13 @@ Unzip both into the **same folder** (so that `toolchain\` sits next to `nzc.exe`
 Visual Studio installation is required.
 
 ```bat
-nzc.exe examples\hello.nz -o hello.exe
-nzc.exe examples\classTest.nz -o classTest.exe
-nzc.exe examples\interfaceTest.nz -o interfaceTest.exe
-nzc.exe examples\structTest.nz -o structTest.exe
+nzc.exe examples\hello -o hello.exe
+nzc.exe examples\arrays -o arrays.exe
+nzc.exe examples\loops -o loops.exe
+nzc.exe examples\conditions -o conditions.exe
+nzc.exe examples\class -o class.exe
+nzc.exe examples\interface -o interface.exe
+nzc.exe examples\struct -o struct.exe
 hello.exe
 ```
 
@@ -45,7 +48,7 @@ cmake --build build
 ```bash
 sudo apt install llvm-18-dev clang-18 cmake libzstd-dev
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-./build/nzc examples/hello.nz -o hello
+./build/nzc examples/hello -o hello
 ./hello
 ```
 
@@ -99,7 +102,7 @@ int[] odd = [1, 3, 5];
 A class can be assigned to a variable of its base class or interface type.
 `override` may target a base-class method or an interface method.
 
-See `examples/classTest.nz`, `interfaceTest.nz`, `structTest.nz`.
+Each example is a folder with its own `main.nz`: `examples/{hello,arrays,loops,conditions,class,interface,struct}/main.nz`.
 
 ---
 
@@ -120,7 +123,7 @@ include/   AST, Lexer, Parser, Semantic, Codegen, Symbol, Token
 src/
 runtime/   nz_runtime.c / .h
 tools/nzc.cpp
-examples/hello.nz
+examples/<name>/main.nz
 tests/
 ```
 
