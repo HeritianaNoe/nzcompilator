@@ -100,6 +100,7 @@ private:
     struct LoopCtx {
         llvm::BasicBlock* continueBB = nullptr;
         llvm::BasicBlock* breakBB = nullptr;
+        int tryDepth = 0;
     };
     std::vector<LoopCtx> loopStack_;
 
@@ -175,6 +176,10 @@ private:
     void genFor(ForStmt* f);
     void genDoWhile(DoWhileStmt* w);
     void genSwitch(SwitchStmt* sw);
+    FieldDecl* staticConst(MemberExpr* m);
+    int builtinBase(MemberExpr* m);   // Base.Bin / Oct / Dec / Hex, 0 if not one
+    bool failed_ = false;             // an error was reported during generation
+    void emitTryEnds(int count);
     void genReturn(ReturnStmt* r);
     void genBreak(BreakStmt* b);
     void genContinue(ContinueStmt* c);

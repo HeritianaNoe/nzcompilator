@@ -1,0 +1,35 @@
+// file/main.nz – classe File : écrire, ajouter, lire
+import "lib/io.nz";
+
+void main() {
+    const rakitra = File('soratra.txt');
+
+    // 1. écrire (FileMode.Write par défaut : écrase)
+    rakitra.writeAsString('Salama Tompoko!\nIty dia ohatra rakitra amin\'ny NZ.');
+    write("--- 1. Write (défaut) ---");
+    write(rakitra.readAsString());
+
+    // 2. FileMode.Write explicite : recommence depuis le début
+    rakitra.writeAsString('Manoratra sy mamerina manomboka eo am-piandohana.', FileMode.Write);
+    write("--- 2. Write ---");
+    write(rakitra.readAsString());
+
+    // 3. FileMode.Append : ajoute à la fin (le saut de ligne est à écrire soi-même)
+    rakitra.writeAsString('\nManampy andalana vaovao tsy tapaka.', FileMode.Append);
+    write("--- 3. Append ---");
+    if (rakitra.isExists()) {
+        string votoatiny = rakitra.readAsString();
+        write(votoatiny);
+        write("Halavany (octets) : " + toString(votoatiny.length));
+    }
+
+    // 4. erreurs : fichier introuvable
+    write("--- 4. Exceptions ---");
+    const tsyMisy = File('tsy_misy.txt');
+    write("isExists = {tsyMisy.isExists()}");
+    try {
+        write(tsyMisy.readAsString());
+    } catch (string e) {
+        write("Voasambotra : {e}");
+    }
+}

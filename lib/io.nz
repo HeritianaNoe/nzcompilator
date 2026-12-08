@@ -1,0 +1,30 @@
+// lib/io.nz – entrées / sorties fichier
+//   import "lib/io.nz";
+// Les chemins relatifs partent du dossier courant du programme.
+// Toute erreur lève une exception : catch (string e) -> "FileException: ..."
+
+class FileMode {
+    static const int Write = 0;    // écrase le contenu (défaut)
+    static const int Append = 1;   // ajoute à la fin
+}
+
+class File {
+    string path;
+
+    File(string filePath) {
+        path = filePath;
+    }
+
+    void writeAsString(string contents, int mode = FileMode.Write) {
+        nzFileWrite(path, contents, mode);
+    }
+
+    string readAsString() {
+        return nzFileRead(path);
+    }
+
+    // true seulement si path est un fichier existant (pas un dossier)
+    bool isExists() {
+        return nzFileExists(path);
+    }
+}

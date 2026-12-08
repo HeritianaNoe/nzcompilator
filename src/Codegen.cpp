@@ -8,6 +8,7 @@
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Support/CodeGen.h>
 #include <llvm/TargetParser/Host.h>
+#include <llvm/TargetParser/Triple.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include "Lexer.hpp"
 #include "Parser.hpp"
@@ -89,7 +90,14 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_retain", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     declare("nz_release", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     // exceptions
-    declare("nz_try_begin", llvm::FunctionType::get(i32, {}, false));
+    declare("nz_try_push", llvm::FunctionType::get(ptrTy(), {}, false));
+    declare("nz_str_array_set", llvm::FunctionType::get(voidT, {ptrTy(), i32, i8p}, false));
+    declare("nz_str_equals", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_check_divisor", llvm::FunctionType::get(voidT, {i32}, false));
+    declare("nz_int_to_base", llvm::FunctionType::get(i8p, {i32, i32}, false));
+    declare("nz_file_write", llvm::FunctionType::get(voidT, {i8p, i8p, i32}, false));
+    declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_file_exists", llvm::FunctionType::get(boolTy(), {i8p}, false));
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
     declare("nz_throw", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_caught_message", llvm::FunctionType::get(i8p, {}, false));
@@ -108,7 +116,10 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
-    declare("nz_str_value_of", llvm::FunctionType::get(i8p, {i8p}, false));
+    for (const char* n : {"nz_str_equals", "nz_file_exists", "nz_str_starts_with",
+                          "nz_str_ends_with", "nz_int_array_is_empty"})
+        module_->getFunction(n)->addRetAttr(llvm::Attribute::ZExt);
+    module_->getFunction("nz_str_from_bool")->addParamAttr(0, llvm::Attribute::ZExt);
     // parse / format
     declare("nz_parse_int", llvm::FunctionType::get(i32, {i8p}, false));
     declare("nz_parse_double", llvm::FunctionType::get(doubleTy(), {i8p}, false));
@@ -405,6 +416,8 @@ bool Codegen::generate(CompilationUnit& unit) {
     for (auto& [name, ci] : classes_) genClassBodies(ci);
     for (auto& d : unit.declarations) genDecl(d.get());
 
+    if (failed_) return false;
+
     std::string err;
     llvm::raw_string_ostream eos(err);
     if (llvm::verifyModule(*module_, &eos)) {
@@ -607,26 +620,38 @@ void Codegen::genStmt(Stmt* s) {
 }
 
 void Codegen::genBlock(BlockStmt* b) {
+    auto savedValues = namedValues_;       // block scope: inner names must not leak out
+    auto savedTypes = localTypes_;
     for (auto& st : b->statements) {
         if (builder_->GetInsertBlock()->getTerminator()) break;
         genStmt(st.get());
     }
+    namedValues_ = std::move(savedValues);
+    localTypes_ = std::move(savedTypes);
 }
 
 void Codegen::genVarDecl(VarDeclStmt* v) {
-    llvm::Type* ty = toLLVMType(v->type);
-    auto* alloca = createEntryBlockAlloca(currentFn_, ty, v->name);
-    namedValues_[v->name] = alloca;
-    localTypes_[v->name] = v->type;
-
+    Type type = v->type;
     llvm::Value* init = nullptr;
-    if (v->initializer && v->initializer->kind == ExprKind::ArrayLiteral)
-        init = genArrayLiteral(static_cast<ArrayLiteralExpr*>(v->initializer.get()), arrayElemIsString(v->type));
-    else if (v->initializer)
+    if (v->initializer && v->initializer->kind == ExprKind::ArrayLiteral) {
+        auto* lit = static_cast<ArrayLiteralExpr*>(v->initializer.get());
+        if (type.kind == TypeKind::Unknown) {       // const a = [...];
+            type = Type(TypeKind::Array);
+            type.element = std::make_shared<Type>(
+                lit->elements.empty() ? Type(TypeKind::Int) : typeOf(lit->elements[0].get()));
+        }
+        init = genArrayLiteral(lit, arrayElemIsString(type));
+    } else if (v->initializer) {
+        if (type.kind == TypeKind::Unknown) type = typeOf(v->initializer.get());
         init = genExpr(v->initializer.get());
+    }
+    llvm::Type* ty = (type.kind == TypeKind::Unknown && init) ? init->getType() : toLLVMType(type);
+    auto* alloca = createEntryBlockAlloca(currentFn_, ty, v->name);
     if (init) init = coerceValue(init, ty);
     // Default value of every variable is null / 0
     builder_->CreateStore(init ? init : llvm::Constant::getNullValue(ty), alloca);
+    namedValues_[v->name] = alloca;
+    localTypes_[v->name] = type;
 }
 
 void Codegen::genDoWhile(DoWhileStmt* w) {
@@ -634,7 +659,7 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
     auto* condBB  = llvm::BasicBlock::Create(*context_, "do.cond", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "do.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB});  // continue → cond, break → after
+    loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
 
     builder_->CreateBr(bodyBB);
     builder_->SetInsertPoint(bodyBB);
@@ -665,7 +690,11 @@ void Codegen::genSwitch(SwitchStmt* sw) {
         if (!sw->cases[i].value) continue;
         auto* nextBB = llvm::BasicBlock::Create(*context_, "case.next", currentFn_);
         llvm::Value* v = genExpr(sw->cases[i].value.get());
-        llvm::Value* eq = (cond && v) ? toConditionI1(emitBinaryOp(TokenType::EqEq, cond, v)) : nullptr;
+        llvm::Value* eq = nullptr;
+        if (cond && v && typeOf(sw->condition.get()).kind == TypeKind::String)
+            eq = builder_->CreateCall(module_->getFunction("nz_str_equals"), {cond, v});
+        else if (cond && v)
+            eq = toConditionI1(emitBinaryOp(TokenType::EqEq, cond, v));
         if (!eq) eq = llvm::ConstantInt::getFalse(*context_);
         builder_->CreateCondBr(eq, bodies[i], nextBB);
         builder_->SetInsertPoint(nextBB);
@@ -712,7 +741,7 @@ void Codegen::genWhile(WhileStmt* w) {
     auto* bodyBB  = llvm::BasicBlock::Create(*context_, "while.body", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "while.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB});  // continue → cond, break → after
+    loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
 
     builder_->CreateBr(condBB);
 
@@ -739,7 +768,7 @@ void Codegen::genFor(ForStmt* f) {
     auto* incrBB  = llvm::BasicBlock::Create(*context_, "for.incr", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "for.after", currentFn_);
 
-    loopStack_.push_back({incrBB, afterBB});  // continue → incr, break → after
+    loopStack_.push_back({incrBB, afterBB, tryDepth_});  // continue → incr, break → after
 
     builder_->CreateBr(condBB);
 
@@ -770,44 +799,32 @@ void Codegen::genFor(ForStmt* f) {
     loopStack_.pop_back();
 }
 
+void Codegen::emitTryEnds(int count) {
+    for (int i = 0; i < count; ++i)
+        builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+}
+
 void Codegen::genReturn(ReturnStmt* r) {
-    // Pop any active try frames before leaving the function
-    if (llvm::Function* endFn = module_->getFunction("nz_try_end")) {
-        for (int i = 0; i < tryDepth_; ++i) {
-            builder_->CreateCall(endFn, {});
-        }
-    }
-
     llvm::Type* retTy = currentFn_->getReturnType();
-
+    llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;  // may throw: still inside try
+    emitTryEnds(tryDepth_);
     if (retTy->isVoidTy()) {
-        if (r->value) genExpr(r->value.get());
         builder_->CreateRetVoid();
         return;
     }
-
-    if (r->value) {
-        llvm::Value* v = genExpr(r->value.get());
-        if (v) {
-            v = coerceValue(v, retTy);
-            if (v && v->getType() == retTy) {
-                builder_->CreateRet(v);
-                return;
-            }
-        }
-    }
-
-    // Fallback: always return a value matching non-void retTy
-    builder_->CreateRet(llvm::Constant::getNullValue(retTy));
+    if (v) v = coerceValue(v, retTy);
+    builder_->CreateRet(v && v->getType() == retTy ? v : llvm::Constant::getNullValue(retTy));
 }
 
 void Codegen::genBreak(BreakStmt* /*b*/) {
     if (loopStack_.empty()) return;
+    emitTryEnds(tryDepth_ - loopStack_.back().tryDepth);
     builder_->CreateBr(loopStack_.back().breakBB);
 }
 
 void Codegen::genContinue(ContinueStmt* /*c*/) {
     if (loopStack_.empty()) return;
+    emitTryEnds(tryDepth_ - loopStack_.back().tryDepth);
     builder_->CreateBr(loopStack_.back().continueBB);
 }
 
@@ -816,13 +833,27 @@ void Codegen::genTry(TryStmt* t) {
     auto* catchBB = llvm::BasicBlock::Create(*context_, "try.catch", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "try.after", currentFn_);
 
-    // int nz_try_begin() → 0 = try path, nonzero = catch path
-    llvm::Function* beginFn = module_->getFunction("nz_try_begin");
-    llvm::Function* endFn   = module_->getFunction("nz_try_end");
-    llvm::Function* msgFn   = module_->getFunction("nz_caught_message");
-    llvm::Value* code = builder_->CreateCall(beginFn, {}, "trycode");
-    llvm::Value* isTry = builder_->CreateICmpEQ(
-        code, llvm::ConstantInt::get(intTy(), 0), "istry");
+    llvm::Function* endFn = module_->getFunction("nz_try_end");
+    llvm::Function* msgFn = module_->getFunction("nz_caught_message");
+
+    const std::string triple = targetTriple_.empty() ? llvm::sys::getDefaultTargetTriple() : targetTriple_;
+    const bool windows = llvm::Triple(triple).isOSWindows();
+    std::vector<llvm::Type*> params{ptrTy()};
+    if (windows) params.push_back(ptrTy());    // 2nd arg NULL: no SEH unwinding
+    // mingw (bundled toolchain) and MSVC do not export the same symbol
+    const char* setjmpName = llvm::Triple(triple).isWindowsGNUEnvironment() ? "__intrinsic_setjmpex" : "_setjmp";
+    llvm::FunctionCallee setjmpFn = module_->getOrInsertFunction(
+        setjmpName, llvm::FunctionType::get(intTy(), params, false));
+    llvm::cast<llvm::Function>(setjmpFn.getCallee())->addFnAttr(llvm::Attribute::ReturnsTwice);
+    // Locals changed inside `try` must survive longjmp: keep them in memory.
+    currentFn_->addFnAttr(llvm::Attribute::NoInline);
+    currentFn_->addFnAttr(llvm::Attribute::OptimizeNone);
+
+    std::vector<llvm::Value*> args{builder_->CreateCall(module_->getFunction("nz_try_push"), {}, "jmpbuf")};
+    if (windows) args.push_back(llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy())));
+    llvm::CallInst* code = builder_->CreateCall(setjmpFn, args, "trycode");
+    code->addFnAttr(llvm::Attribute::ReturnsTwice);
+    llvm::Value* isTry = builder_->CreateICmpEQ(code, llvm::ConstantInt::get(intTy(), 0), "istry");
     builder_->CreateCondBr(isTry, tryBB, catchBB);
 
     // --- try body ---
@@ -882,6 +913,31 @@ void Codegen::genThrow(ThrowStmt* t) {
 }
 
 
+int Codegen::builtinBase(MemberExpr* m) {
+    if (m->object->kind != ExprKind::Ident || static_cast<IdentExpr*>(m->object.get())->name != "Base" ||
+        namedValues_.count("Base") || findClass("Base"))
+        return 0;
+    if (m->member == "Bin") return 2;
+    if (m->member == "Oct") return 8;
+    if (m->member == "Dec") return 10;
+    if (m->member == "Hex") return 16;
+    return 0;
+}
+
+FieldDecl* Codegen::staticConst(MemberExpr* m) {
+    if (m->object->kind != ExprKind::Ident) return nullptr;
+    const std::string& cls = static_cast<IdentExpr*>(m->object.get())->name;
+    if (namedValues_.count(cls)) return nullptr;
+    ClassInfo* ci = findClass(cls);
+    if (!ci) return nullptr;
+    for (auto& d : *ci->members) {
+        if (d->kind != DeclKind::Field) continue;
+        auto* f = static_cast<FieldDecl*>(d.get());
+        if (f->name == m->member && f->isStatic && f->isConst && f->initializer) return f;
+    }
+    return nullptr;
+}
+
 // ------------------------------------------------------------
 // Static types (just enough to pick fields / methods)
 // ------------------------------------------------------------
@@ -912,6 +968,8 @@ Type Codegen::typeOf(Expr* e) {
             return currentInfo_ ? Type(TypeKind::Class, currentInfo_->name) : Type();
         case ExprKind::Member: {
             auto* m = static_cast<MemberExpr*>(e);
+            if (builtinBase(m)) return Type(TypeKind::Int);
+            if (FieldDecl* sc = staticConst(m)) return sc->type;
             Type ot = typeOf(m->object.get());
             if (ClassInfo* ci = classOfType(ot)) {
                 auto f = ci->fields.find(m->member);
@@ -926,14 +984,25 @@ Type Codegen::typeOf(Expr* e) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());
+                if (ot.name.empty() && m->object->kind == ExprKind::Ident &&
+                    findClass(static_cast<IdentExpr*>(m->object.get())->name))
+                    ot.name = static_cast<IdentExpr*>(m->object.get())->name;
                 if (!ot.name.empty()) {
                     if (FunctionDecl* sig = findSig(ot.name, m->member)) return sig->returnType;
                 }
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
+                if (m->member == "substring" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
+                    m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString")
+                    return Type(TypeKind::String);
                 return Type();
             }
             if (c->callee->kind == ExprKind::Ident) {
+                const std::string& fname = static_cast<IdentExpr*>(c->callee.get())->name;
+                if (currentInfo_)
+                    if (FunctionDecl* sig = findSig(currentInfo_->name, fname)) return sig->returnType;
+                if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead"))
+                    return Type(TypeKind::String);
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
                 if (it != freeFns_.end()) return it->second->returnType;
             }
@@ -1029,6 +1098,22 @@ static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
     int depth = 0;
     for (size_t i = 0; i < s.size(); ++i) {
         char ch = s[i];
+        if (ch == '\\' && i + 1 < s.size()) {
+            char n = s[++i];
+            if (depth > 0) {                       // inside {expr}: \" and \' are plain quotes
+                if (n != '"' && n != '\'') cur.push_back('\\');
+                cur.push_back(n);
+                continue;
+            }
+            switch (n) {
+                case 'n': cur.push_back('\n'); break;
+                case 't': cur.push_back('\t'); break;
+                case 'r': cur.push_back('\r'); break;
+                case '\\': case '"': case '\'': case '{': case '}': cur.push_back(n); break;
+                default: cur.push_back('\\'); cur.push_back(n); break;
+            }
+            continue;
+        }
         if (depth == 0) {
             if (ch == '{') {
                 if (!cur.empty()) { parts.push_back({false, cur}); cur.clear(); }
@@ -1067,8 +1152,6 @@ llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
         case LiteralExpr::LitKind::Bool:
             return llvm::ConstantInt::get(boolTy(), lit->value == "true" ? 1 : 0);
         case LiteralExpr::LitKind::String: {
-            if (!lit->hasInterpolation) return getOrCreateString(lit->value);
-
             auto concatFn = module_->getFunction("nz_str_concat");
             llvm::Value* result = nullptr;
             for (auto& [isExpr, text] : splitInterpolation(lit->value)) {
@@ -1083,6 +1166,7 @@ llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
                         Lexer lx(src);
                         Parser ps(lx);
                         ex = ps.parseExpression();
+                        if (!ps.atEnd()) ex = nullptr;   // e.g. JSON text, not an expression
                     } catch (...) { ex = nullptr; }
                     llvm::Value* v = ex ? genExpr(ex.get()) : nullptr;
                     piece = v ? toStringValue(v) : nullptr;
@@ -1090,7 +1174,7 @@ llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
                 }
                 result = result ? builder_->CreateCall(concatFn, {result, piece}, "istr") : piece;
             }
-            return result ? result : getOrCreateString(lit->value);
+            return result ? result : getOrCreateString("");
         }
         case LiteralExpr::LitKind::Null:
             return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
@@ -1179,7 +1263,10 @@ llvm::Value* Codegen::loadLValue(const LValue& lv) {
 void Codegen::storeLValue(const LValue& lv, llvm::Value* v) {
     if (!v) return;
     if (lv.isIndex) {
-        if (lv.strElem) return;   // string[] elements are append-only for now
+        if (lv.strElem) {
+            builder_->CreateCall(module_->getFunction("nz_str_array_set"), {lv.arr, lv.idx, v});
+            return;
+        }
         builder_->CreateCall(module_->getFunction("nz_int_array_set"), {lv.arr, lv.idx, coerceValue(v, intTy())});
         return;
     }
@@ -1210,6 +1297,15 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
     }
 
     const bool isFP = L->getType()->isFloatingPointTy();
+    if (!isFP && (op == TokenType::Slash || op == TokenType::Percent) && L->getType()->isIntegerTy(32)) {
+        builder_->CreateCall(module_->getFunction("nz_check_divisor"), {R});
+        // INT_MIN / -1 traps on x86: do the operation on 64 bits
+        auto* i64 = llvm::Type::getInt64Ty(*context_);
+        llvm::Value* a = builder_->CreateSExt(L, i64);
+        llvm::Value* b = builder_->CreateSExt(R, i64);
+        llvm::Value* q = op == TokenType::Slash ? builder_->CreateSDiv(a, b) : builder_->CreateSRem(a, b);
+        return builder_->CreateTrunc(q, intTy());
+    }
     switch (op) {
         case TokenType::Plus:    return isFP ? builder_->CreateFAdd(L, R, "fadd") : builder_->CreateAdd(L, R, "add");
         case TokenType::Minus:   return isFP ? builder_->CreateFSub(L, R, "fsub") : builder_->CreateSub(L, R, "sub");
@@ -1285,6 +1381,12 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
 
     llvm::Value* L = genExpr(b->left.get());
     llvm::Value* R = genExpr(b->right.get());
+    if ((b->op == TokenType::EqEq || b->op == TokenType::NotEq) && L && R &&
+        L->getType()->isPointerTy() && R->getType()->isPointerTy() &&
+        (typeOf(b->left.get()).kind == TypeKind::String || typeOf(b->right.get()).kind == TypeKind::String)) {
+        llvm::Value* eq = builder_->CreateCall(module_->getFunction("nz_str_equals"), {L, R}, "streq");
+        return b->op == TokenType::EqEq ? eq : builder_->CreateNot(eq, "strne");
+    }
     return emitBinaryOp(b->op, L, R);
 }
 
@@ -1395,6 +1497,40 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                                                        {coerceValue(first, doubleTy())})});
             return nullptr;
         }
+        // Free builtin: toString(int) / toString(double) / toString(bool)
+        if (id->name == "toString" && c->args.size() == 1 && !functions_.count("toString")) {
+            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
+            if (!own || own->params.size() != 1) {
+                llvm::Value* v = genExpr(c->args[0].get());
+                return v ? toStringValue(v) : getOrCreateString("null");
+            }
+        }
+        // toString(int, Base.Xxx)
+        if (id->name == "toString" && c->args.size() == 2 && !functions_.count("toString")) {
+            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
+            if (!own || own->params.size() != 2) {
+                llvm::Value* v = genExpr(c->args[0].get());
+                llvm::Value* base = genExpr(c->args[1].get());
+                if (!v || !base || !v->getType()->isIntegerTy(32) || !base->getType()->isIntegerTy(32)) {
+                    std::cerr << "error at line " << id->location.line
+                              << ": toString(value, base) expects (int, Base.Bin|Oct|Dec|Hex)\n";
+                    failed_ = true;
+                    return getOrCreateString("");
+                }
+                return builder_->CreateCall(module_->getFunction("nz_int_to_base"), {v, base}, "radix");
+            }
+        }
+        // Natives used by lib/io.nz
+        if (id->name == "nzFileWrite" && c->args.size() == 3) {
+            llvm::Value* p = genExpr(c->args[0].get());
+            llvm::Value* t = genExpr(c->args[1].get());
+            llvm::Value* m = coerceValue(genExpr(c->args[2].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_file_write"), {p, t, m});
+        }
+        if ((id->name == "nzFileRead" || id->name == "nzFileExists") && c->args.size() == 1) {
+            const char* rt = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
+            return builder_->CreateCall(module_->getFunction(rt), {genExpr(c->args[0].get())});
+        }
         // Free builtins: parseInt / parseDouble
         if (id->name == "parseInt" && c->args.size() >= 1) {
             llvm::Value* s = genExpr(c->args[0].get());
@@ -1474,19 +1610,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (mem->object->kind == ExprKind::Ident) {
             auto* oid = static_cast<IdentExpr*>(mem->object.get());
             const std::string& cls = oid->name;
-            if ((cls == "String" || cls == "string") && method == "valueOf" && c->args.size() >= 1) {
-                llvm::Value* v = genExpr(c->args[0].get());
-                if (!v) return getOrCreateString("null");
-                if (v->getType()->isPointerTy())
-                    return builder_->CreateCall(module_->getFunction("nz_str_value_of"), {v});
-                if (v->getType()->isIntegerTy(1))
-                    return builder_->CreateCall(module_->getFunction("nz_str_from_bool"), {v});
-                if (v->getType()->isIntegerTy())
-                    return builder_->CreateCall(module_->getFunction("nz_str_from_int"), {coerceValue(v, intTy())});
-                if (v->getType()->isFloatingPointTy())
-                    return builder_->CreateCall(module_->getFunction("nz_str_from_double"), {coerceValue(v, doubleTy())});
-                return getOrCreateString("null");
-            }
             if ((cls == "Int" || cls == "Integer" || cls == "int") && c->args.size() >= 1) {
                 if (method == "parseInt") {
                     llvm::Value* s = genExpr(c->args[0].get());
@@ -1550,8 +1673,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return builder_->CreateCall(module_->getFunction("nz_str_to_upper"), {obj}, "up");
             if (method == "length" && c->args.empty())
                 return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
-            if (method == "valueOf" && c->args.empty())
-                return builder_->CreateCall(module_->getFunction("nz_str_value_of"), {obj}, "svo");
         }
 
         if (method == "push" && c->args.size() >= 1 && obj) {
@@ -1601,6 +1722,8 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 }
 
 llvm::Value* Codegen::genMember(MemberExpr* m) {
+    if (int base = builtinBase(m)) return llvm::ConstantInt::get(intTy(), base);
+    if (FieldDecl* sc = staticConst(m)) return genExpr(sc->initializer.get());
     llvm::Value* obj = genExpr(m->object.get());
     if (!obj) return nullptr;
     Type ot = typeOf(m->object.get());

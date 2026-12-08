@@ -1,4 +1,10 @@
 #include "nz_runtime.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <wchar.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,17 +52,17 @@ void nz_int_array_push(NzIntArray* a, int32_t value) {
 }
 
 int32_t nz_int_array_get(NzIntArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) return 0;
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
     return a->data[index];
 }
 
 void nz_int_array_set(NzIntArray* a, int32_t index, int32_t value) {
-    if (!a || index < 0 || index >= a->length) return;
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
     a->data[index] = value;
 }
 
 void nz_int_array_remove(NzIntArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) return;
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
     for (int32_t i = index; i < a->length - 1; ++i) {
         a->data[i] = a->data[i + 1];
     }
@@ -105,18 +111,33 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
 }
 
 const char* nz_str_array_get(NzStrArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) return "";
-    return a->data[index] ? a->data[index] : "";
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    return nz_str_dup(a->data[index]);
 }
 
 void nz_str_array_remove(NzStrArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) return;
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
     free(a->data[index]);
     for (int32_t i = index; i < a->length - 1; ++i) {
         a->data[i] = a->data[i + 1];
     }
     a->data[a->length - 1] = NULL;
     a->length--;
+}
+
+void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
+    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    char* copy = nz_str_dup(value); /* dup first: value may be the old element */
+    a->data[index] = copy;
+}
+
+bool nz_str_equals(const char* a, const char* b) {
+    if (!a || !b) return a == b;
+    return strcmp(a, b) == 0;
+}
+
+void nz_check_divisor(int32_t d) {
+    if (d == 0) nz_throw("division by zero");
 }
 
 int32_t nz_str_array_length(NzStrArray* a) {
@@ -155,7 +176,7 @@ char* nz_str_from_int(int32_t v) {
 
 char* nz_str_from_double(double v) {
     char buf[64];
-    snprintf(buf, sizeof(buf), "%g", v);
+    snprintf(buf, sizeof(buf), "%.15g", v);
     return nz_str_dup(buf);
 }
 
@@ -191,7 +212,7 @@ void nz_write_int(int32_t v) {
 }
 
 void nz_write_double(double v) {
-    printf("%g\n", v);
+    printf("%.15g\n", v);
     fflush(stdout);
 }
 
@@ -219,21 +240,21 @@ typedef struct {
 static NzTryFrame nz_try_stack[NZ_MAX_TRY];
 static int        nz_try_sp = 0;
 
-int nz_try_begin(void) {
+/* setjmp() must be called by the function that owns the try block (the generated
+ * code), never by a helper that returns: this only hands out the jmp_buf. */
+void* nz_try_push(void) {
     if (nz_try_sp >= NZ_MAX_TRY) {
         fprintf(stderr, "nz: try nesting limit exceeded\n");
         abort();
     }
     NzTryFrame* f = &nz_try_stack[nz_try_sp++];
     f->message = NULL;
-    return setjmp(f->buf);
+    return &f->buf;
 }
 
+/* The message is not freed: the catch variable still points to it. */
 void nz_try_end(void) {
-    if (nz_try_sp <= 0) return;
-    NzTryFrame* f = &nz_try_stack[--nz_try_sp];
-    free(f->message);
-    f->message = NULL;
+    if (nz_try_sp > 0) --nz_try_sp;
 }
 
 void nz_throw(const char* msg) {
@@ -242,9 +263,12 @@ void nz_throw(const char* msg) {
         exit(1);
     }
     NzTryFrame* f = &nz_try_stack[nz_try_sp - 1];
-    free(f->message);
-    f->message = msg ? strdup(msg) : strdup("(null)");
+    f->message = nz_str_dup(msg ? msg : "(null)");
+#ifdef _WIN32
     longjmp(f->buf, 1);
+#else
+    _longjmp(f->buf, 1);
+#endif
 }
 
 const char* nz_caught_message(void) {
@@ -374,10 +398,6 @@ char* nz_str_to_upper(const char* s) {
     return out;
 }
 
-char* nz_str_value_of(const char* s) {
-    return nz_str_dup(s ? s : "null");
-}
-
 /* ================================================================
  * parseInt / parseDouble / radix strings
  * ================================================================ */
@@ -431,4 +451,105 @@ char* nz_to_octal_string(int32_t v) {
     char buf[16];
     snprintf(buf, sizeof(buf), "%o", (unsigned)v);
     return nz_str_dup(buf);
+}
+
+/* toString(int, base): signed ("-1010"), upper-case hexadecimal, no prefix. */
+char* nz_int_to_base(int32_t v, int32_t base) {
+    if (base != 2 && base != 8 && base != 10 && base != 16)
+        nz_throw("toString: base must be Base.Bin, Base.Oct, Base.Dec or Base.Hex");
+    char buf[34]; /* sign + 32 binary digits + NUL */
+    char* p = buf + sizeof(buf) - 1;
+    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v; /* safe for INT32_MIN */
+    *p = '\0';
+    do {
+        *--p = "0123456789ABCDEF"[u % (uint32_t)base];
+        u /= (uint32_t)base;
+    } while (u);
+    if (v < 0) *--p = '-';
+    return nz_str_dup(p);
+}
+
+/* ================================================================
+ * Files (lib/io.nz). Paths are UTF-8; content is read/written as-is.
+ * ================================================================ */
+static void nz_file_error(const char* what, const char* path) {
+    char buf[1024];
+    snprintf(buf, sizeof(buf), "FileException: %s '%s': %s", what, path ? path : "null",
+             path ? strerror(errno) : "path is null");
+    nz_throw(buf);
+}
+
+#ifdef _WIN32
+static wchar_t* nz_wide(const char* s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t* w = (wchar_t*)malloc((size_t)(n > 0 ? n : 1) * sizeof(wchar_t));
+    if (!w) return NULL;
+    w[0] = 0;
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+    return w;
+}
+#endif
+
+static FILE* nz_fopen(const char* path, const char* mode) {
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    wchar_t* wm = nz_wide(mode);
+    FILE* f = (wp && wm) ? _wfopen(wp, wm) : NULL;
+    free(wp);
+    free(wm);
+    return f;
+#else
+    return fopen(path, mode);
+#endif
+}
+
+void nz_file_write(const char* path, const char* content, int32_t mode) {
+    if (!path) nz_file_error("cannot write", path);
+    if (mode != 0 && mode != 1) nz_throw("FileException: invalid FileMode");
+    FILE* f = nz_fopen(path, mode == 1 ? "ab" : "wb");
+    if (!f) nz_file_error("cannot open", path);
+    if (!content) content = "";
+    size_t n = strlen(content);
+    bool ok = fwrite(content, 1, n, f) == n;
+    if (fclose(f) != 0) ok = false;
+    if (!ok) nz_file_error("cannot write", path);
+}
+
+char* nz_file_read(const char* path) {
+    if (!path) nz_file_error("cannot read", path);
+    FILE* f = nz_fopen(path, "rb");
+    if (!f) nz_file_error("cannot open", path);
+    size_t len = 0, cap = 4096;
+    char* buf = (char*)malloc(cap);
+    while (buf) {
+        len += fread(buf + len, 1, cap - len - 1, f);
+        if (len < cap - 1) break;
+        cap *= 2;
+        char* bigger = (char*)realloc(buf, cap);
+        if (!bigger) free(buf);
+        buf = bigger;
+    }
+    bool failed = ferror(f) != 0;
+    fclose(f);
+    if (!buf) nz_throw("FileException: out of memory");
+    if (failed) {
+        free(buf);
+        nz_file_error("cannot read", path);
+    }
+    buf[len] = '\0';
+    return buf;
+}
+
+bool nz_file_exists(const char* path) {
+    if (!path) return false;
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    struct _stat64 st;
+    bool ok = wp && _wstat64(wp, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG;
+    free(wp);
+    return ok;
+#else
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+#endif
 }

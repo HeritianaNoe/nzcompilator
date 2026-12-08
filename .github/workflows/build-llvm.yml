@@ -84,6 +84,7 @@ jobs:
           Copy-Item build\nzc.exe dist\
           Copy-Item runtime\nz_runtime.c, runtime\nz_runtime.h dist\runtime\
           Copy-Item -Recurse examples\* dist\examples\
+          Copy-Item -Recurse lib dist\lib
           foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
             Copy-Item "$env:WINDIR\System32\$dll" dist\ -ErrorAction SilentlyContinue
           }
@@ -109,6 +110,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           .\hello.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($d in Get-ChildItem examples -Directory) {
+            if (-not (Test-Path "$($d.FullName)\main.nz")) { continue }
+            .\nzc.exe "examples\$($d.Name)" -o t.exe
+            if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: $($d.Name)"; exit 1 }
+            .\t.exe
+            if ($LASTEXITCODE -ne 0) { Write-Error "run failed: $($d.Name)"; exit 1 }
+          }
           Pop-Location
           Copy-Item usertest\hello.exe dist\examples\hello.exe
 
@@ -149,8 +157,12 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Compile and run examples/hello/main.nz
-        run: ./build/nzc examples/hello -o hello -run
+      - name: Compile and run every example
+        run: |
+          for f in examples/*/main.nz; do
+            ./build/nzc "$(dirname "$f")" -o t -run
+          done
+          ./build/nzc examples/hello -o hello
 
       - name: Upload nzc-linux-x64
         uses: actions/upload-artifact@v4
@@ -160,5 +172,6 @@ jobs:
             build/nzc
             runtime/nz_runtime.c
             runtime/nz_runtime.h
+            lib
             hello
           if-no-files-found: error

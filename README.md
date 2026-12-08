@@ -14,7 +14,7 @@ Two downloads from GitHub Actions (artifacts):
 
 | Zip | Content |
 |-----|---------|
-| `nzc-windows-x64` | `nzc.exe`, `runtime\`, `examples\` (small) |
+| `nzc-windows-x64` | `nzc.exe`, `runtime\`, `lib\`, `examples\` (small) |
 | `nzc-toolchain-windows-x64` | `toolchain\` = clang + lld + Windows CRT (llvm-mingw) |
 
 Unzip both into the **same folder** (so that `toolchain\` sits next to `nzc.exe`). No LLVM or
@@ -29,6 +29,13 @@ nzc.exe examples\class -o class.exe
 nzc.exe examples\interface -o interface.exe
 nzc.exe examples\struct -o struct.exe
 nzc.exe examples\import -o import.exe
+nzc.exe examples\showcase -o showcase.exe
+nzc.exe examples\break_continue -o break_continue.exe
+nzc.exe examples\exceptions -o exceptions.exe
+nzc.exe examples\strings -o strings.exe
+nzc.exe examples\math_demo -o math_demo.exe
+nzc.exe examples\demo -o demo.exe
+nzc.exe examples\file -o file.exe
 hello.exe
 ```
 
@@ -104,7 +111,21 @@ A class can be assigned to a variable of its base class or interface type.
 `override` may target a base-class method or an interface method.
 
 Each example is a folder with its own `main.nz`:
-`examples/{hello,arrays,loops,conditions,class,interface,struct,import,break_continue,demo,math_demo,exceptions}/main.nz`.
+
+
+| Example | Topic |
+|---------|-------|
+| `hello` | first program |
+| `arrays` | `int[]`, `string[]`, `push`, `remove` |
+| `loops` / `break_continue` | `for`, `while`, `do-while`, `break`, `continue` |
+| `conditions` | `if`, `switch` |
+| `class` / `interface` / `struct` | types |
+| `import` | several `.nz` files |
+| `exceptions` | `try` / `catch` / `throw` |
+| `strings` | string methods, `toString`, parsing |
+| `math_demo` | `lib/math.nz` |
+| **`file`** | **`lib/io.nz`: `File`, `FileMode`** |
+| `demo` / `showcase` | overview |
 
 **Loops.** `for`, `while`, `do-while` support `break` and `continue`.
 
@@ -123,11 +144,48 @@ Uncaught → message on stderr + `exit(1)`. Helper: `lib/exception.nz` (`Err.ens
 ```
 s.startsWith("He"); s.endsWith("lo"); s.substring(1,3); s.indexOf("x");
 s.toLowerCase(); s.toUpperCase(); s.length;
-String.valueOf(42);
+toString(42); toString(3.14);   // replaces String.valueOf (toString(true) also works)
+toString(9873);               // "9873"  (base 10 by default)
+toString(10, Base.Bin);       // "1010"
+toString(742, Base.Oct);      // "1346"
+toString(61562, Base.Hex);    // "F07A"
+toString(9873, Base.Dec);     // "9873"
+toString(-10, Base.Bin);      // "-1010" (signed; int only)
 parseInt("123"); Int.toHexString(255); parseDouble("3.14");
 ```
 
 **Instantiation.** No `new` keyword required: `Dog d = Dog("Rex");` (optional `new` is still accepted).
+
+**Files (`lib/io.nz`).**
+```
+import "lib/io.nz";
+
+void main() {
+    const rakitra = File('soratra.txt');
+    rakitra.writeAsString('Salama Tompoko!');                  // FileMode.Write by default
+    rakitra.writeAsString('\nAndalana vaovao.', FileMode.Append);
+    if (rakitra.isExists()) {
+        string votoatiny = rakitra.readAsString();
+        write(votoatiny);
+    }
+}
+```
+| Member | Behaviour |
+|--------|-----------|
+| `File(path)` | does not touch the disk; relative paths start from the current directory; UTF-8 paths |
+| `writeAsString(text, mode)` | `FileMode.Write` (default) overwrites, `FileMode.Append` appends; creates the file, not the folders |
+| `readAsString()` | whole file as text (not for binary files: stops at the first NUL byte when used as a string) |
+| `isExists()` | `true` only for an existing file (not a directory) |
+
+Errors throw a string starting with `FileException:`. `import "lib/..."` is searched next to the
+importing file first, then next to `nzc`.
+
+**Runtime errors.** Integer division by zero and array index out of bounds throw a catchable exception.
+Semantic errors (e.g. assigning to a `const`) now stop the compilation. `==` on strings compares content.
+Escapes: `\n \t \r \\ \" \' \{ \}`. `const x = expr;` infers the type.
+
+**Known limitations.** Calling a method on a `null` object crashes; strings are never freed;
+`catch` receives a `string` only (no exception classes yet); max 64 nested `try`.
 
 **Math library.** `lib/math.nz` — class `Math` with static helpers (`abs`, `min`, `max`, `pow`, `fact`, `fib`, `gcd`, `lcm`, `isPrime`, `sin`, `cos`, `sqrt`, `exp`, `ln`, …). Import with:
 ```

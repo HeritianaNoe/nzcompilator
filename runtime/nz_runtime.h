@@ -70,7 +70,6 @@ int32_t     nz_str_index_of(const char* s, const char* needle);
 int32_t     nz_str_last_index_of(const char* s, const char* needle);
 char*       nz_str_to_lower(const char* s);
 char*       nz_str_to_upper(const char* s);
-char*       nz_str_value_of(const char* s); /* dup / null-safe */
 
 /* ---- Int / Double parse & format ---- */
 int32_t     nz_parse_int(const char* s);
@@ -79,8 +78,19 @@ char*       nz_to_binary_string(int32_t v);
 char*       nz_to_hex_string(int32_t v);
 char*       nz_to_octal_string(int32_t v);
 
+void        nz_str_array_set(NzStrArray* a, int32_t index, const char* value);
+bool        nz_str_equals(const char* a, const char* b);
+void        nz_check_divisor(int32_t d);
+
+char*       nz_int_to_base(int32_t v, int32_t base);
+
+/* ---- Files ---- */
+void        nz_file_write(const char* path, const char* content, int32_t mode);
+char*       nz_file_read(const char* path);
+bool        nz_file_exists(const char* path);
+
 /* ---- Exceptions (setjmp / longjmp) ---- */
-int         nz_try_begin(void);
+void*       nz_try_push(void);
 void        nz_try_end(void);
 void        nz_throw(const char* msg);
 const char* nz_caught_message(void);

@@ -132,6 +132,15 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
         Symbol pd(SymbolKind::Function, "parseDouble", Type(TypeKind::Double), Token{});
         pd.returnType = Type(TypeKind::Double);
         symbols_.define("parseDouble", std::move(pd));
+
+        const std::pair<const char*, TypeKind> natives[] = {
+            {"toString", TypeKind::String}, {"nzFileWrite", TypeKind::Void},
+            {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool}};
+        for (auto& [name, kind] : natives) {
+            Symbol fs(SymbolKind::Function, name, Type(kind), Token{});
+            fs.returnType = Type(kind);
+            symbols_.define(name, std::move(fs));
+        }
     }
 
     // Pass 1: register all types
@@ -234,13 +243,35 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
 
 void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
     currentClass_ = cls;
+    // Outer scope: every method (own and inherited) and inherited fields, so that
+    // they can be used without `this.` and before their declaration.
+    symbols_.pushScope();
+    {
+        ClassDecl* c = cls;
+        for (int depth = 0; c && depth < 32; ++depth) {
+            for (auto& m : c->members) {
+                if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
+                    auto* fn = static_cast<FunctionDecl*>(m.get());
+                    Symbol sym(SymbolKind::Method, fn->name, fn->returnType, fn->location);
+                    sym.params = fn->params;
+                    symbols_.define(fn->name, std::move(sym));
+                } else if (m->kind == DeclKind::Field && c != cls) {
+                    auto* f = static_cast<FieldDecl*>(m.get());
+                    Symbol sym(SymbolKind::Field, f->name, f->type, f->location);
+                    sym.isConst = f->isConst;
+                    symbols_.define(f->name, std::move(sym));
+                }
+            }
+            Symbol* base = c->baseClass.empty() ? nullptr : symbols_.resolveType(c->baseClass);
+            c = (base && base->kind == SymbolKind::Class) ? static_cast<ClassDecl*>(base->declNode) : nullptr;
+        }
+    }
     symbols_.pushScope(); // class scope
 
-    // Register fields & methods in class scope + global type info
+    for (auto& m : cls->members)
+        if (m->kind == DeclKind::Field) analyzeField(static_cast<FieldDecl*>(m.get()));
     for (auto& m : cls->members) {
-        if (m->kind == DeclKind::Field) {
-            analyzeField(static_cast<FieldDecl*>(m.get()));
-        } else if (m->kind == DeclKind::Constructor) {
+        if (m->kind == DeclKind::Constructor) {
             analyzeConstructor(static_cast<ConstructorDecl*>(m.get()));
         } else if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
             analyzeFunction(static_cast<FunctionDecl*>(m.get()), true);
@@ -270,6 +301,7 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
         }
     }
 
+    symbols_.popScope();
     symbols_.popScope();
     currentClass_ = nullptr;
 }
@@ -513,6 +545,10 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                 *v->type.element = resolveTypeName(v->type.element->name);
             }
 
+            if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const x = expr;
+                Type inferred = typeOf(v->initializer.get());
+                if (inferred.kind != TypeKind::Array) v->type = inferred;
+            }
             Symbol sym(SymbolKind::Variable, v->name, v->type, v->location);
             sym.isConst = v->isConst;
             sym.initialized = (v->initializer != nullptr) || true; // language default → null
@@ -657,7 +693,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 // Type name as static receiver (String.valueOf, Int.parseInt, …)
                 // or unresolved
                 static const char* builtinStatic[] = {
-                    "String", "string", "Int", "Integer", "int", "Double", "double", "Math", nullptr
+                    "String", "string", "Int", "Integer", "int", "Double", "double", "Math", "Base", nullptr
                 };
                 bool builtin = false;
                 for (int i = 0; builtinStatic[i]; ++i) {
@@ -678,6 +714,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::Unary: {
             auto* u = static_cast<UnaryExpr*>(expr);
             analyzeExpr(u->operand.get());
+            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus)
+                checkConstAssignment(u->operand.get(), u->location);
             break;
         }
         case ExprKind::Binary: {
@@ -734,6 +772,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::Member: {
             auto* m = static_cast<MemberExpr*>(expr);
             analyzeExpr(m->object.get());
+            if (m->member == "valueOf" && m->object->kind == ExprKind::Ident) {
+                const std::string& n = static_cast<IdentExpr*>(m->object.get())->name;
+                if (n == "String" || n == "string")
+                    error(m->location, "String.valueOf(x) was removed: use toString(x)");
+            }
+            if (m->object->kind == ExprKind::Ident &&
+                static_cast<IdentExpr*>(m->object.get())->name == "Base" && !symbols_.resolveType("Base") &&
+                !symbols_.resolve("Base") && m->member != "Bin" && m->member != "Oct" &&
+                m->member != "Dec" && m->member != "Hex") {
+                error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
+            }
             // Member existence checked later when we have full class info
             break;
         }
@@ -882,7 +931,17 @@ void SemanticAnalyzer::checkConstAssignment(const Expr* target, const Token& loc
             error(loc, "Cannot assign to const variable '" + id->name + "'");
         }
     }
-    // Member const fields could be checked similarly when we have more info
+    if (target->kind == ExprKind::Member) {          // FileMode.Write = ...
+        auto* m = static_cast<const MemberExpr*>(target);
+        if (m->object->kind != ExprKind::Ident) return;
+        Symbol* t = symbols_.resolveType(static_cast<const IdentExpr*>(m->object.get())->name);
+        if (!t || t->kind != SymbolKind::Class || !t->declNode) return;
+        for (auto& d : static_cast<ClassDecl*>(t->declNode)->members) {
+            if (d->kind != DeclKind::Field) continue;
+            auto* f = static_cast<FieldDecl*>(d.get());
+            if (f->name == m->member && f->isConst) error(loc, "Cannot assign to const field '" + f->name + "'");
+        }
+    }
 }
 
 void SemanticAnalyzer::ensureInitialized(Symbol* sym, const Token& loc) {

@@ -396,7 +396,9 @@ StmtPtr Parser::parseBlock() {
 }
 
 StmtPtr Parser::parseVarDecl(bool isConst) {
-    Type t = parseType();
+    Type t;   // `const name = expr;` : type inferred (Unknown here)
+    if (!(isConst && check(TokenType::Ident) && lexer_.peekToken().type == TokenType::Assign))
+        t = parseType();
     Token name = consume(TokenType::Ident, "Expected variable name");
     ExprPtr init = nullptr;
     if (match(TokenType::Assign)) {

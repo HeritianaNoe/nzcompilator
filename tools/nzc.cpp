@@ -23,6 +23,9 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 
 #ifdef _WIN32
 // Declared by hand to avoid pulling <windows.h> (its macros clash with our enums).
@@ -61,6 +64,7 @@ struct UnitLoader {
     std::vector<std::string> stack;
     std::map<std::string, std::string> declaredIn;   // top-level name -> file
     std::vector<DeclPtr> decls;
+    fs::path installDir;                             // where nzc lives: fallback for lib/*.nz
 
     static const char* declName(Decl* d, std::string& out) {
         switch (d->kind) {
@@ -102,7 +106,16 @@ struct UnitLoader {
             auto* imp = static_cast<ImportDecl*>(d.get());
             fs::path target(imp->path);
             if (target.extension() != ".nz") target += ".nz";
-            if (target.is_relative()) target = file.parent_path() / target;
+            if (target.is_relative()) {
+                const fs::path rel = target;
+                target = file.parent_path() / rel;
+                // standard library: `import "lib/io.nz";` works from any folder
+                if (!fs::exists(target, ec) && *rel.begin() == "lib") {
+                    for (const auto& root : {installDir, installDir / ".."}) {
+                        if (fs::exists(root / rel, ec)) { target = root / rel; break; }
+                    }
+                }
+            }
             if (!fs::exists(target, ec)) {
                 std::cerr << file.string() << ":" << imp->location.line
                           << ": error: cannot find imported file \"" << imp->path << "\" (looked for "
@@ -333,6 +346,7 @@ int main(int argc, char** argv) {
 
     try {
         UnitLoader loader;
+        loader.installDir = binDir;
         if (!loader.load(inputPath, true, false)) return 1;
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;
@@ -345,7 +359,8 @@ int main(int argc, char** argv) {
                 if (e.message.find("[note]") == std::string::npos)
                     std::cerr << e.toString() << "\n";
             }
-            // continue even with soft errors for demo
+            for (const auto& e : sema.errors())
+                if (e.message.find("[note]") == std::string::npos) return 1;
         }
 
         std::cout << "[nzc] Generating LLVM IR...\n";
@@ -405,7 +420,12 @@ int main(int argc, char** argv) {
         } else if (runAfter) {
             std::cout << "[nzc] Running...\n";
             fs::path abs = fs::absolute(exePath, ec);
-            return runCmd(quote(abs));
+            int status = runCmd(quote(abs));
+#ifndef _WIN32
+            // std::system returns a wait status: exit(1) would otherwise become 0
+            status = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+#endif
+            return status;
         }
         return 0;
     } catch (const std::exception& e) {

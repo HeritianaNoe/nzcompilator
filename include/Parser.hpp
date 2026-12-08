@@ -23,6 +23,7 @@ public:
 
     // For testing individual pieces
     ExprPtr parseExpression();
+    bool atEnd() const { return current_.type == TokenType::Eof; }
     StmtPtr parseStatement();
 
 private:
