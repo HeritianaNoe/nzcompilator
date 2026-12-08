@@ -9,6 +9,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef _WIN32
+#include <pthread.h>
+#include <time.h>
+#include <errno.h>
+#endif
+#include <time.h>
+
+#if defined(_MSC_VER)
+#define NZ_TLS __declspec(thread)
+#else
+#define NZ_TLS _Thread_local
+#endif
+
+/* null representations: int = INT32_MIN, bool = 2, double = reserved NaN, others = NULL */
+#define NZ_NULL_DOUBLE_BITS 0x7FF8000000004E5AULL
+static bool nz_double_is_null(double v) {
+    uint64_t b;
+    memcpy(&b, &v, sizeof b);
+    return b == NZ_NULL_DOUBLE_BITS;
+}
+
 #if defined(_MSC_VER) && !defined(strdup)
 #define strdup _strdup
 #endif
@@ -40,7 +61,7 @@ NzIntArray* nz_int_array_new(void) {
 }
 
 void nz_int_array_push(NzIntArray* a, int32_t value) {
-    if (!a) return;
+    if (!a) nz_throw("NullPointerException: array is null");
     if (a->length >= a->capacity) {
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
         int32_t* nd = (int32_t*)realloc(a->data, (size_t)new_cap * sizeof(int32_t));
@@ -99,7 +120,7 @@ NzStrArray* nz_str_array_new(void) {
 }
 
 void nz_str_array_push(NzStrArray* a, const char* value) {
-    if (!a) return;
+    if (!a) nz_throw("NullPointerException: array is null");
     if (a->length >= a->capacity) {
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
         char** nd = (char**)realloc(a->data, (size_t)new_cap * sizeof(char*));
@@ -107,12 +128,12 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
         a->data = nd;
         a->capacity = new_cap;
     }
-    a->data[a->length++] = value ? strdup(value) : strdup("");
+    a->data[a->length++] = value ? strdup(value) : NULL;
 }
 
 const char* nz_str_array_get(NzStrArray* a, int32_t index) {
     if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
-    return nz_str_dup(a->data[index]);
+    return a->data[index] ? nz_str_dup(a->data[index]) : NULL;
 }
 
 void nz_str_array_remove(NzStrArray* a, int32_t index) {
@@ -127,7 +148,7 @@ void nz_str_array_remove(NzStrArray* a, int32_t index) {
 
 void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
     if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
-    char* copy = nz_str_dup(value); /* dup first: value may be the old element */
+    char* copy = value ? nz_str_dup(value) : NULL; /* dup first: value may be the old element */
     a->data[index] = copy;
 }
 
@@ -157,8 +178,8 @@ char* nz_str_dup(const char* s) {
 }
 
 char* nz_str_concat(const char* a, const char* b) {
-    if (!a) a = "";
-    if (!b) b = "";
+    if (!a) a = "null";
+    if (!b) b = "null";
     size_t la = strlen(a), lb = strlen(b);
     char* r = (char*)malloc(la + lb + 1);
     if (!r) return NULL;
@@ -170,12 +191,14 @@ char* nz_str_concat(const char* a, const char* b) {
 
 char* nz_str_from_int(int32_t v) {
     char buf[32];
+    if (v == INT32_MIN) return nz_str_dup("null");
     snprintf(buf, sizeof(buf), "%d", v);
     return nz_str_dup(buf);
 }
 
 char* nz_str_from_double(double v) {
     char buf[64];
+    if (nz_double_is_null(v)) return nz_str_dup("null");
     snprintf(buf, sizeof(buf), "%.15g", v);
     return nz_str_dup(buf);
 }
@@ -201,13 +224,13 @@ char* nz_str_interpolate(const char** parts) {
 }
 
 void nz_write_str(const char* s) {
-    if (s) fputs(s, stdout);
-    fputc('\n', stdout);
+    fprintf(stdout, "%s\n", s ? s : "null");   /* one call: lines of different threads do not mix */
     fflush(stdout);
 }
 
 void nz_write_int(int32_t v) {
-    printf("%d\n", v);
+    if (v == INT32_MIN) puts("null");
+    else printf("%d\n", v);
     fflush(stdout);
 }
 
@@ -268,8 +291,8 @@ typedef struct {
     char*   message;
 } NzTryFrame;
 
-static NzTryFrame nz_try_stack[NZ_MAX_TRY];
-static int        nz_try_sp = 0;
+static NZ_TLS NzTryFrame nz_try_stack[NZ_MAX_TRY];   /* one stack per thread */
+static NZ_TLS int        nz_try_sp = 0;
 
 /* setjmp() must be called by the function that owns the try block (the generated
  * code), never by a helper that returns: this only hands out the jmp_buf. */
@@ -441,7 +464,7 @@ int32_t nz_parse_int_base(const char* s, int32_t base) {
     errno = 0;
     char* end = NULL;
     long long value = strtoll(s, &end, base);
-    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
+    if (end == s || errno == ERANGE || value > INT32_MAX || value <= INT32_MIN)   /* INT32_MIN means null */
         nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
     while (isspace((unsigned char)*end)) ++end;
     if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");
@@ -610,4 +633,263 @@ bool nz_file_exists(const char* path) {
     struct stat st;
     return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 #endif
+}
+
+/* ================================================================
+ * Null checks, array pop, 64-bit arrays
+ * ================================================================ */
+void nz_check_int(int32_t v)    { if (v == INT32_MIN) nz_throw("NullPointerException: int is null"); }
+void nz_check_double(double v)  { if (nz_double_is_null(v)) nz_throw("NullPointerException: double is null"); }
+void nz_check_bool(uint8_t v)   { if (v == 2) nz_throw("NullPointerException: bool is null"); }
+void nz_check_object(const void* p) { if (!p) nz_throw("NullPointerException: object is null"); }
+char* nz_str_from_nbool(uint8_t v) { return nz_str_dup(v == 2 ? "null" : v ? "true" : "false"); }
+const char* nz_str_or_null(const char* s) { return s ? s : "null"; }
+
+const char* nz_obj_to_string(void* obj, int32_t slot) {
+    if (!obj) return "null";
+    void** vtable = *(void***)obj;
+    return ((const char* (*)(void*))vtable[slot])(obj);
+}
+
+int32_t nz_int_array_pop(NzIntArray* a) {
+    if (!a || a->length == 0) nz_throw("array index out of bounds");
+    return a->data[--a->length];
+}
+
+char* nz_str_array_pop(NzStrArray* a) {
+    if (!a || a->length == 0) nz_throw("array index out of bounds");
+    char* v = a->data[--a->length];   /* ownership goes to the caller */
+    a->data[a->length] = NULL;
+    return v;
+}
+
+/* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
+typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacity; } NzWideArray;
+
+void* nz_wide_array_new(void) {
+    NzWideArray* a = (NzWideArray*)calloc(1, sizeof(NzWideArray));
+    if (a) a->header.refcount = 1;
+    return a;
+}
+
+void nz_wide_array_push(void* p, int64_t v) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a) nz_throw("NullPointerException: array is null");
+    if (a->length >= a->capacity) {
+        int32_t cap = a->capacity ? a->capacity * 2 : 4;
+        int64_t* d = (int64_t*)realloc(a->data, (size_t)cap * sizeof(int64_t));
+        if (!d) nz_throw("out of memory");
+        a->data = d;
+        a->capacity = cap;
+    }
+    a->data[a->length++] = v;
+}
+
+static NzWideArray* nz_wide_at(void* p, int32_t i) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a || i < 0 || i >= a->length) nz_throw("array index out of bounds");
+    return a;
+}
+int64_t nz_wide_array_get(void* p, int32_t i) { return nz_wide_at(p, i)->data[i]; }
+void nz_wide_array_set(void* p, int32_t i, int64_t v) { nz_wide_at(p, i)->data[i] = v; }
+void nz_wide_array_remove(void* p, int32_t i) {
+    NzWideArray* a = nz_wide_at(p, i);
+    memmove(a->data + i, a->data + i + 1, (size_t)(a->length - i - 1) * sizeof(int64_t));
+    a->length--;
+}
+int64_t nz_wide_array_pop(void* p) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a || a->length == 0) nz_throw("array index out of bounds");
+    return a->data[--a->length];
+}
+
+/* ================================================================
+ * Threads and locks (pthread / Win32)
+ * ================================================================ */
+typedef struct {
+    void (*entry)(void*);
+    void* args;
+    int started;
+#ifdef _WIN32
+    HANDLE handle;
+#else
+    int finished;
+    pthread_mutex_t mutex;
+    pthread_cond_t done;
+#endif
+} NzThread;
+
+/* Number of running threads: main() waits for all of them before exiting. */
+#ifdef _WIN32
+static volatile LONG nz_running = 0;
+#else
+static int nz_running = 0;
+static pthread_mutex_t nz_running_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t nz_running_zero = PTHREAD_COND_INITIALIZER;
+#endif
+
+#ifdef _WIN32
+static DWORD WINAPI nz_thread_main(LPVOID p) {
+    NzThread* t = (NzThread*)p;
+    t->entry(t->args);
+    InterlockedDecrement(&nz_running);
+    return 0;
+}
+#else
+static void* nz_thread_main(void* p) {
+    NzThread* t = (NzThread*)p;
+    t->entry(t->args);
+    pthread_mutex_lock(&t->mutex);
+    t->finished = 1;
+    pthread_cond_broadcast(&t->done);
+    pthread_mutex_unlock(&t->mutex);
+    pthread_mutex_lock(&nz_running_mutex);
+    if (--nz_running == 0) pthread_cond_broadcast(&nz_running_zero);
+    pthread_mutex_unlock(&nz_running_mutex);
+    return NULL;
+}
+#endif
+
+void* nz_thread_new(void (*entry)(void*), void* args) {
+    NzThread* t = (NzThread*)calloc(1, sizeof(NzThread));
+    if (!t) nz_throw("ThreadException: out of memory");
+    t->entry = entry;
+    t->args = args;
+#ifndef _WIN32
+    pthread_mutex_init(&t->mutex, NULL);
+    pthread_cond_init(&t->done, NULL);
+#endif
+    return t;
+}
+
+void nz_thread_start(void* p) {
+    NzThread* t = (NzThread*)p;
+    nz_check_object(t);
+    if (t->started) nz_throw("ThreadException: thread already started");
+    t->started = 1;
+#ifdef _WIN32
+    InterlockedIncrement(&nz_running);
+    t->handle = CreateThread(NULL, 0, nz_thread_main, t, 0, NULL);
+    if (!t->handle) { InterlockedDecrement(&nz_running); nz_throw("ThreadException: cannot start thread"); }
+#else
+    pthread_mutex_lock(&nz_running_mutex);
+    ++nz_running;
+    pthread_mutex_unlock(&nz_running_mutex);
+    pthread_t id;
+    if (pthread_create(&id, NULL, nz_thread_main, t) != 0) {
+        pthread_mutex_lock(&nz_running_mutex);
+        --nz_running;
+        pthread_mutex_unlock(&nz_running_mutex);
+        nz_throw("ThreadException: cannot start thread");
+    }
+    pthread_detach(id);
+#endif
+}
+
+void nz_thread_wait(void* p) {
+    NzThread* t = (NzThread*)p;
+    nz_check_object(t);
+    if (!t->started) return;
+#ifdef _WIN32
+    WaitForSingleObject(t->handle, INFINITE);
+#else
+    pthread_mutex_lock(&t->mutex);
+    while (!t->finished) pthread_cond_wait(&t->done, &t->mutex);
+    pthread_mutex_unlock(&t->mutex);
+#endif
+}
+
+bool nz_thread_is_alive(void* p) {
+    NzThread* t = (NzThread*)p;
+    nz_check_object(t);
+    if (!t->started) return false;
+#ifdef _WIN32
+    return WaitForSingleObject(t->handle, 0) == WAIT_TIMEOUT;
+#else
+    pthread_mutex_lock(&t->mutex);
+    bool alive = !t->finished;
+    pthread_mutex_unlock(&t->mutex);
+    return alive;
+#endif
+}
+
+void nz_threads_wait_all(void) {
+#ifdef _WIN32
+    while (InterlockedCompareExchange(&nz_running, 0, 0) > 0) Sleep(1);
+#else
+    pthread_mutex_lock(&nz_running_mutex);
+    while (nz_running > 0) pthread_cond_wait(&nz_running_zero, &nz_running_mutex);
+    pthread_mutex_unlock(&nz_running_mutex);
+#endif
+}
+
+void nz_thread_sleep(int32_t ms) {
+    if (ms < 0) nz_throw("ThreadException: negative sleep time");
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#else
+    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
+    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {}
+#endif
+}
+
+/* Re-entrant lock, like Java's ReentrantLock: only the owner may unlock. */
+#ifdef _WIN32
+typedef struct { CRITICAL_SECTION cs; DWORD owner; int depth; } NzLock;
+#else
+typedef struct { pthread_mutex_t mutex; } NzLock;
+#endif
+
+void* nz_lock_new(void) {
+    NzLock* l = (NzLock*)calloc(1, sizeof(NzLock));
+    if (!l) nz_throw("LockException: out of memory");
+#ifdef _WIN32
+    InitializeCriticalSection(&l->cs);
+#else
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&l->mutex, &attr);
+    pthread_mutexattr_destroy(&attr);
+#endif
+    return l;
+}
+
+void nz_lock_lock(void* p) {
+    NzLock* l = (NzLock*)p;
+    nz_check_object(l);
+#ifdef _WIN32
+    EnterCriticalSection(&l->cs);
+    l->owner = GetCurrentThreadId();
+    l->depth++;
+#else
+    pthread_mutex_lock(&l->mutex);
+#endif
+}
+
+void nz_lock_unlock(void* p) {
+    NzLock* l = (NzLock*)p;
+    nz_check_object(l);
+#ifdef _WIN32
+    if (l->owner != GetCurrentThreadId()) nz_throw("LockException: lock not held by this thread");
+    if (--l->depth == 0) l->owner = 0;
+    LeaveCriticalSection(&l->cs);
+#else
+    if (pthread_mutex_unlock(&l->mutex) != 0) nz_throw("LockException: lock not held by this thread");
+#endif
+}
+
+/* Local date and time: [year, month, day, hour, minute, second] */
+NzIntArray* nz_now(void) {
+    time_t now = time(NULL);
+    struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    NzIntArray* a = nz_int_array_new();
+    int32_t parts[6] = { tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec };
+    for (int i = 0; i < 6; ++i) nz_int_array_push(a, parts[i]);
+    return a;
 }

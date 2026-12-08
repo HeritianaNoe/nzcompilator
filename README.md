@@ -34,7 +34,7 @@ nzc.exe examples\strings -o strings.exe
 nzc.exe examples\math_demo -o math_demo.exe
 nzc.exe examples\demo -o demo.exe
 nzc.exe examples\file -o file.exe
-hello.exe
+nzc.exe examples\console_input -o console_input.exe
 ```
 
 The toolchain zip is downloaded once and can be shared by several versions of `nzc.exe`
@@ -134,3 +134,33 @@ int d = parseInt("42", Base.Dec);   // 42
 
 File read/write failures continue to raise `FileException`; catch them with
 `catch (string e)`.
+
+## Nouveautés 0.7
+
+**`new` n'existe pas** : `Dog d = Dog();`
+
+**Tableaux** : `add(x)` ajoute à la fin, `pop()` retire et retourne le dernier élément
+(exception si le tableau est vide). `push(x)` reste un alias de `add`.
+
+**Variables globales** : `int kaonty = 0;` hors de toute fonction, initialisées dans l'ordre avant `main()`.
+
+**Tout type est nullable.** Une variable ou un champ sans valeur vaut `null`. `==` et `!=` acceptent `null` ;
+calculer ou tester avec `null`, ou accéder à un objet `null`, lève `NullPointerException`
+(`catch (string e)`). La valeur `-2147483648` est réservée pour représenter un `int` null.
+
+**Threads** : `Thread t = Thread(fonction, args...);` (fonction de premier niveau), `t.start()`, `t.wait()`,
+`t.isAlive()`, `Thread.sleep(ms)`. `main` attend la fin des threads démarrés avant de quitter.
+Une exception non attrapée dans un thread arrête le programme.
+
+**Lock** (réentrant) : `Lock l = Lock(); l.lock(); ... l.unlock();`. Le déverrouillage n'est pas
+automatique : après une exception, appeler `unlock()` dans le `catch`.
+
+**Date / Time / DateTime** (`lib/datetime.nz`, importé automatiquement) :
+`Date.now()`, `Date(y, m, d)`, `Time(h, min[, s])`, `DateTime(y, m, d[, h, min, s])`, `getDate`, `getTime`,
+`getYear`, `getMonth`, `getDay`, `getDayOfMonth`, `getDayOfYear`, `getDayOfWeek` (1 = lundi),
+`isLeapYear`, `plusDays/Weeks/Months`, `minusDays/Weeks/Months`, `equals`, `isBefore`, `isAfter`.
+Une date invalide lève `DateTimeException`.
+
+**`toString()`** : un objet qui déclare `string toString()` est affiché avec cette méthode.
+
+Exemples : `examples/threads`, `examples/lock`, `examples/datetime`, `examples/nullable`.

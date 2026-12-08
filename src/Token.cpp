@@ -32,7 +32,6 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::KwThrow:       return "throw";
         case TokenType::KwReturn:      return "return";
         case TokenType::KwImport:      return "import";
-        case TokenType::KwNew:         return "new";
         case TokenType::KwThis:        return "this";
         case TokenType::KwTrue:        return "true";
         case TokenType::KwFalse:       return "false";

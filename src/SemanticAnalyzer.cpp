@@ -139,7 +139,8 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
 
         const std::pair<const char*, TypeKind> natives[] = {
             {"toString", TypeKind::String}, {"nzFileWrite", TypeKind::Void},
-            {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool}};
+            {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
+            {"nzNow", TypeKind::Unknown}};
         for (auto& [name, kind] : natives) {
             Symbol fs(SymbolKind::Function, name, Type(kind), Token{});
             fs.returnType = Type(kind);
@@ -149,6 +150,11 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
 
     // Pass 1: register all types
     collectTypes(unit);
+
+    // Built-in classes (unless the program declares its own)
+    for (const char* n : {"Thread", "Lock"})
+        if (!symbols_.resolveType(n))
+            symbols_.registerType(n, Symbol(SymbolKind::Class, n, Type(TypeKind::Class, n), Token{}));
 
     // Pass 2: analyze declarations
     for (auto& d : unit.declarations) {
@@ -189,6 +195,15 @@ void SemanticAnalyzer::collectTypes(CompilationUnit& unit) {
             }
             continue;
         }
+        if (d->kind == DeclKind::Global) {
+            auto* v = static_cast<GlobalDecl*>(d.get())->var.get();
+            Symbol gs(SymbolKind::Variable, v->name, v->type, v->location);
+            gs.isConst = v->isConst;
+            gs.initialized = true;
+            if (!symbols_.define(v->name, std::move(gs)))
+                error(v->location, "Redeclaration of '" + v->name + "'");
+            continue;
+        }
         if (d->kind == DeclKind::Class) {
             auto* cls = static_cast<ClassDecl*>(d.get());
             if (symbols_.resolveType(cls->name)) {
@@ -226,6 +241,20 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
                 // For now we just record that the import was seen.
                 note(imp->location, "Import \"" + imp->path + "\" recorded (multi-file loading not fully wired yet)");
             }
+            break;
+        }
+        case DeclKind::Global: {
+            auto* v = static_cast<GlobalDecl*>(decl)->var.get();
+            if (!v->type.name.empty()) v->type = resolveTypeName(v->type.name);
+            if (v->initializer) {
+                analyzeExpr(v->initializer.get());
+                Type it = typeOf(v->initializer.get());
+                if (v->type.kind == TypeKind::Unknown && it.kind != TypeKind::Array) v->type = it;
+                if (!isAssignable(v->type, it))
+                    error(v->location, "Type mismatch: cannot assign " + typeToString(it) +
+                          " to variable of type " + typeToString(v->type));
+            }
+            if (Symbol* s = symbols_.resolve(v->name)) s->type = v->type;
             break;
         }
         case DeclKind::Class:
@@ -801,8 +830,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             }
             break;
         }
-        case ExprKind::New: {
-            auto* n = static_cast<NewExpr*>(expr);
+        case ExprKind::Construct: {
+            auto* n = static_cast<ConstructExpr*>(expr);
             Symbol* t = symbols_.resolveType(n->typeName);
             if (!t) {
                 error(n->location, "Unknown type '" + n->typeName + "' in constructor call");
@@ -895,8 +924,8 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
             return makeBuiltin(TypeKind::Unknown);
         }
-        case ExprKind::New: {
-            auto* n = static_cast<const NewExpr*>(expr);
+        case ExprKind::Construct: {
+            auto* n = static_cast<const ConstructExpr*>(expr);
             return Type(TypeKind::Class, n->typeName);
         }
         case ExprKind::Ternary: {

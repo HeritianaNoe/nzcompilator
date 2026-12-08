@@ -128,7 +128,7 @@ private:
         llvm::Value* addr = nullptr;     // variable / field address
         llvm::Type* ty = nullptr;        // type of the stored value
         bool isIndex = false;
-        bool strElem = false;
+        Type elem;
         llvm::Value* arr = nullptr;
         llvm::Value* idx = nullptr;
     };
@@ -139,6 +139,27 @@ private:
     llvm::Value* emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
                                  std::vector<Expr*> args);
     llvm::Value* toStringValue(llvm::Value* v);
+
+    // Nullability: every type has a null value
+    llvm::Constant* nullOf(llvm::Type* t);
+    llvm::Value* isNullValue(llvm::Value* v);
+    llvm::Value* requireValue(llvm::Value* v);                 // throws NullPointerException
+    llvm::Value* requireObject(llvm::Value* obj);
+    llvm::Value* stringify(Expr* e, llvm::Value* v);           // uses toString() of objects
+    llvm::Value* rt(const char* name, std::vector<llvm::Value*> args);
+
+    // Arrays: int/bool -> 32-bit slots, string -> string array, others -> 64-bit slots
+    llvm::Value* toWide(llvm::Value* v);
+    llvm::Value* arrayPush(llvm::Value* arr, llvm::Value* v, const Type& elem);
+
+    // Threads / locks
+    llvm::Value* genThread(ConstructExpr* n);
+    bool isBuiltinClass(const std::string& n, const char* which);
+    llvm::Value* codegenError(const Token& at, const std::string& msg);
+
+    std::vector<VarDeclStmt*> globals_;
+    std::unordered_map<std::string, llvm::GlobalVariable*> globalValues_;
+    std::unordered_map<std::string, llvm::Function*> trampolines_;
 
     // Function body helpers
     void beginFunction(llvm::Function* fn, const std::vector<Param>& params, bool hasThis);
@@ -195,7 +216,7 @@ private:
     llvm::Value* genAssign(AssignExpr* a);
     llvm::Value* genCall(CallExpr* c);
     llvm::Value* genMember(MemberExpr* m);
-    llvm::Value* genNew(NewExpr* n);
+    llvm::Value* genConstruct(ConstructExpr* n);
     llvm::Value* genTernary(TernaryExpr* t);
     llvm::Value* genArrayLiteral(ArrayLiteralExpr* lit, int forceStr);
 

@@ -72,8 +72,23 @@ struct UnitLoader {
             case DeclKind::Struct:    out = static_cast<StructDecl*>(d)->name; return "struct";
             case DeclKind::Interface: out = static_cast<InterfaceDecl*>(d)->name; return "interface";
             case DeclKind::Function:  out = static_cast<FunctionDecl*>(d)->name; return "function";
+            case DeclKind::Global:    out = static_cast<GlobalDecl*>(d)->var->name; return "variable";
             default: return nullptr;
         }
+    }
+
+    bool usesDateTime = false;                       // auto-import lib/datetime.nz
+
+    bool loadDateTime() {
+        if (!usesDateTime) return true;
+        for (const char* n : {"Date", "Time", "DateTime"})
+            if (declaredIn.count(n)) return true;    // user-defined types win
+        std::error_code ec;
+        for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
+            if (fs::exists(root / "lib" / "datetime.nz", ec))
+                return load(root / "lib" / "datetime.nz", false, true);
+        std::cerr << "[nzc] error: lib/datetime.nz not found next to nzc\n";
+        return false;
     }
 
     bool load(const fs::path& file, bool entry, bool imported) {
@@ -92,6 +107,12 @@ struct UnitLoader {
         stack.push_back(key);
 
         std::string source = readFile(file.string());
+        if (file.filename() != "datetime.nz") {
+            Lexer scan(source);
+            for (Token t = scan.nextToken(); t.type != TokenType::Eof && t.type != TokenType::Error; t = scan.nextToken())
+                if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
+                    usesDateTime = true;
+        }
         Lexer lexer(source);
         Parser parser(lexer);
         auto unit = parser.parseCompilationUnit(file.string());
@@ -111,7 +132,7 @@ struct UnitLoader {
                 target = file.parent_path() / rel;
                 // standard library: `import "lib/io.nz";` works from any folder
                 if (!fs::exists(target, ec) && *rel.begin() == "lib") {
-                    for (const auto& root : {installDir, installDir / ".."}) {
+                    for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."}) {
                         if (fs::exists(root / rel, ec)) { target = root / rel; break; }
                     }
                 }
@@ -347,7 +368,7 @@ int main(int argc, char** argv) {
     try {
         UnitLoader loader;
         loader.installDir = binDir;
-        if (!loader.load(inputPath, true, false)) return 1;
+        if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;
         unit->declarations = std::move(loader.decls);
@@ -403,7 +424,7 @@ int main(int argc, char** argv) {
         }
 
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
-        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath)) != 0) {
+        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath) + (winTarget ? "" : " -pthread")) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }

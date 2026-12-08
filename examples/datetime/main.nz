@@ -1,0 +1,41 @@
+void main() {
+    Date daty = Date.now();
+    Time ora = Time.now();
+    write('Daty: {daty}');
+    write('Ora: {ora}');
+
+    Date d = Date(2026, 6, 26);
+    Time o = Time(14, 30);
+    write('Daty: {d}');
+    write('Ora: {o}');
+
+    DateTime fetimPirenena = DateTime(2026, 6, 26);
+    DateTime fivoriana = DateTime(2026, 12, 25, 14, 30);
+    write(fetimPirenena);
+
+    Date dt = fivoriana.getDate();
+    Time tm = fivoriana.getTime();
+    write('Daty: {dt}');
+    write('Ora: {tm}');
+    int year = dt.getYear();
+    int month = dt.getMonth();
+    int day = dt.getDay();
+    write('{year}/{month}/{day}');
+
+    write('+5 andro: {dt.plusDays(5)}  -5: {dt.minusDays(5)}');
+    write('+1 herinandro: {dt.plusWeeks(1)}  -1: {dt.minusWeeks(1)}');
+    write('+1 volana: {dt.plusMonths(1)}  -1: {dt.minusMonths(1)}');
+    write('31 Jan + 1 volana: {Date(2028, 1, 31).plusMonths(1)}');
+    int dy = dt.getDayOfYear();
+    int dm = dt.getDayOfMonth();
+    int dw = dt.getDayOfWeek();
+    bool b = dt.isLeapYear();
+    write('dy={dy} dm={dm} dw={dw} leap={b}');
+
+    try {
+        Date ratsy = Date(2026, 2, 30);
+        write(ratsy);
+    } catch (string e) {
+        write(e);
+    }
+}

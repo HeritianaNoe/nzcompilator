@@ -44,7 +44,7 @@ struct Type {
 enum class ExprKind {
     Literal, Ident, This,
     Unary, Binary, Assign, Ternary,
-    Call, Member, Index, New,
+    Call, Member, Index, Construct,
     ArrayLiteral, MapLiteral
 };
 
@@ -125,12 +125,11 @@ struct IndexExpr : Expr {
         : Expr(ExprKind::Index, std::move(loc)), object(std::move(obj)), index(std::move(idx)) {}
 };
 
-struct NewExpr : Expr {
+struct ConstructExpr : Expr {
     std::string typeName;
     std::vector<ExprPtr> args;
-    bool hasNewKeyword = true;
-    NewExpr(Token loc, std::string name, std::vector<ExprPtr> a, bool hasNew = true)
-        : Expr(ExprKind::New, std::move(loc)), typeName(std::move(name)), args(std::move(a)), hasNewKeyword(hasNew) {}
+    ConstructExpr(Token loc, std::string name, std::vector<ExprPtr> a)
+        : Expr(ExprKind::Construct, std::move(loc)), typeName(std::move(name)), args(std::move(a)) {}
 };
 
 struct ArrayLiteralExpr : Expr {
@@ -267,7 +266,7 @@ struct EmptyStmt : Stmt {
 // Declarations (top-level & class members)
 // ------------------------------------------------------------
 enum class DeclKind {
-    Import, Function, Class, Interface, Struct, Field, Method, Constructor
+    Import, Function, Class, Interface, Struct, Field, Method, Constructor, Global
 };
 
 struct Decl {
@@ -301,6 +300,13 @@ struct FunctionDecl : Decl {
     FunctionDecl(Token loc, Type ret, std::string n, std::vector<Param> p, StmtPtr b)
         : Decl(DeclKind::Function, std::move(loc)), returnType(std::move(ret)),
           name(std::move(n)), params(std::move(p)), body(std::move(b)) {}
+};
+
+// Top-level variable: `int kaonty = 0;`
+struct GlobalDecl : Decl {
+    std::unique_ptr<VarDeclStmt> var;
+    GlobalDecl(Token loc, std::unique_ptr<VarDeclStmt> v)
+        : Decl(DeclKind::Global, std::move(loc)), var(std::move(v)) {}
 };
 
 struct FieldDecl : Decl {

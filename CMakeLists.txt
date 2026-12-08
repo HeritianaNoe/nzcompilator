@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(nz-compiler VERSION 0.6.0 LANGUAGES C CXX)
+project(nz-compiler VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -80,6 +80,7 @@ enable_testing()
 foreach(t lexer parser semantic codegen)
     add_executable(test_${t} tests/test_${t}.cpp)
     target_link_libraries(test_${t} PRIVATE nz_core)
+    target_compile_options(test_${t} PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)   # keep assert() in Release
     add_test(NAME ${t}_unit_test COMMAND test_${t})
 endforeach()
 
@@ -92,4 +93,9 @@ install(DIRECTORY lib/ DESTINATION lib)
 # Runtime tests do not depend on LLVM.
 add_executable(test_runtime tests/test_runtime.c)
 target_link_libraries(test_runtime PRIVATE nz_runtime)
+target_compile_options(test_runtime PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(nz_runtime PUBLIC Threads::Threads)
+endif()
 add_test(NAME runtime_unit_test COMMAND test_runtime)

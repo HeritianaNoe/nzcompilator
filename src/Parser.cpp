@@ -129,7 +129,11 @@ DeclPtr Parser::parseDeclaration() {
 
     // Function or variable at top level? For now treat as function / main
     bool isStatic = match(TokenType::KwStatic);
-    match(TokenType::KwConst); // allow but ignore at top-level for now
+    if (match(TokenType::KwConst)) {
+        StmtPtr v = parseVarDecl(true);
+        Token loc = v->location;
+        return std::make_unique<GlobalDecl>(loc, std::unique_ptr<VarDeclStmt>(static_cast<VarDeclStmt*>(v.release())));
+    }
 
     // Look ahead for type + name + '(' → function
     // Simplified: if we see a type keyword or Ident followed later by '(', treat as function
@@ -162,15 +166,12 @@ DeclPtr Parser::parseDeclaration() {
             fn->isExpressionBody = isExprBody;
             return fn;
         } else {
-            // Top-level variable (rare, but allow)
+            // Global variable
             ExprPtr init = nullptr;
-            if (match(TokenType::Assign)) {
-                init = parseExpr();
-            }
+            if (match(TokenType::Assign)) init = parseExpr();
             consume(TokenType::Semicolon, "Expected ';' after variable declaration");
-            // We wrap it as a FunctionDecl? Better to have a top-level Var, but for simplicity
-            // we can store it later. For now error or treat as unsupported at top level.
-            error(nameTok, "Top-level variables not fully supported yet – put them inside main()");
+            return std::make_unique<GlobalDecl>(nameTok, std::make_unique<VarDeclStmt>(
+                nameTok, false, std::move(retType), nameTok.lexeme, std::move(init)));
         }
     }
 
@@ -749,9 +750,8 @@ ExprPtr Parser::parsePrimary() {
         return std::make_unique<ThisExpr>(previous_);
     }
 
-    // new Type(...)   or just Type(...)  (optional new)
-    bool hasNew = match(TokenType::KwNew);
-    if (hasNew || (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0])))) {
+    // Constructor call: Type(...)
+    if (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0]))) {
         // Heuristic: uppercase Ident → possible constructor call
         if (check(TokenType::Ident)) {
             Token typeName = consume(TokenType::Ident, "Expected type name");
@@ -764,7 +764,7 @@ ExprPtr Parser::parsePrimary() {
                     } while (match(TokenType::Comma));
                 }
                 consume(TokenType::RParen, "Expected ')' after constructor arguments");
-                return std::make_unique<NewExpr>(typeName, typeName.lexeme, std::move(args), hasNew);
+                return std::make_unique<ConstructExpr>(typeName, typeName.lexeme, std::move(args));
             }
             // Not a call – just an identifier
             return std::make_unique<IdentExpr>(typeName, typeName.lexeme);

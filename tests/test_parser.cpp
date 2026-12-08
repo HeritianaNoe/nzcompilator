@@ -72,10 +72,9 @@ void dumpExpr(const Expr* e, int indent) {
             dumpExpr(i->index.get(), indent + 1);
             break;
         }
-        case ExprKind::New: {
-            auto* n = static_cast<const NewExpr*>(e);
-            std::cout << ind(indent) << "New(" << n->typeName
-                      << (n->hasNewKeyword ? " with-new" : " no-new") << ")\n";
+        case ExprKind::Construct: {
+            auto* n = static_cast<const ConstructExpr*>(e);
+            std::cout << ind(indent) << "New(" << n->typeName << ")\n";
             for (auto& a : n->args) dumpExpr(a.get(), indent + 1);
             break;
         }

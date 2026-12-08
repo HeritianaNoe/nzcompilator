@@ -11,7 +11,7 @@ enum class TokenType {
     KwStatic, KwStruct, KwIf, KwElse, KwSwitch, KwCase, KwFor, KwWhile, KwDo,
     KwBreak, KwContinue,
     KwTry, KwCatch, KwThrow,
-    KwReturn, KwImport, KwNew, KwThis, KwTrue, KwFalse, KwNull,
+    KwReturn, KwImport, KwThis, KwTrue, KwFalse, KwNull,
 
     // Literals
     IntLiteral, DoubleLiteral, StringLiteral, Ident,

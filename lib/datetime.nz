@@ -1,0 +1,131 @@
+// Date / Time / DateTime. Imported automatically when a program uses them.
+
+string nzPad2(int n) {
+    if (n < 10) { return "0{n}"; }
+    return "{n}";
+}
+bool nzIsLeap(int y) => (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+int nzMonthDays(int y, int m) {
+    if (m == 2) { return nzIsLeap(y) ? 29 : 28; }
+    if (m == 4 || m == 6 || m == 9 || m == 11) { return 30; }
+    return 31;
+}
+// Days since 1970-01-01
+int nzToDays(int y, int m, int d) {
+    int yy = m <= 2 ? y - 1 : y;
+    int era = yy / 400;
+    int yoe = yy - era * 400;
+    int mp = m > 2 ? m - 3 : m + 9;
+    int doy = (153 * mp + 2) / 5 + d - 1;
+    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+Date nzFromDays(int days) {
+    int z = days + 719468;
+    int era = z / 146097;
+    int doe = z - era * 146097;
+    int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int mp = (5 * doy + 2) / 153;
+    int d = doy - (153 * mp + 2) / 5 + 1;
+    int m = mp < 10 ? mp + 3 : mp - 9;
+    int y = yoe + era * 400;
+    return Date(m <= 2 ? y + 1 : y, m, d);
+}
+
+class Date {
+    int year;
+    int month;
+    int day;
+
+    Date(int year, int month, int day) {
+        if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > nzMonthDays(year, month)) {
+            throw "DateTimeException: invalid date {year}-{month}-{day}";
+        }
+        this.year = year;
+        this.month = month;
+        this.day = day;
+    }
+    static Date now() {
+        int[] p = nzNow();
+        return Date(p[0], p[1], p[2]);
+    }
+
+    int getYear() => this.year;
+    int getMonth() => this.month;
+    int getDay() => this.day;
+    int getDayOfMonth() => this.day;
+    // 1 = Monday ... 7 = Sunday
+    int getDayOfWeek() => (nzToDays(this.year, this.month, this.day) % 7 + 10) % 7 + 1;
+    int getDayOfYear() => nzToDays(this.year, this.month, this.day) - nzToDays(this.year, 1, 1) + 1;
+    bool isLeapYear() => nzIsLeap(this.year);
+
+    Date plusDays(int n) => nzFromDays(nzToDays(this.year, this.month, this.day) + n);
+    Date minusDays(int n) => this.plusDays(-n);
+    Date plusWeeks(int n) => this.plusDays(n * 7);
+    Date minusWeeks(int n) => this.plusDays(-n * 7);
+    // 31 January + 1 month = last day of February
+    Date plusMonths(int n) {
+        int total = this.year * 12 + (this.month - 1) + n;
+        int y = total / 12;
+        int m = total % 12 + 1;
+        int last = nzMonthDays(y, m);
+        return Date(y, m, this.day > last ? last : this.day);
+    }
+    Date minusMonths(int n) => this.plusMonths(-n);
+
+    bool equals(Date o) => this.year == o.year && this.month == o.month && this.day == o.day;
+    bool isBefore(Date o) => nzToDays(this.year, this.month, this.day) < nzToDays(o.year, o.month, o.day);
+    bool isAfter(Date o) => nzToDays(this.year, this.month, this.day) > nzToDays(o.year, o.month, o.day);
+
+    string toString() => "{this.year}-{nzPad2(this.month)}-{nzPad2(this.day)}";
+}
+
+class Time {
+    int hour;
+    int minute;
+    int second;
+
+    Time(int hour, int minute, int second = 0) {
+        if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+            throw "DateTimeException: invalid time {hour}:{minute}:{second}";
+        }
+        this.hour = hour;
+        this.minute = minute;
+        this.second = second;
+    }
+    static Time now() {
+        int[] p = nzNow();
+        return Time(p[3], p[4], p[5]);
+    }
+
+    int getHour() => this.hour;
+    int getMinute() => this.minute;
+    int getSecond() => this.second;
+
+    // HH:MM, with :SS only when seconds are not zero
+    string toString() {
+        string s = "{nzPad2(this.hour)}:{nzPad2(this.minute)}";
+        if (this.second != 0) { s = s + ":" + nzPad2(this.second); }
+        return s;
+    }
+}
+
+class DateTime {
+    Date date;
+    Time time;
+
+    DateTime(int year, int month, int day, int hour = 0, int minute = 0, int second = 0) {
+        this.date = Date(year, month, day);
+        this.time = Time(hour, minute, second);
+    }
+    static DateTime now() {
+        int[] p = nzNow();
+        return DateTime(p[0], p[1], p[2], p[3], p[4], p[5]);
+    }
+
+    Date getDate() => this.date;
+    Time getTime() => this.time;
+
+    string toString() => "{this.date.toString()} {this.time.toString()}";
+}

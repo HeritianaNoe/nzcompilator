@@ -130,6 +130,12 @@ void main() {
         assert(t4.type == TokenType::StringLiteral && t4.lexeme.empty());
     }
 
+    // `new` is not a keyword any more
+    {
+        Lexer lx3("new");
+        assert(lx3.nextToken().type == TokenType::Ident);
+    }
+
     std::cout << "\n✅ All lexer unit tests passed (" << tokens.size() << " tokens).\n";
     return 0;
 }
