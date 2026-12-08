@@ -59,6 +59,7 @@ void nz_write_int(int32_t v);
 void nz_write_double(double v);
 void nz_write_bool(bool v);
 void nz_write(const char* s);
+char* nz_read_line(void);
 
 /* ---- String methods ---- */
 int32_t     nz_str_length(const char* s);
@@ -73,6 +74,9 @@ char*       nz_str_to_upper(const char* s);
 
 /* ---- Int / Double parse & format ---- */
 int32_t     nz_parse_int(const char* s);
+int32_t     nz_parse_int_base(const char* s, int32_t base);
+char*       nz_str_trim(const char* s);
+bool        nz_str_is_empty(const char* s);
 double      nz_parse_double(const char* s);
 char*       nz_to_binary_string(int32_t v);
 char*       nz_to_hex_string(int32_t v);

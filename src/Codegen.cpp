@@ -70,6 +70,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_write", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_write_int", llvm::FunctionType::get(voidT, {i32}, false));
     declare("nz_write_str", llvm::FunctionType::get(voidT, {i8p}, false));
+    declare("nz_read_line", llvm::FunctionType::get(i8p, {}, false));
     declare("nz_int_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_int_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
     declare("nz_int_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
@@ -108,6 +109,8 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
     // string methods
     declare("nz_str_length", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_str_trim", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_is_empty", llvm::FunctionType::get(boolTy(), {i8p}, false));
     declare("nz_str_starts_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
     declare("nz_str_ends_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
     declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, i32}, false));
@@ -116,12 +119,13 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
-    for (const char* n : {"nz_str_equals", "nz_file_exists", "nz_str_starts_with",
+    for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
                           "nz_str_ends_with", "nz_int_array_is_empty"})
         module_->getFunction(n)->addRetAttr(llvm::Attribute::ZExt);
     module_->getFunction("nz_str_from_bool")->addParamAttr(0, llvm::Attribute::ZExt);
     // parse / format
     declare("nz_parse_int", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_parse_int_base", llvm::FunctionType::get(i32, {i8p, i32}, false));
     declare("nz_parse_double", llvm::FunctionType::get(doubleTy(), {i8p}, false));
     declare("nz_to_binary_string", llvm::FunctionType::get(i8p, {i32}, false));
     declare("nz_to_hex_string", llvm::FunctionType::get(i8p, {i32}, false));
@@ -992,7 +996,7 @@ Type Codegen::typeOf(Expr* e) {
                 }
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
-                if (m->member == "substring" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
+                if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
                     m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString")
                     return Type(TypeKind::String);
                 return Type();
@@ -1001,6 +1005,8 @@ Type Codegen::typeOf(Expr* e) {
                 const std::string& fname = static_cast<IdentExpr*>(c->callee.get())->name;
                 if (currentInfo_)
                     if (FunctionDecl* sig = findSig(currentInfo_->name, fname)) return sig->returnType;
+                if (fname == "readLine") return Type(TypeKind::String);
+                if (fname == "parseInt") return Type(TypeKind::Int);
                 if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead"))
                     return Type(TypeKind::String);
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
@@ -1383,7 +1389,8 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
     llvm::Value* R = genExpr(b->right.get());
     if ((b->op == TokenType::EqEq || b->op == TokenType::NotEq) && L && R &&
         L->getType()->isPointerTy() && R->getType()->isPointerTy() &&
-        (typeOf(b->left.get()).kind == TypeKind::String || typeOf(b->right.get()).kind == TypeKind::String)) {
+        (typeOf(b->left.get()).kind == TypeKind::String || typeOf(b->right.get()).kind == TypeKind::String) &&
+        typeOf(b->left.get()).kind != TypeKind::Null && typeOf(b->right.get()).kind != TypeKind::Null) {
         llvm::Value* eq = builder_->CreateCall(module_->getFunction("nz_str_equals"), {L, R}, "streq");
         return b->op == TokenType::EqEq ? eq : builder_->CreateNot(eq, "strne");
     }
@@ -1531,11 +1538,15 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             const char* rt = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
             return builder_->CreateCall(module_->getFunction(rt), {genExpr(c->args[0].get())});
         }
-        // Free builtins: parseInt / parseDouble
-        if (id->name == "parseInt" && c->args.size() >= 1) {
-            llvm::Value* s = genExpr(c->args[0].get());
-            return builder_->CreateCall(module_->getFunction("nz_parse_int"),
-                                        {coerceValue(s, i8PtrTy())}, "pint");
+        // Console input and strict integer parsing.
+        if (id->name == "readLine" && c->args.empty())
+            return builder_->CreateCall(module_->getFunction("nz_read_line"), {}, "line");
+        if (id->name == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
+            llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
+            if (c->args.size() == 1)
+                return builder_->CreateCall(module_->getFunction("nz_parse_int"), {str}, "pint");
+            llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
         }
         if (id->name == "parseDouble" && c->args.size() >= 1) {
             llvm::Value* s = genExpr(c->args[0].get());
@@ -1611,10 +1622,12 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             auto* oid = static_cast<IdentExpr*>(mem->object.get());
             const std::string& cls = oid->name;
             if ((cls == "Int" || cls == "Integer" || cls == "int") && c->args.size() >= 1) {
-                if (method == "parseInt") {
-                    llvm::Value* s = genExpr(c->args[0].get());
-                    return builder_->CreateCall(module_->getFunction("nz_parse_int"),
-                                                {coerceValue(s, i8PtrTy())}, "pint");
+                if (method == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
+                    llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
+                    if (c->args.size() == 1)
+                        return builder_->CreateCall(module_->getFunction("nz_parse_int"), {str}, "pint");
+                    llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
                 }
                 if (method == "toBinaryString") {
                     llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
@@ -1671,6 +1684,10 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return builder_->CreateCall(module_->getFunction("nz_str_to_lower"), {obj}, "low");
             if (method == "toUpperCase" && c->args.empty())
                 return builder_->CreateCall(module_->getFunction("nz_str_to_upper"), {obj}, "up");
+            if (method == "trim" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_trim"), {obj}, "trim");
+            if (method == "isEmpty" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_is_empty"), {obj}, "str.empty");
             if (method == "length" && c->args.empty())
                 return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
         }
@@ -1740,8 +1757,12 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
             return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
         return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj}, "len");
     }
-    if (m->member == "isEmpty")
+    if (m->member == "isEmpty") {
+        if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&
+            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct))
+            return builder_->CreateCall(module_->getFunction("nz_str_is_empty"), {obj}, "str.empty");
         return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj}, "empty");
+    }
 
     // Unknown static type: fall back to the first class that declares such a field
     if (!ci) {

@@ -88,3 +88,8 @@ install(TARGETS nzc RUNTIME DESTINATION bin)
 install(FILES runtime/nz_runtime.c runtime/nz_runtime.h DESTINATION runtime)
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
+
+# Runtime tests do not depend on LLVM.
+add_executable(test_runtime tests/test_runtime.c)
+target_link_libraries(test_runtime PRIVATE nz_runtime)
+add_test(NAME runtime_unit_test COMMAND test_runtime)

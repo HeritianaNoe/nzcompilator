@@ -121,6 +121,10 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
 
     // Built-in functions
     {
+        Symbol readLineSym(SymbolKind::Function, "readLine", Type(TypeKind::String), Token{});
+        readLineSym.returnType = Type(TypeKind::String);
+        symbols_.define("readLine", std::move(readLineSym));
+
         Symbol writeSym(SymbolKind::Function, "write", Type(TypeKind::Void), Token{});
         writeSym.returnType = Type(TypeKind::Void);
         symbols_.define("write", std::move(writeSym));

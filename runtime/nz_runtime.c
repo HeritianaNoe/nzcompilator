@@ -225,6 +225,37 @@ void nz_write(const char* s) {
     nz_write_str(s);
 }
 
+/* Read one complete UTF-8 byte line from stdin. NULL means EOF before data. */
+char* nz_read_line(void) {
+    size_t length = 0, capacity = 128;
+    char* line = (char*)malloc(capacity);
+    if (!line) nz_throw("InputException: out of memory");
+    int ch;
+    while ((ch = getchar()) != EOF && ch != '\n') {
+        if (length + 1 >= capacity) {
+            if (capacity > SIZE_MAX / 2) {
+                free(line);
+                nz_throw("InputException: input line is too long");
+            }
+            capacity *= 2;
+            char* grown = (char*)realloc(line, capacity);
+            if (!grown) {
+                free(line);
+                nz_throw("InputException: out of memory");
+            }
+            line = grown;
+        }
+        line[length++] = (char)ch;
+    }
+    if (ch == EOF && length == 0) {
+        free(line);
+        return NULL;
+    }
+    if (length > 0 && line[length - 1] == '\r') --length;
+    line[length] = '\0';
+    return line;
+}
+
 /* ================================================================
  * Exceptions – setjmp / longjmp stack
  * ================================================================ */
@@ -401,15 +432,42 @@ char* nz_str_to_upper(const char* s) {
 /* ================================================================
  * parseInt / parseDouble / radix strings
  * ================================================================ */
-int32_t nz_parse_int(const char* s) {
-    if (!s || !*s) return 0;
-    char* end = NULL;
+int32_t nz_parse_int_base(const char* s, int32_t base) {
+    if (base != 2 && base != 8 && base != 10 && base != 16)
+        nz_throw("NumberFormatException: unsupported base (use Base.Bin, Oct, Dec or Hex)");
+    if (!s) nz_throw("NumberFormatException: null string");
+    while (isspace((unsigned char)*s)) ++s;
+    if (!*s) nz_throw("NumberFormatException: empty integer");
     errno = 0;
-    long v = strtol(s, &end, 10);
-    if (end == s) return 0;
-    if (v > INT32_MAX) return INT32_MAX;
-    if (v < INT32_MIN) return INT32_MIN;
-    return (int32_t)v;
+    char* end = NULL;
+    long long value = strtoll(s, &end, base);
+    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
+        nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
+    while (isspace((unsigned char)*end)) ++end;
+    if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");
+    return (int32_t)value;
+}
+
+int32_t nz_parse_int(const char* s) {
+    return nz_parse_int_base(s, 10);
+}
+
+char* nz_str_trim(const char* s) {
+    if (!s) return nz_str_dup("");
+    const unsigned char* begin = (const unsigned char*)s;
+    while (*begin && isspace(*begin)) ++begin;
+    const unsigned char* end = begin + strlen((const char*)begin);
+    while (end > begin && isspace(end[-1])) --end;
+    size_t n = (size_t)(end - begin);
+    char* result = (char*)malloc(n + 1);
+    if (!result) return nz_str_dup("");
+    memcpy(result, begin, n);
+    result[n] = '\0';
+    return result;
+}
+
+bool nz_str_is_empty(const char* s) {
+    return !s || s[0] == '\0';
 }
 
 double nz_parse_double(const char* s) {

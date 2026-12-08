@@ -103,3 +103,34 @@ tests/
 MIT
 
 
+
+
+## Console input and integer parsing
+
+`readLine()` reads one complete line from standard input. It returns `null` when
+EOF is reached before any characters are read. String values support `trim()`
+and the `isEmpty` property:
+
+```nz
+string s = readLine();
+if (s == null || s.trim().isEmpty) {
+    write("Tsy nampiditra anarana ianao.");
+} else {
+    write(s);
+}
+```
+
+`parseInt(string)` uses decimal (base 10). You can also specify
+`Base.Bin`, `Base.Oct`, `Base.Dec`, or `Base.Hex`. Invalid digits, empty
+input, unsupported bases, and 32-bit overflow raise `NumberFormatException`
+that can be handled with `try/catch`.
+
+```nz
+int a = parseInt("1010", Base.Bin); // 10
+int b = parseInt("17", Base.Oct);   // 15
+int c = parseInt("FF", Base.Hex);   // 255
+int d = parseInt("42", Base.Dec);   // 42
+```
+
+File read/write failures continue to raise `FileException`; catch them with
+`catch (string e)`.
