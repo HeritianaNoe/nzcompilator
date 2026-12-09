@@ -105,3 +105,74 @@ tests/
 ## License
 
 MIT
+---
+
+## Version 0.1.0.0 – packages, JSON / XML / security libs, access modifiers
+
+```bat
+nzc.exe --version
+# → nzc 0.1.0.0
+```
+
+### Package system (Java-style)
+
+```nz
+package nz.math;          // optional declaration at top of a library file
+
+import nz.math;           // resolves to lib/nz/math.nz or lib/math.nz
+import nz.json;
+import nz.security;
+import "lib/io.nz";       // classic path form still supported
+```
+
+Config file `nzc.json` (optional, next to the entry or install dir) documents package roots and std libs.
+
+### Access modifiers (class members only)
+
+```nz
+class Counter {
+    public int value = 0;           // explicit
+    private void secret() { ... }   // explicit
+    void helper() { ... }           // default = protected
+    Counter() { ... }               // constructor defaults to public
+}
+```
+
+`public` / `private` / `protected` may appear before fields and methods.  
+If omitted → **protected**. Constructors default to **public**.
+
+### New standard libraries
+
+| Package / path       | Features                                      |
+|----------------------|-----------------------------------------------|
+| `nz.json` / `lib/json.nz` | `Json.load/save/parse`, `JsonBuilder`     |
+| `nz.xml`  / `lib/xml.nz`  | `Xml.load/parse`, `XmlDocument`, `XmlNode`|
+| `nz.security` / `lib/security.nz` | `Hash.djb2`, `Base64`, `Cipher` (XOR demo), `Token.generate` |
+
+Example: `examples/packages/main.nz`
+
+
+## Packages (style Java)
+
+Les bibliothèques standard déclarent un package et s'importent ainsi :
+
+```nz
+package nz.math;          // en tête de lib/nz/math.nz
+
+import nz.math;           // dans un programme
+import nz.io;
+import nz.json;
+import nz.security;
+import nz.exception;
+import nz.datetime;
+import nz.xml;
+```
+
+Les chemins classiques restent acceptés pour compatibilité :
+
+```nz
+import "lib/math.nz";
+import "lib/io.nz";
+```
+
+Exemples mis à jour : `examples/packages`, `examples/file`, `examples/math_demo`, `examples/showcase`.

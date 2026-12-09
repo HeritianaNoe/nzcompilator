@@ -3,7 +3,7 @@
 package nz.security;
 
 class Hash {
-    // Simple positive djb2-style hash (no hex mask)
+    // Simple positive djb2-style hash
     static int djb2(string s) {
         int h = 5381;
         int i = 0;
@@ -18,8 +18,27 @@ class Hash {
         return h;
     }
 
+    // Hex string without relying on Int.toHexString (codegen edge case on nested calls)
     static string djb2Hex(string s) {
-        return Int.toHexString(djb2(s));
+        return toHex(djb2(s));
+    }
+
+    static string toHex(int n) {
+        if (n == 0) {
+            return "0";
+        }
+        string digits = "0123456789abcdef";
+        string out = "";
+        int x = n;
+        if (x < 0) {
+            x = 0 - x;
+        }
+        while (x > 0) {
+            int d = x % 16;
+            out = digits.substring(d, d + 1) + out;
+            x = x / 16;
+        }
+        return out;
     }
 
     static int _code(string c) {
