@@ -1,6 +1,8 @@
 {
   "version": "0.1.0.0",
-  "packageRoots": ["lib", "."],
+  "packageRoots": [
+    "lib"
+  ],
   "defaultPackage": "nz",
   "stdLibs": {
     "math": "lib/nz/math.nz",

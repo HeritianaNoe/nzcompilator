@@ -1,0 +1,11 @@
+// Security helpers example.
+// Hash.checksum is only a non-cryptographic checksum.
+// SecureToken.generateDeterministic is predictable and must not be used for secrets.
+import nz.security;
+
+void main() {
+    string message = "NZ compiler";
+    write("checksum = " + Hash.checksum(message));
+    write("same text = " + toString(Hash.equals(message, "NZ compiler")));
+    write("deterministic sample = " + SecureToken.generateDeterministic(12));
+}

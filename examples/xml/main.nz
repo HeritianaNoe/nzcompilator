@@ -1,0 +1,18 @@
+// XML usage: create, escape, parse, read and save a simple root element.
+import nz.xml;
+import nz.io;
+
+void main() {
+    XmlNode root = XmlNode("message");
+    root.text = "Hello <NZ> & friends";
+
+    XmlDocument document = XmlDocument(root);
+    string xmlText = document.toString();
+    write(xmlText);
+
+    document.save("sample.xml");
+
+    XmlDocument loaded = Xml.load("sample.xml");
+    write("root = " + loaded.root.name);
+    write("text = " + loaded.root.text);
+}

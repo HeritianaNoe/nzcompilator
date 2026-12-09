@@ -1,4 +1,6 @@
-// package nz.xml  –  import nz.xml;
+// NZ XML standard library.
+// This version supports a single root element with text content.
+// It escapes XML text and rejects malformed simple tags.
 package nz.xml;
 
 import nz.io;
@@ -12,15 +14,15 @@ class XmlNode {
     }
 
     string toString() {
-        return "<" + name + ">" + text + "</" + name + ">";
+        return "<" + name + ">" + Xml.escape(text) + "</" + name + ">";
     }
 }
 
 class XmlDocument {
     XmlNode root;
 
-    XmlDocument(XmlNode r) {
-        root = r;
+    XmlDocument(XmlNode node) {
+        root = node;
     }
 
     string toString() {
@@ -28,35 +30,80 @@ class XmlDocument {
     }
 
     void save(string path) {
-        File f = File(path);
-        f.writeAsString(toString());
+        File file = File(path);
+        file.writeAsString(toString());
     }
 }
 
 class Xml {
-    // Very simple: <tag>text</tag>
-    static XmlDocument parse(string text) {
-        int open = text.indexOf("<");
-        int close = text.indexOf(">");
-        if (open < 0 || close < 0 || close <= open) {
-            throw "XmlException: invalid tag";
+    static string escape(string value) {
+        string result = "";
+        int i = 0;
+        while (i < value.length) {
+            string c = value.substring(i, i + 1);
+            if (c == "&") result = result + "&amp;";
+            else if (c == "<") result = result + "&lt;";
+            else if (c == ">") result = result + "&gt;";
+            else if (c == "\"") result = result + "&quot;";
+            else if (c == "'") result = result + "&apos;";
+            else result = result + c;
+            i = i + 1;
         }
-        string tag = text.substring(open + 1, close);
+        return result;
+    }
+
+    static string unescape(string value) {
+        string result = "";
+        int i = 0;
+        while (i < value.length) {
+            if (value.substring(i, i + 5) == "&amp;") {
+                result = result + "&";
+                i = i + 5;
+            } else if (value.substring(i, i + 4) == "&lt;") {
+                result = result + "<";
+                i = i + 4;
+            } else if (value.substring(i, i + 4) == "&gt;") {
+                result = result + ">";
+                i = i + 4;
+            } else if (value.substring(i, i + 6) == "&quot;") {
+                result = result + "\"";
+                i = i + 6;
+            } else if (value.substring(i, i + 6) == "&apos;") {
+                result = result + "'";
+                i = i + 6;
+            } else {
+                result = result + value.substring(i, i + 1);
+                i = i + 1;
+            }
+        }
+        return result;
+    }
+
+    static XmlDocument parse(string source) {
+        string content = source.trim();
+        int declarationEnd = content.indexOf("?>");
+        if (content.startsWith("<?xml") && declarationEnd >= 0) {
+            content = content.substring(declarationEnd + 2, content.length).trim();
+        }
+        int open = content.indexOf("<");
+        int close = content.indexOf(">");
+        if (open < 0 || close < 0 || close <= open) throw "XmlException: invalid opening tag";
+        string tag = content.substring(open + 1, close);
+        if (tag.length == 0 || tag.startsWith("/") || tag.indexOf(" ") >= 0)
+            throw "XmlException: invalid root element name";
         string endTag = "</" + tag + ">";
-        int endPos = text.indexOf(endTag);
-        if (endPos < 0) {
-            throw "XmlException: missing closing tag";
-        }
+        int endPos = content.indexOf(endTag);
+        if (endPos < 0 || endPos < close) throw "XmlException: missing closing tag";
+        string trailing = content.substring(endPos + endTag.length, content.length).trim();
+        if (trailing.length > 0) throw "XmlException: unexpected content after root";
         XmlNode node = XmlNode(tag);
-        node.text = text.substring(close + 1, endPos);
+        node.text = unescape(content.substring(close + 1, endPos));
         return XmlDocument(node);
     }
 
     static XmlDocument load(string path) {
-        File f = File(path);
-        if (!f.isExists()) {
-            throw "XmlException: file not found: " + path;
-        }
-        return parse(f.readAsString());
+        File file = File(path);
+        if (!file.isExists()) throw "XmlException: file not found: " + path;
+        return parse(file.readAsString());
     }
 }
