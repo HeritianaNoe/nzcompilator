@@ -1,9 +1,4 @@
 // examples/packages – package system + JSON / security demo
-//
-//   import nz.math;
-//   import nz.json;
-//   import nz.security;
-
 import nz.math;
 import nz.json;
 import nz.security;
@@ -32,7 +27,6 @@ void main() {
     int h = Hash.djb2("hello");
     write("djb2('hello')     = {h}");
     write("djb2Hex('hello')  = {Hash.toHex(h)}");
-    Token.seed(42);
     write("token(12)         = {Token.generate(12)}");
 
     write("");
