@@ -1,69 +1,11 @@
 // package nz.json  –  import nz.json;
+// Pure static helpers (no instance string fields — more reliable on current runtime)
 package nz.json;
 
 import nz.io;
 
-class JsonBuilder {
-    string buf;
-    bool first;
-
-    JsonBuilder() {
-        this.buf = "{";
-        this.first = true;
-    }
-
-    void putString(string key, string value) {
-        if (!this.first) {
-            this.buf = this.buf + ",";
-        }
-        this.first = false;
-        this.buf = this.buf + "\"" + key + "\":\"" + JsonBuilder.escape(value) + "\"";
-    }
-
-    void putInt(string key, int value) {
-        if (!this.first) {
-            this.buf = this.buf + ",";
-        }
-        this.first = false;
-        this.buf = this.buf + "\"" + key + "\":" + toString(value);
-    }
-
-    void putDouble(string key, double value) {
-        if (!this.first) {
-            this.buf = this.buf + ",";
-        }
-        this.first = false;
-        this.buf = this.buf + "\"" + key + "\":" + toString(value);
-    }
-
-    void putBool(string key, bool value) {
-        if (!this.first) {
-            this.buf = this.buf + ",";
-        }
-        this.first = false;
-        string v = "false";
-        if (value) {
-            v = "true";
-        }
-        this.buf = this.buf + "\"" + key + "\":" + v;
-    }
-
-    void putNull(string key) {
-        if (!this.first) {
-            this.buf = this.buf + ",";
-        }
-        this.first = false;
-        this.buf = this.buf + "\"" + key + "\":null";
-    }
-
-    string build() {
-        return this.buf + "}";
-    }
-
+class Json {
     static string escape(string s) {
-        if (s == null) {
-            return "";
-        }
         string out = "";
         int i = 0;
         while (i < s.length) {
@@ -79,9 +21,16 @@ class JsonBuilder {
         }
         return out;
     }
-}
 
-class Json {
+    // Build a flat object from known keys (demo-friendly)
+    static string object3(string k1, string v1, string k2, int v2, string k3, bool v3) {
+        string b = "true";
+        if (!v3) {
+            b = "false";
+        }
+        return "{\"" + k1 + "\":\"" + escape(v1) + "\",\"" + k2 + "\":" + toString(v2) + ",\"" + k3 + "\":" + b + "}";
+    }
+
     static void save(string path, string jsonText) {
         File f = File(path);
         f.writeAsString(jsonText);
@@ -96,9 +45,6 @@ class Json {
     }
 
     static string getString(string json, string key) {
-        if (json == null) {
-            return "";
-        }
         string needle = "\"" + key + "\":\"";
         int pos = json.indexOf(needle);
         if (pos < 0) {

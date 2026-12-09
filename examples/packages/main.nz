@@ -11,11 +11,7 @@ void main() {
 
     write("");
     write("--- JSON ---");
-    JsonBuilder b = JsonBuilder();
-    b.putString("name", "Heritiana");
-    b.putInt("version", 1);
-    b.putBool("ok", true);
-    string js = b.build();
+    string js = Json.object3("name", "Heritiana", "version", 1, "ok", true);
     write("stringify: {js}");
 
     Json.save("demo.json", js);
@@ -26,8 +22,10 @@ void main() {
     write("--- Security ---");
     int h = Hash.djb2("hello");
     write("djb2('hello')     = {h}");
-    write("djb2Hex('hello')  = {Hash.toHex(h)}");
-    write("token(12)         = {Token.generate(12)}");
+    string hx = Hash.toHex(h);
+    write("djb2Hex('hello')  = {hx}");
+    string tok = Token.generate(12);
+    write("token(12)         = {tok}");
 
     write("");
     write("Done. Use: nzc --version");
