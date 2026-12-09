@@ -1,6 +1,6 @@
 // Security helpers example.
 // Hash.checksum is only a non-cryptographic checksum.
-// SecureToken.generateDeterministic is predictable and must not be used for secrets.
+// Cipher is educational (AES-inspired structure) — NOT real AES.
 import nz.security;
 
 void main() {
@@ -8,4 +8,12 @@ void main() {
     write("checksum = " + Hash.checksum(message));
     write("same text = " + toString(Hash.equals(message, "NZ compiler")));
     write("deterministic sample = " + SecureToken.generateDeterministic(12));
+
+    string key = "secret-key";
+    string plain = "Salama Tompoko";
+    string cipher = Cipher.encrypt(plain, key);
+    write("cipher hex = " + cipher);
+    string recovered = Cipher.decrypt(cipher, key);
+    write("recovered = " + recovered);
+    write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));
 }

@@ -92,6 +92,11 @@ char*       nz_int_to_base(int32_t v, int32_t base);
 void        nz_file_write(const char* path, const char* content, int32_t mode);
 char*       nz_file_read(const char* path);
 bool        nz_file_exists(const char* path);
+void        nz_file_write_bytes(const char* path, NzIntArray* bytes, int32_t mode);
+NzIntArray* nz_file_read_bytes(const char* path);
+int32_t     nz_file_size(const char* path);
+int32_t     nz_char_code(const char* s, int32_t index); /* unsigned byte at index */
+char*       nz_from_char_code(int32_t code);            /* 1-char string */
 
 /* ---- Exceptions (setjmp / longjmp) ---- */
 void*       nz_try_push(void);

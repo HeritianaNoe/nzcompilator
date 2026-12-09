@@ -1,5 +1,6 @@
 // Classic path: import "lib/io.nz";
 // Preferred:    import nz.io;
+// Encoding: paths and text use UTF-8. Binary uses int[] of values 0..255.
 package nz.io;
 
 class FileMode {
@@ -24,5 +25,18 @@ class File {
 
     bool isExists() {
         return nzFileExists(path);
+    }
+
+    // Binary stream (raw bytes). Each element of the array is a byte 0..255.
+    void writeBytes(int[] bytes, int mode = FileMode.Write) {
+        nzFileWriteBytes(path, bytes, mode);
+    }
+
+    int[] readBytes() {
+        return nzFileReadBytes(path);
+    }
+
+    int size() {
+        return nzFileSize(path);
     }
 }

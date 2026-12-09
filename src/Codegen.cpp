@@ -29,7 +29,7 @@ llvm::Type* Codegen::intTy()    { return llvm::Type::getInt32Ty(*context_); }
 llvm::Type* Codegen::boolTy()   { return llvm::Type::getInt1Ty(*context_); }
 llvm::Type* Codegen::doubleTy() { return llvm::Type::getDoubleTy(*context_); }
 llvm::Type* Codegen::voidTy()   { return llvm::Type::getVoidTy(*context_); }
-llvm::Type* Codegen::ptrTy()    { return llvm::PointerType::getUnqual(*context_); }
+llvm::Type* Codegen::ptrTy()    { return ptrTy(); }
 llvm::Type* Codegen::i8PtrTy()  { return llvm::PointerType::getUnqual(llvm::Type::getInt8Ty(*context_)); }
 
 llvm::Type* Codegen::toLLVMType(const Type& t) {
@@ -127,6 +127,11 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_check_divisor", llvm::FunctionType::get(voidT, {i32}, false));
     declare("nz_int_to_base", llvm::FunctionType::get(i8p, {i32, i32}, false));
     declare("nz_file_write", llvm::FunctionType::get(voidT, {i8p, i8p, i32}, false));
+    declare("nz_file_write_bytes", llvm::FunctionType::get(voidT, {i8p, ptrTy(), i32}, false));
+    declare("nz_file_read_bytes", llvm::FunctionType::get(ptrTy(), {i8p}, false));
+    declare("nz_file_size", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_char_code", llvm::FunctionType::get(i32, {i8p, i32}, false));
+    declare("nz_from_char_code", llvm::FunctionType::get(i8p, {i32}, false));
     declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_file_exists", llvm::FunctionType::get(boolTy(), {i8p}, false));
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
@@ -1737,6 +1742,28 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if ((id->name == "nzFileRead" || id->name == "nzFileExists") && c->args.size() == 1) {
             const char* rt = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
             return builder_->CreateCall(module_->getFunction(rt), {genExpr(c->args[0].get())});
+        }
+        if (id->name == "nzFileWriteBytes" && c->args.size() == 3) {
+            llvm::Value* p = genExpr(c->args[0].get());
+            llvm::Value* a = genExpr(c->args[1].get());
+            llvm::Value* m = coerceValue(genExpr(c->args[2].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_file_write_bytes"), {p, a, m});
+        }
+        if (id->name == "nzFileReadBytes" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_file_read_bytes"),
+                                        {genExpr(c->args[0].get())}, "bytes");
+        }
+        if (id->name == "nzFileSize" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_file_size"),
+                                        {genExpr(c->args[0].get())}, "fsize");
+        }
+        if (id->name == "nzCharCode" && c->args.size() == 2) {
+            return builder_->CreateCall(module_->getFunction("nz_char_code"),
+                {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "ccode");
+        }
+        if (id->name == "nzFromCharCode" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_from_char_code"),
+                {coerceValue(genExpr(c->args[0].get()), intTy())}, "fcode");
         }
         // Console input and strict integer parsing.
         if (id->name == "readLine" && c->args.empty())

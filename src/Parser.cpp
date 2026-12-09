@@ -485,6 +485,97 @@ StmtPtr Parser::parseFor() {
     Token forTok = previous_;
     consume(TokenType::LParen, "Expected '(' after 'for'");
 
+    // Enhanced for-each: for (Type name : collection) body
+    // Detected when a type + identifier is followed by ':' (not ';').
+    bool looksLikeForEach = false;
+    if (isTypeKeyword(current_.type) || check(TokenType::Ident)) {
+        Token t1 = current_;
+        Token t2 = lexer_.peekToken();
+        Token t3 = lexer_.peekSecondToken();
+        // Type name :
+        if (isTypeKeyword(t1.type) && t2.type == TokenType::Ident && t3.type == TokenType::Colon)
+            looksLikeForEach = true;
+        // Type[] name :
+        if (isTypeKeyword(t1.type) && t2.type == TokenType::LBracket &&
+            lexer_.peekSecondToken().type == TokenType::RBracket) {
+            // Need 3-token lookahead beyond; approximate via later check after partial parse is hard.
+            // Fall through to classic path unless simple Type name :
+        }
+        // ClassName name :
+        if (t1.type == TokenType::Ident && t2.type == TokenType::Ident && t3.type == TokenType::Colon)
+            looksLikeForEach = true;
+    }
+
+    if (looksLikeForEach) {
+        Type elemType = parseType();
+        Token nameTok = consume(TokenType::Ident, "Expected variable name in for-each");
+        consume(TokenType::Colon, "Expected ':' in for-each (for (Type name : collection))");
+        ExprPtr collection = parseExpr();
+        consume(TokenType::RParen, "Expected ')' after for-each collection");
+        auto body = parseStatement();
+
+        // Desugar to:
+        // {
+        //   auto __nz_fe_arr = collection;
+        //   for (int __nz_fe_i = 0; __nz_fe_i < __nz_fe_arr.length; __nz_fe_i++) {
+        //     Type name = __nz_fe_arr[__nz_fe_i];
+        //     body
+        //   }
+        // }
+        static int feCounter = 0;
+        ++feCounter;
+        std::string arrName = "__nz_fe_arr_" + std::to_string(feCounter);
+        std::string idxName = "__nz_fe_i_" + std::to_string(feCounter);
+
+        // const/var __nz_fe_arr = collection;
+        auto arrDecl = std::make_unique<VarDeclStmt>(
+            forTok, /*isConst*/ true, Type(TypeKind::Unknown), arrName,
+            std::move(collection));
+
+        // int __nz_fe_i = 0;
+        auto zeroLit = std::make_unique<LiteralExpr>(forTok, LiteralExpr::LitKind::Int, "0");
+        auto idxInit = std::make_unique<VarDeclStmt>(
+            forTok, false, Type(TypeKind::Int), idxName, std::move(zeroLit));
+
+        // __nz_fe_i < __nz_fe_arr.length
+        auto idxIdent = std::make_unique<IdentExpr>(forTok, idxName);
+        auto arrIdentForLen = std::make_unique<IdentExpr>(forTok, arrName);
+        auto lenMember = std::make_unique<MemberExpr>(forTok, std::move(arrIdentForLen), "length");
+        auto cond = std::make_unique<BinaryExpr>(
+            forTok, TokenType::Lt, std::move(idxIdent), std::move(lenMember));
+
+        // __nz_fe_i++
+        auto idxIdentIncr = std::make_unique<IdentExpr>(forTok, idxName);
+        auto incr = std::make_unique<UnaryExpr>(forTok, TokenType::PlusPlus, std::move(idxIdentIncr));
+        incr->postfix = true;
+
+        // Type name = __nz_fe_arr[__nz_fe_i];
+        auto arrIdentIdx = std::make_unique<IdentExpr>(forTok, arrName);
+        auto idxIdentSub = std::make_unique<IdentExpr>(forTok, idxName);
+        auto indexExpr = std::make_unique<IndexExpr>(forTok, std::move(arrIdentIdx), std::move(idxIdentSub));
+        auto elemDecl = std::make_unique<VarDeclStmt>(
+            nameTok, false, elemType, nameTok.lexeme, std::move(indexExpr));
+
+        // body block: { elemDecl; original body }
+        std::vector<StmtPtr> innerStmts;
+        innerStmts.push_back(std::move(elemDecl));
+        if (body->kind == StmtKind::Block) {
+            auto* blk = static_cast<BlockStmt*>(body.get());
+            for (auto& s : blk->statements) innerStmts.push_back(std::move(s));
+        } else {
+            innerStmts.push_back(std::move(body));
+        }
+        auto innerBody = std::make_unique<BlockStmt>(forTok, std::move(innerStmts));
+
+        auto forLoop = std::make_unique<ForStmt>(
+            forTok, std::move(idxInit), std::move(cond), std::move(incr), std::move(innerBody));
+
+        std::vector<StmtPtr> outerStmts;
+        outerStmts.push_back(std::move(arrDecl));
+        outerStmts.push_back(std::move(forLoop));
+        return std::make_unique<BlockStmt>(forTok, std::move(outerStmts));
+    }
+
     StmtPtr init = nullptr;
     if (!check(TokenType::Semicolon)) {
         if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||

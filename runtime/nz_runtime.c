@@ -635,6 +635,67 @@ bool nz_file_exists(const char* path) {
 #endif
 }
 
+
+
+/* ---- Binary file (int[] of 0..255) ---- */
+void nz_file_write_bytes(const char* path, NzIntArray* bytes, int32_t mode) {
+    if (!path) nz_file_error("cannot write", path);
+    if (mode != 0 && mode != 1) nz_throw("FileException: invalid FileMode");
+    FILE* f = nz_fopen(path, mode == 1 ? "ab" : "wb");
+    if (!f) nz_file_error("cannot open", path);
+    bool ok = true;
+    if (bytes && bytes->length > 0 && bytes->data) {
+        for (int32_t i = 0; i < bytes->length; ++i) {
+            unsigned char b = (unsigned char)(bytes->data[i] & 0xFF);
+            if (fwrite(&b, 1, 1, f) != 1) { ok = false; break; }
+        }
+    }
+    if (fclose(f) != 0) ok = false;
+    if (!ok) nz_file_error("cannot write", path);
+}
+
+NzIntArray* nz_file_read_bytes(const char* path) {
+    if (!path) nz_file_error("cannot read", path);
+    FILE* f = nz_fopen(path, "rb");
+    if (!f) nz_file_error("cannot open", path);
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); nz_file_error("cannot seek", path); }
+    long sz = ftell(f);
+    if (sz < 0) { fclose(f); nz_file_error("cannot size", path); }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); nz_file_error("cannot seek", path); }
+    NzIntArray* arr = nz_int_array_new();
+    if (!arr) { fclose(f); nz_throw("FileException: out of memory"); }
+    for (long i = 0; i < sz; ++i) {
+        unsigned char b = 0;
+        if (fread(&b, 1, 1, f) != 1) {
+            bool failed = ferror(f) != 0;
+            fclose(f);
+            if (failed) nz_file_error("cannot read", path);
+            break;
+        }
+        nz_int_array_push(arr, (int32_t)b);
+    }
+    fclose(f);
+    return arr;
+}
+
+int32_t nz_file_size(const char* path) {
+    if (!path) return -1;
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    struct _stat64 st;
+    int rc = wp ? _wstat64(wp, &st) : -1;
+    free(wp);
+    if (rc != 0 || (st.st_mode & _S_IFMT) != _S_IFREG) return -1;
+    if (st.st_size > 0x7fffffff) return -1;
+    return (int32_t)st.st_size;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    if (st.st_size > 0x7fffffff) return -1;
+    return (int32_t)st.st_size;
+#endif
+}
+
 /* ================================================================
  * Null checks, array pop, 64-bit arrays
  * ================================================================ */
@@ -892,4 +953,21 @@ NzIntArray* nz_now(void) {
     int32_t parts[6] = { tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec };
     for (int i = 0; i < 6; ++i) nz_int_array_push(a, parts[i]);
     return a;
+}
+
+int32_t nz_char_code(const char* s, int32_t index) {
+    if (!s || index < 0) return 0;
+    size_t n = strlen(s);
+    if ((size_t)index >= n) return 0;
+    return (int32_t)(unsigned char)s[index];
+}
+
+char* nz_from_char_code(int32_t code) {
+    if (code < 0) code = 0;
+    if (code > 255) code = 255;
+    char* s = (char*)malloc(2);
+    if (!s) return NULL;
+    s[0] = (char)(unsigned char)code;
+    s[1] = '\0';
+    return s;
 }

@@ -164,6 +164,10 @@ jobs:
           done
           ./build/nzc examples/hello -o hello
 
+      - name: Build shared runtime (libnz_runtime.so)
+        run: |
+          clang -shared -fPIC -O2 -o libnz_runtime.so runtime/nz_runtime.c
+
       - name: Upload nzc-linux-x64
         uses: actions/upload-artifact@v4
         with:
@@ -172,6 +176,57 @@ jobs:
             build/nzc
             runtime/nz_runtime.c
             runtime/nz_runtime.h
+            libnz_runtime.so
             lib
             hello
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # macOS (produces nzc + runtime; .dylib packaging for shared runtime)
+  # ---------------------------------------------------------------------------
+  macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install LLVM 18 and Ninja
+        run: |
+          brew update
+          brew install llvm@18 ninja cmake
+          echo "LLVM_DIR=$(brew --prefix llvm@18)/lib/cmake/llvm" >> "$GITHUB_ENV"
+          echo "$(brew --prefix llvm@18)/bin" >> "$GITHUB_PATH"
+
+      - name: Build nzc and tests
+        run: |
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_DIR="${LLVM_DIR}"
+          cmake --build build -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Compile and run every example
+        run: |
+          for f in examples/*/main.nz; do
+            ./build/nzc "$(dirname "$f")" -o t -run
+          done
+
+      - name: Build shared runtime (libnz_runtime.dylib)
+        run: |
+          mkdir -p dist-mac
+          cp build/nzc dist-mac/
+          cp runtime/nz_runtime.c runtime/nz_runtime.h dist-mac/
+          # Shared library for embedding / dynamic link
+          clang -shared -fPIC -O2 -o dist-mac/libnz_runtime.dylib runtime/nz_runtime.c
+          # Also keep a static archive if CMake produced one
+          if [ -f build/libnz_runtime.a ]; then cp build/libnz_runtime.a dist-mac/; fi
+          cp -R lib dist-mac/lib
+          cp -R examples dist-mac/examples
+
+      - name: Upload nzc-macos-arm64
+        uses: actions/upload-artifact@v4
+        with:
+          name: nzc-macos-arm64
+          path: dist-mac
           if-no-files-found: error

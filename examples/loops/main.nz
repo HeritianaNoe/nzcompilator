@@ -1,7 +1,7 @@
-// loops/main.nz – for, while, do-while
+// loops/main.nz – for, while, do-while, for-each
 
 void main() {
-    // for
+    // Classic C-style for
     for (int i = 0; i < 5; i++) {
         write("i = {i}");
     }
@@ -13,14 +13,14 @@ void main() {
         n = n - 1;
     }
 
-    // do-while (s'exécute au moins une fois)
+    // do-while (runs at least once)
     int k = 0;
     do {
         write("k = {k}");
         k++;
     } while (k < 3);
 
-    // parcours d'un tableau
+    // Indexed walk of an array
     int[] nums;
     nums = [];
     nums.push(4);
@@ -31,4 +31,16 @@ void main() {
         sum = sum + nums[j];
     }
     write("sum = {sum}");
+
+    // Enhanced for-each (Java / JS style)
+    // for (Type name : collection) body
+    int[] array = [0, 1, 2, 3, 4, 5];
+    for (int b : array) {
+        write("value: {b}");
+    }
+
+    string[] names = ["Rakoto", "Rasoa", "Rivo"];
+    for (string name : names) {
+        write("name: {name}");
+    }
 }

@@ -1,23 +1,21 @@
-// file/main.nz – classe File : écrire, ajouter, lire
-// Java-style: import nz.io;
-
+// file/main.nz – File: text + binary stream (UTF-8 paths)
 import nz.io;
 
 void main() {
-    const rakitra = File('soratra.txt');
+    const rakitra = File("soratra.txt");
 
-    // 1. écrire (FileMode.Write par défaut : écrase)
-    rakitra.writeAsString('Salama Tompoko!\nIty dia ohatra rakitra amin\'ny NZ.');
-    write("--- 1. Write (défaut) ---");
+    // 1. Text write (default FileMode.Write overwrites)
+    rakitra.writeAsString("Salama Tompoko!\nIty dia ohatra rakitra amin'ny NZ.");
+    write("--- 1. Write (default) ---");
     write(rakitra.readAsString());
 
-    // 2. FileMode.Write explicite
-    rakitra.writeAsString('Manoratra sy mamerina manomboka eo am-piandohana.', FileMode.Write);
+    // 2. Explicit Write
+    rakitra.writeAsString("Manoratra sy mamerina manomboka eo am-piandohana.", FileMode.Write);
     write("--- 2. Write ---");
     write(rakitra.readAsString());
 
-    // 3. FileMode.Append
-    rakitra.writeAsString('\nManampy andalana vaovao tsy tapaka.', FileMode.Append);
+    // 3. Append
+    rakitra.writeAsString("\nManampy andalana vaovao tsy tapaka.", FileMode.Append);
     write("--- 3. Append ---");
     if (rakitra.isExists()) {
         string votoatiny = rakitra.readAsString();
@@ -25,9 +23,23 @@ void main() {
         write("Halavany (octets) : " + toString(votoatiny.length));
     }
 
-    // 4. erreurs
-    write("--- 4. Exceptions ---");
-    const tsyMisy = File('tsy_misy.txt');
+    // 4. Binary stream (int[] of bytes 0..255)
+    write("--- 4. Binary ---");
+    File bin = File("sample.bin");
+    int[] payload = [0x4E, 0x5A, 0x00, 0x01, 0xFF, 0x7F]; // 'N' 'Z' + raw bytes
+    bin.writeBytes(payload);
+    write("size = " + toString(bin.size()));
+    int[] loaded = bin.readBytes();
+    write("loaded length = " + toString(loaded.length));
+    int i = 0;
+    while (i < loaded.length) {
+        write("byte[{i}] = " + toString(loaded[i]));
+        i = i + 1;
+    }
+
+    // 5. Missing file
+    write("--- 5. Exceptions ---");
+    const tsyMisy = File("tsy_misy.txt");
     write("isExists = {tsyMisy.isExists()}");
     try {
         write(tsyMisy.readAsString());
