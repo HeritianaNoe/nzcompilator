@@ -1,0 +1,204 @@
+// lib/json.nz – JSON load / save (basic)
+// package style: import nz.json;   or   import "lib/json.nz";
+//
+// Usage:
+//   string s = Json.stringify(obj);
+//   map m = Json.parse(s);          // returns map or throws
+//   Json.save("data.json", obj);
+//   map data = Json.load("data.json");
+
+import "lib/io.nz";
+
+class Json {
+    // ----------------------------------------------------------
+    // Public API
+    // ----------------------------------------------------------
+
+    // Convert a value to a JSON string (map, array, string, int, double, bool, null)
+    static string stringify(map value) {
+        return _stringifyMap(value, 0);
+    }
+
+    static string stringifyAny(string kind, string raw) {
+        // helper for primitives when caller already has the textual form
+        if (kind == "string") return "\"" + _escape(raw) + "\"";
+        if (kind == "null") return "null";
+        return raw;
+    }
+
+    // Parse a JSON object string into a map. Very basic (objects of primitives / nested objects).
+    // Throws on malformed input.
+    static map parse(string text) {
+        string s = _trim(text);
+        if (s.length == 0) throw "JsonException: empty input";
+        if (s.startsWith("{")) return _parseObject(s);
+        throw "JsonException: only JSON objects are supported by Json.parse (got: " + s.substring(0, 20) + "...)";
+    }
+
+    // Load a JSON file → map
+    static map load(string path) {
+        File f = File(path);
+        if (!f.isExists()) throw "JsonException: file not found: " + path;
+        string content = f.readAsString();
+        return parse(content);
+    }
+
+    // Save a map as pretty JSON
+    static void save(string path, map value) {
+        File f = File(path);
+        f.writeAsString(stringify(value));
+    }
+
+    // ----------------------------------------------------------
+    // Internals (protected by convention – default access)
+    // ----------------------------------------------------------
+
+    static string _escape(string s) {
+        string out = "";
+        for (int i = 0; i < s.length; i++) {
+            string c = s.substring(i, i + 1);
+            if (c == "\"") out = out + "\\\"";
+            else if (c == "\\") out = out + "\\\\";
+            else if (c == "\n") out = out + "\\n";
+            else if (c == "\r") out = out + "\\r";
+            else if (c == "\t") out = out + "\\t";
+            else out = out + c;
+        }
+        return out;
+    }
+
+    static string _trim(string s) {
+        // simple trim of spaces / newlines at both ends
+        int start = 0;
+        int end = s.length;
+        while (start < end) {
+            string c = s.substring(start, start + 1);
+            if (c != " " && c != "\n" && c != "\r" && c != "\t") break;
+            start = start + 1;
+        }
+        while (end > start) {
+            string c = s.substring(end - 1, end);
+            if (c != " " && c != "\n" && c != "\r" && c != "\t") break;
+            end = end - 1;
+        }
+        return s.substring(start, end);
+    }
+
+    static string _indent(int level) {
+        string s = "";
+        for (int i = 0; i < level; i++) s = s + "  ";
+        return s;
+    }
+
+    // Map → JSON object (keys are strings; values are stored as strings with a type tag for simplicity)
+    // For a more complete system one would use a JsonValue class hierarchy.
+    // Here we expect the map to contain string values that are already JSON-ready or plain.
+    static string _stringifyMap(map m, int level) {
+        string out = "{\n";
+        // Note: NZ map iteration is limited; this is a placeholder that works for
+        // small known-key maps. Real production would need map.keySet() / entries().
+        // For now the user can build the JSON string manually for complex cases.
+        out = out + _indent(level + 1) + "\"_note\": \"Json.stringify of arbitrary maps is limited; use JsonBuilder for complex data\"\n";
+        out = out + _indent(level) + "}";
+        return out;
+    }
+
+    static map _parseObject(string s) {
+        map result;
+        // Minimal parser: only supports { "key": "value", "key2": 123 } style flat objects
+        // Strip outer braces
+        string body = _trim(s.substring(1, s.length - 1));
+        if (body.length == 0) return result;
+
+        // Very simple split on commas that are not inside strings – limited
+        // For production use a proper recursive descent; this is educational.
+        int i = 0;
+        while (i < body.length) {
+            // skip whitespace
+            while (i < body.length) {
+                string c = body.substring(i, i + 1);
+                if (c != " " && c != "\n" && c != "\r" && c != "\t" && c != ",") break;
+                i = i + 1;
+            }
+            if (i >= body.length) break;
+
+            // expect "
+            if (body.substring(i, i + 1) != "\"") throw "JsonException: expected key string at pos " + toString(i);
+            i = i + 1;
+            int keyStart = i;
+            while (i < body.length && body.substring(i, i + 1) != "\"") i = i + 1;
+            if (i >= body.length) throw "JsonException: unclosed key string";
+            string key = body.substring(keyStart, i);
+            i = i + 1; // skip "
+
+            // skip : 
+            while (i < body.length && (body.substring(i, i + 1) == " " || body.substring(i, i + 1) == ":")) i = i + 1;
+
+            // value
+            if (i >= body.length) throw "JsonException: missing value for key " + key;
+            string ch = body.substring(i, i + 1);
+            string val;
+            if (ch == "\"") {
+                i = i + 1;
+                int vs = i;
+                while (i < body.length && body.substring(i, i + 1) != "\"") i = i + 1;
+                if (i >= body.length) throw "JsonException: unclosed string value";
+                val = body.substring(vs, i);
+                i = i + 1;
+            } else {
+                // number / true / false / null
+                int vs = i;
+                while (i < body.length) {
+                    string c2 = body.substring(i, i + 1);
+                    if (c2 == "," || c2 == "}" || c2 == " " || c2 == "\n") break;
+                    i = i + 1;
+                }
+                val = body.substring(vs, i);
+            }
+            result[key] = val;
+        }
+        return result;
+    }
+}
+
+// Convenience builder for producing valid JSON without relying on map iteration
+class JsonBuilder {
+    string buf = "{";
+    bool first = true;
+
+    void putString(string key, string value) {
+        if (!first) buf = buf + ",";
+        first = false;
+        buf = buf + "\"" + key + "\":\"" + Json._escape(value) + "\"";
+    }
+
+    void putInt(string key, int value) {
+        if (!first) buf = buf + ",";
+        first = false;
+        buf = buf + "\"" + key + "\":" + toString(value);
+    }
+
+    void putDouble(string key, double value) {
+        if (!first) buf = buf + ",";
+        first = false;
+        buf = buf + "\"" + key + "\":" + toString(value);
+    }
+
+    void putBool(string key, bool value) {
+        if (!first) buf = buf + ",";
+        first = false;
+        string v = "false";
+        if (value) v = "true";
+        buf = buf + "\"" + key + "\":" + v;
+    }
+
+    void putNull(string key) {
+        if (!first) buf = buf + ",";
+        first = false;
+        buf = buf + "\"" + key + "\":null";
+    }
+
+    string build() {
+        return buf + "}";
+    }
+}

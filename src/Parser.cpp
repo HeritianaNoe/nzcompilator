@@ -64,6 +64,7 @@ void Parser::synchronize() {
             case TokenType::KwInterface:
             case TokenType::KwStruct:
             case TokenType::KwImport:
+            case TokenType::KwPackage:
             case TokenType::KwIf:
             case TokenType::KwFor:
             case TokenType::KwWhile:
@@ -122,6 +123,9 @@ DeclPtr Parser::parseDeclaration() {
     if (match(TokenType::KwImport)) {
         return parseImport();
     }
+    if (match(TokenType::KwPackage)) {
+        return parsePackage();
+    }
     if (check(TokenType::KwClass) || check(TokenType::KwInterface) ||
         check(TokenType::KwStruct) || check(TokenType::KwAbstract)) {
         return parseClassOrInterfaceOrStruct();
@@ -179,9 +183,35 @@ DeclPtr Parser::parseDeclaration() {
 }
 
 DeclPtr Parser::parseImport() {
-    Token pathTok = consume(TokenType::StringLiteral, "Expected string path after 'import'");
+    // Two forms:
+    //   import "path/to/file.nz";
+    //   import nz.math;          (package style → resolved later)
+    if (check(TokenType::StringLiteral)) {
+        Token pathTok = consume(TokenType::StringLiteral, "Expected string path after 'import'");
+        consume(TokenType::Semicolon, "Expected ';' after import");
+        return std::make_unique<ImportDecl>(pathTok, pathTok.lexeme, false);
+    }
+    // Dotted package name: ident (. ident)*
+    Token first = consume(TokenType::Ident, "Expected package name or string path after 'import'");
+    std::string name = first.lexeme;
+    while (match(TokenType::Dot)) {
+        Token part = consume(TokenType::Ident, "Expected identifier after '.' in package import");
+        name += "." + part.lexeme;
+    }
     consume(TokenType::Semicolon, "Expected ';' after import");
-    return std::make_unique<ImportDecl>(pathTok, pathTok.lexeme);
+    return std::make_unique<ImportDecl>(first, name, true);
+}
+
+DeclPtr Parser::parsePackage() {
+    // package nz.math;
+    Token first = consume(TokenType::Ident, "Expected package name after 'package'");
+    std::string name = first.lexeme;
+    while (match(TokenType::Dot)) {
+        Token part = consume(TokenType::Ident, "Expected identifier after '.' in package name");
+        name += "." + part.lexeme;
+    }
+    consume(TokenType::Semicolon, "Expected ';' after package declaration");
+    return std::make_unique<PackageDecl>(first, name);
 }
 
 DeclPtr Parser::parseClassOrInterfaceOrStruct() {
@@ -208,16 +238,23 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
         consume(TokenType::LBrace, "Expected '{' before class body");
 
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
+            // Access modifiers (optional, default Protected). Only meaningful inside class.
+            AccessLevel access = AccessLevel::Protected;
+            if (match(TokenType::KwPublic)) access = AccessLevel::Public;
+            else if (match(TokenType::KwPrivate)) access = AccessLevel::Private;
+            else if (match(TokenType::KwProtected)) access = AccessLevel::Protected;
+
             bool isStatic = match(TokenType::KwStatic);
             bool isOverride = match(TokenType::KwOverride);
             bool isConst = match(TokenType::KwConst);
 
-            // Constructor?  ClassName ( ... )
+            // Constructor?  ClassName ( ... )  – constructors default to Public
             if (check(TokenType::Ident) && current_.lexeme == cls->name && lexer_.peekToken().type == TokenType::LParen) {
                 Token ctorName = consume(TokenType::Ident, "");
                 auto params = parseParameterList();
                 auto body = parseBlock();
                 auto ctor = std::make_unique<ConstructorDecl>(ctorName, cls->name, std::move(params), std::move(body));
+                ctor->access = access;   // allow explicit public/private/protected on ctor
                 cls->members.push_back(std::move(ctor));
                 continue;
             }
@@ -255,6 +292,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 method->isStatic = isStatic;
                 method->isOverride = isOverride;
                 method->isExpressionBody = isExprBody;
+                method->access = access;
                 method->kind = DeclKind::Method;
                 cls->members.push_back(std::move(method));
             } else {
@@ -267,6 +305,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 auto field = std::make_unique<FieldDecl>(nameTok, std::move(t), nameTok.lexeme, std::move(init));
                 field->isStatic = isStatic;
                 field->isConst = isConst;
+                field->access = access;
                 cls->members.push_back(std::move(field));
             }
         }

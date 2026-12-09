@@ -46,6 +46,7 @@ private:
     // Declarations
     DeclPtr parseDeclaration();
     DeclPtr parseImport();
+    DeclPtr parsePackage();
     DeclPtr parseClassOrInterfaceOrStruct();
     DeclPtr parseFunction(bool isMethod = false, bool isStatic = false, bool isOverride = false);
     std::vector<Param> parseParameterList();

@@ -265,8 +265,12 @@ struct EmptyStmt : Stmt {
 // ------------------------------------------------------------
 // Declarations (top-level & class members)
 // ------------------------------------------------------------
+enum class AccessLevel {
+    Public, Protected, Private
+};
+
 enum class DeclKind {
-    Import, Function, Class, Interface, Struct, Field, Method, Constructor, Global
+    Import, Package, Function, Class, Interface, Struct, Field, Method, Constructor, Global
 };
 
 struct Decl {
@@ -277,9 +281,16 @@ struct Decl {
 };
 
 struct ImportDecl : Decl {
-    std::string path;
-    ImportDecl(Token loc, std::string p)
-        : Decl(DeclKind::Import, std::move(loc)), path(std::move(p)) {}
+    std::string path;               // "lib/math.nz" or dotted "nz.math"
+    bool isPackageStyle = false;    // true when written as import nz.math;
+    ImportDecl(Token loc, std::string p, bool pkg = false)
+        : Decl(DeclKind::Import, std::move(loc)), path(std::move(p)), isPackageStyle(pkg) {}
+};
+
+struct PackageDecl : Decl {
+    std::string name;               // e.g. "nz.math"
+    PackageDecl(Token loc, std::string n)
+        : Decl(DeclKind::Package, std::move(loc)), name(std::move(n)) {}
 };
 
 struct Param {
@@ -296,6 +307,7 @@ struct FunctionDecl : Decl {
     bool isStatic = false;
     bool isOverride = false;
     bool isExpressionBody = false;  // => style
+    AccessLevel access = AccessLevel::Protected;   // default protected (inside class)
 
     FunctionDecl(Token loc, Type ret, std::string n, std::vector<Param> p, StmtPtr b)
         : Decl(DeclKind::Function, std::move(loc)), returnType(std::move(ret)),
@@ -312,6 +324,7 @@ struct GlobalDecl : Decl {
 struct FieldDecl : Decl {
     bool isStatic = false;
     bool isConst = false;
+    AccessLevel access = AccessLevel::Protected;   // default protected
     Type type;
     std::string name;
     ExprPtr initializer;
@@ -325,6 +338,7 @@ struct ConstructorDecl : Decl {
     std::string className;
     std::vector<Param> params;
     StmtPtr body;
+    AccessLevel access = AccessLevel::Public;      // constructors default public
 
     ConstructorDecl(Token loc, std::string cn, std::vector<Param> p, StmtPtr b)
         : Decl(DeclKind::Constructor, std::move(loc)), className(std::move(cn)),

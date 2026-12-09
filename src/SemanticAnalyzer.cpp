@@ -232,15 +232,12 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
     switch (decl->kind) {
         case DeclKind::Import: {
             auto* imp = static_cast<ImportDecl*>(decl);
-            if (analyzingFiles_.count(imp->path)) {
-                error(imp->location, "Circular import detected: \"" + imp->path + "\"");
-            } else if (loadedUnits_.count(imp->path)) {
-                // already loaded – ok
-            } else {
-                // In a full compiler we would parse the file here.
-                // For now we just record that the import was seen.
-                note(imp->location, "Import \"" + imp->path + "\" recorded (multi-file loading not fully wired yet)");
-            }
+            // Multi-file loading is performed by the driver (UnitLoader).
+            note(imp->location, "Import \"" + imp->path + "\" recorded");
+            break;
+        }
+        case DeclKind::Package: {
+            // package nz.math; – recorded for future package-name checks
             break;
         }
         case DeclKind::Global: {

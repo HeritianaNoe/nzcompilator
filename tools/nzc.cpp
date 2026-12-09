@@ -3,10 +3,14 @@
  *
  * Usage:
  *   nzc input.nz [-o output] [--emit-ir] [--emit-obj] [-run]
+ *   nzc --version
  *
  * Pipeline: .nz -> LLVM IR (.ll) -> clang -> native executable (.exe on Windows)
  * Requires `clang` (LLVM 18) on PATH, or the NZ_CLANG environment variable.
+ *
+ * Version: 0.1.0.0
  */
+#define NZC_VERSION "0.1.0.0"
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #include "SemanticAnalyzer.hpp"
@@ -125,19 +129,41 @@ struct UnitLoader {
         for (auto& d : unit->declarations) {
             if (d->kind != DeclKind::Import) continue;
             auto* imp = static_cast<ImportDecl*>(d.get());
-            fs::path target(imp->path);
-            if (target.extension() != ".nz") target += ".nz";
-            if (target.is_relative()) {
-                const fs::path rel = target;
-                target = file.parent_path() / rel;
-                // standard library: `import "lib/io.nz";` works from any folder
-                if (!fs::exists(target, ec) && *rel.begin() == "lib") {
-                    for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."}) {
-                        if (fs::exists(root / rel, ec)) { target = root / rel; break; }
+            fs::path target;
+            std::error_code ec2;
+            if (imp->isPackageStyle) {
+                // import nz.math;  →  lib/nz/math.nz  or  lib/math.nz
+                std::string pkg = imp->path;
+                for (char& c : pkg) if (c == '.') c = '/';
+                bool found = false;
+                for (const auto& root : {installDir, installDir / "..", installDir / ".." / "..", file.parent_path()}) {
+                    fs::path cand1 = root / "lib" / (pkg + ".nz");
+                    fs::path cand2 = root / "lib" / pkg / "main.nz";
+                    if (fs::exists(cand1, ec2)) { target = cand1; found = true; break; }
+                    if (fs::exists(cand2, ec2)) { target = cand2; found = true; break; }
+                    fs::path cand3 = root / (pkg + ".nz");
+                    if (fs::exists(cand3, ec2)) { target = cand3; found = true; break; }
+                }
+                if (!found) {
+                    std::cerr << file.string() << ":" << imp->location.line
+                              << ": error: cannot find package \"" << imp->path
+                              << "\" (looked for lib/" << pkg << ".nz)\n";
+                    return false;
+                }
+            } else {
+                target = fs::path(imp->path);
+                if (target.extension() != ".nz") target += ".nz";
+                if (target.is_relative()) {
+                    const fs::path rel = target;
+                    target = file.parent_path() / rel;
+                    if (!fs::exists(target, ec2) && !rel.empty() && *rel.begin() == "lib") {
+                        for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."}) {
+                            if (fs::exists(root / rel, ec2)) { target = root / rel; break; }
+                        }
                     }
                 }
             }
-            if (!fs::exists(target, ec)) {
+            if (!fs::exists(target, ec2)) {
                 std::cerr << file.string() << ":" << imp->location.line
                           << ": error: cannot find imported file \"" << imp->path << "\" (looked for "
                           << target.string() << ")\n";
@@ -148,7 +174,7 @@ struct UnitLoader {
 
         // 2. this file's own declarations
         for (auto& d : unit->declarations) {
-            if (d->kind == DeclKind::Import) continue;
+            if (d->kind == DeclKind::Import || d->kind == DeclKind::Package) continue;
             std::string name;
             const char* what = declName(d.get(), name);
             if (what) {
@@ -181,10 +207,12 @@ static void usage(const char* argv0) {
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  -run          Compile and run immediately\n"
+              << "  --version     Print version (" NZC_VERSION ") and exit\n"
               << "  -h, --help    Show this help\n"
               << "Environment: NZ_TOOLCHAIN=<dir> NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
               << "The toolchain zip (llvm-mingw) unpacked in <nzc dir>/toolchain is used automatically on\n"
-              << "Windows, so no LLVM / Visual Studio installation is required.\n";
+              << "Windows, so no LLVM / Visual Studio installation is required.\n"
+              << "Config: nzc.json (optional) next to the entry file or in the install dir.\n";
 }
 
 // Directory containing the nzc executable.
@@ -304,6 +332,9 @@ int main(int argc, char** argv) {
         std::string arg = argv[i];
         if (arg == "-h" || arg == "--help") {
             usage(argv[0]);
+            return 0;
+        } else if (arg == "--version" || arg == "-v") {
+            std::cout << "nzc " << NZC_VERSION << "\n";
             return 0;
         } else if (arg == "-o" && i + 1 < argc) {
             outputName = argv[++i];

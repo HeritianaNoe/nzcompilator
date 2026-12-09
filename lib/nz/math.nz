@@ -1,0 +1,7 @@
+// package nz.math
+// This file is the package entry for: import nz.math;
+// It simply includes the classic math library.
+package nz.math;
+
+import "lib/math.nz";
+// All Math.* symbols are now available after import nz.math;

@@ -35,6 +35,10 @@ nzc.exe examples\math_demo -o math_demo.exe
 nzc.exe examples\demo -o demo.exe
 nzc.exe examples\file -o file.exe
 nzc.exe examples\console_input -o console_input.exe
+nzc.exe examples\threads -o threads.exe
+nzc.exe examples\lock -o lock.exe
+nzc.exe examples\datetime -o datetime.exe
+nzc.exe examples\nullable -o nullable.exe
 ```
 
 The toolchain zip is downloaded once and can be shared by several versions of `nzc.exe`
@@ -101,66 +105,48 @@ tests/
 ## License
 
 MIT
+---
 
+## Version 0.1.0.0 – packages, JSON / XML / security libs, access modifiers
 
+```bat
+nzc.exe --version
+# → nzc 0.1.0.0
+```
 
-
-## Console input and integer parsing
-
-`readLine()` reads one complete line from standard input. It returns `null` when
-EOF is reached before any characters are read. String values support `trim()`
-and the `isEmpty` property:
+### Package system (Java-style)
 
 ```nz
-string s = readLine();
-if (s == null || s.trim().isEmpty) {
-    write("Tsy nampiditra anarana ianao.");
-} else {
-    write(s);
+package nz.math;          // optional declaration at top of a library file
+
+import nz.math;           // resolves to lib/nz/math.nz or lib/math.nz
+import nz.json;
+import nz.security;
+import "lib/io.nz";       // classic path form still supported
+```
+
+Config file `nzc.json` (optional, next to the entry or install dir) documents package roots and std libs.
+
+### Access modifiers (class members only)
+
+```nz
+class Counter {
+    public int value = 0;           // explicit
+    private void secret() { ... }   // explicit
+    void helper() { ... }           // default = protected
+    Counter() { ... }               // constructor defaults to public
 }
 ```
 
-`parseInt(string)` uses decimal (base 10). You can also specify
-`Base.Bin`, `Base.Oct`, `Base.Dec`, or `Base.Hex`. Invalid digits, empty
-input, unsupported bases, and 32-bit overflow raise `NumberFormatException`
-that can be handled with `try/catch`.
+`public` / `private` / `protected` may appear before fields and methods.  
+If omitted → **protected**. Constructors default to **public**.
 
-```nz
-int a = parseInt("1010", Base.Bin); // 10
-int b = parseInt("17", Base.Oct);   // 15
-int c = parseInt("FF", Base.Hex);   // 255
-int d = parseInt("42", Base.Dec);   // 42
-```
+### New standard libraries
 
-File read/write failures continue to raise `FileException`; catch them with
-`catch (string e)`.
+| Package / path       | Features                                      |
+|----------------------|-----------------------------------------------|
+| `nz.json` / `lib/json.nz` | `Json.load/save/parse`, `JsonBuilder`     |
+| `nz.xml`  / `lib/xml.nz`  | `Xml.load/parse`, `XmlDocument`, `XmlNode`|
+| `nz.security` / `lib/security.nz` | `Hash.djb2`, `Base64`, `Cipher` (XOR demo), `Token.generate` |
 
-## Nouveautés 0.7
-
-**`new` n'existe pas** : `Dog d = Dog();`
-
-**Tableaux** : `add(x)` ajoute à la fin, `pop()` retire et retourne le dernier élément
-(exception si le tableau est vide). `push(x)` reste un alias de `add`.
-
-**Variables globales** : `int kaonty = 0;` hors de toute fonction, initialisées dans l'ordre avant `main()`.
-
-**Tout type est nullable.** Une variable ou un champ sans valeur vaut `null`. `==` et `!=` acceptent `null` ;
-calculer ou tester avec `null`, ou accéder à un objet `null`, lève `NullPointerException`
-(`catch (string e)`). La valeur `-2147483648` est réservée pour représenter un `int` null.
-
-**Threads** : `Thread t = Thread(fonction, args...);` (fonction de premier niveau), `t.start()`, `t.wait()`,
-`t.isAlive()`, `Thread.sleep(ms)`. `main` attend la fin des threads démarrés avant de quitter.
-Une exception non attrapée dans un thread arrête le programme.
-
-**Lock** (réentrant) : `Lock l = Lock(); l.lock(); ... l.unlock();`. Le déverrouillage n'est pas
-automatique : après une exception, appeler `unlock()` dans le `catch`.
-
-**Date / Time / DateTime** (`lib/datetime.nz`, importé automatiquement) :
-`Date.now()`, `Date(y, m, d)`, `Time(h, min[, s])`, `DateTime(y, m, d[, h, min, s])`, `getDate`, `getTime`,
-`getYear`, `getMonth`, `getDay`, `getDayOfMonth`, `getDayOfYear`, `getDayOfWeek` (1 = lundi),
-`isLeapYear`, `plusDays/Weeks/Months`, `minusDays/Weeks/Months`, `equals`, `isBefore`, `isAfter`.
-Une date invalide lève `DateTimeException`.
-
-**`toString()`** : un objet qui déclare `string toString()` est affiché avec cette méthode.
-
-Exemples : `examples/threads`, `examples/lock`, `examples/datetime`, `examples/nullable`.
+Example: `examples/packages/main.nz`

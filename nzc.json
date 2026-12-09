@@ -1,0 +1,18 @@
+{
+  "version": "0.1.0.0",
+  "packageRoots": ["lib", "."],
+  "defaultPackage": "nz",
+  "stdLibs": {
+    "math": "lib/math.nz",
+    "json": "lib/json.nz",
+    "xml": "lib/xml.nz",
+    "security": "lib/security.nz",
+    "io": "lib/io.nz",
+    "datetime": "lib/datetime.nz",
+    "exception": "lib/exception.nz"
+  },
+  "compiler": {
+    "emitIr": true,
+    "target": "native"
+  }
+}
