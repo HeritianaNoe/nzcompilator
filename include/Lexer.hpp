@@ -40,6 +40,7 @@ private:
 
     Token scanIdentifierOrKeyword(size_t start);
     Token scanNumber(size_t start);
+    Token scanPrefixedInt(size_t start, int base);       // Bx... binary, Cx... octal
     Token scanString(size_t start, char quote);          // handles "..." and detects {...}
 };
 

@@ -1,3 +1,5 @@
+package nz.math;
+
 // lib/math.nz – bibliothèque mathématique static (importable)
 //
 // Usage :

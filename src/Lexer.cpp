@@ -120,6 +120,25 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
 }
 
 Token Lexer::scanNumber(size_t start) {
+    // Hex: 0xFFF / 0Xabc (leading 0 already consumed by caller via advance in nextToken,
+    // but start points at that 0; peek() is the next char)
+    // When called, the first digit is already consumed (pos_ after first char).
+    // source_[start] is the first character of the literal.
+
+    // If we started with '0' and next is x/X → hexadecimal
+    if (source_[start] == '0' && (peek() == 'x' || peek() == 'X')) {
+        advance(); // x
+        size_t digits = 0;
+        while (std::isxdigit(static_cast<unsigned char>(peek()))) {
+            advance();
+            digits++;
+        }
+        if (digits == 0) {
+            return errorToken("Invalid hex literal: expected digits after 0x", start);
+        }
+        return makeToken(TokenType::IntLiteral, start, pos_);
+    }
+
     bool isDouble = false;
     while (std::isdigit(static_cast<unsigned char>(peek()))) advance();
 
@@ -138,6 +157,33 @@ Token Lexer::scanNumber(size_t start) {
     }
 
     return makeToken(isDouble ? TokenType::DoubleLiteral : TokenType::IntLiteral, start, pos_);
+}
+
+// Binary Bx0101 / Octal Cx9876 (prefix letter already at source_[start])
+Token Lexer::scanPrefixedInt(size_t start, int base) {
+    // source_[start] is 'B'/'b' or 'C'/'c'; next must be x/X then digits
+    if (peek() != 'x' && peek() != 'X') {
+        // Not a prefixed literal – fall back to identifier
+        return scanIdentifierOrKeyword(start);
+    }
+    advance(); // consume x
+    size_t digits = 0;
+    if (base == 2) {
+        while (peek() == '0' || peek() == '1') { advance(); digits++; }
+    } else if (base == 8) {
+        while (peek() >= '0' && peek() <= '7') { advance(); digits++; }
+    } else {
+        while (std::isxdigit(static_cast<unsigned char>(peek()))) { advance(); digits++; }
+    }
+    if (digits == 0) {
+        return errorToken("Invalid prefixed integer: expected digits after prefix", start);
+    }
+    // Trailing alnum would make it an identifier – reject or treat as ident
+    if (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_') {
+        // e.g. Bx0101abc → identifier
+        return scanIdentifierOrKeyword(start);
+    }
+    return makeToken(TokenType::IntLiteral, start, pos_);
 }
 
 Token Lexer::scanString(size_t start, char quote) {
@@ -173,12 +219,20 @@ Token Lexer::nextToken() {
 
     if (c == '\0') return makeToken(TokenType::Eof, start, pos_);
 
+    // Prefixed integers: Bx0101 (binary), Cx9876 (octal) — before identifier scan
+    if ((c == 'B' || c == 'b') && (peek() == 'x' || peek() == 'X')) {
+        return scanPrefixedInt(start, 2);
+    }
+    if ((c == 'C' || c == 'c') && (peek() == 'x' || peek() == 'X')) {
+        return scanPrefixedInt(start, 8);
+    }
+
     // Identifiers / keywords
     if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
         return scanIdentifierOrKeyword(start);
     }
 
-    // Numbers
+    // Numbers (including 0x hex)
     if (std::isdigit(static_cast<unsigned char>(c))) {
         return scanNumber(start);
     }

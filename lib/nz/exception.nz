@@ -1,0 +1,20 @@
+// package nz.exception
+package nz.exception;
+
+class Err {
+    static void ensure(bool cond, string message) {
+        if (!cond) {
+            throw message;
+        }
+    }
+
+    static void fail(string message) {
+        throw message;
+    }
+
+    static void ensureRange(int x, int lo, int hi, string message) {
+        if (x < lo || x > hi) {
+            throw message;
+        }
+    }
+}

@@ -1,0 +1,21 @@
+// examples/numbers – hex / binary / octal literals
+//   hex = 0xFFF
+//   bin = Bx0101
+//   oct = Cx9876
+
+void main() {
+    int h = 0xFFF;
+    int b = Bx0101;
+    int o = Cx765;
+    int d = 42;
+
+    write("hex 0xFFF  = {h}");      // 4095
+    write("bin Bx0101 = {b}");      // 5
+    write("oct Cx765  = {o}");      // 501
+    write("dec 42     = {d}");
+
+    // mix in expressions
+    write("0x10 + Bx10 + Cx10 = {0x10 + Bx10 + Cx10}");  // 16 + 2 + 8 = 26
+    write("0xFF = {0xFF}");
+    write("Bx11111111 = {Bx11111111}");  // 255
+}

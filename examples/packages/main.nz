@@ -14,11 +14,9 @@ import nz.security;
 void main() {
     write("--- Package system (import nz.math / nz.json / nz.security) ---");
 
-    // Math from package
     write("Math.pi   = {Math.pi()}");
     write("Math.sqrt = {Math.sqrt(2.0)}");
 
-    // JSON builder + save/load
     write("");
     write("--- JSON ---");
     JsonBuilder b = JsonBuilder();
@@ -28,18 +26,16 @@ void main() {
     string js = b.build();
     write("stringify: {js}");
 
-    Json.save("demo.json", Json.parse(js));  // round-trip via file
-    map loaded = Json.load("demo.json");
-    write("loaded name = {loaded[\"name\"]}");
+    Json.save("demo.json", js);
+    string loaded = Json.load("demo.json");
+    write("loaded name = {Json.getString(loaded, \"name\")}");
 
-    // Security helpers
     write("");
     write("--- Security ---");
     write("djb2('hello') hex = {Hash.djb2Hex(\"hello\")}");
-    write("Base64('NZ')     = {Base64.encode(\"NZ\")}");
     Token.seed(42);
     write("token(12)        = {Token.generate(12)}");
 
     write("");
-    write("Done. Version of compiler: see  nzc --version");
+    write("Done. Use: nzc --version");
 }

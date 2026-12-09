@@ -1,2 +1,62 @@
+// package nz.xml  –  import nz.xml;
 package nz.xml;
-import "lib/xml.nz";
+
+import nz.io;
+
+class XmlNode {
+    string name;
+    string text = "";
+
+    XmlNode(string nodeName) {
+        name = nodeName;
+    }
+
+    string toString() {
+        return "<" + name + ">" + text + "</" + name + ">";
+    }
+}
+
+class XmlDocument {
+    XmlNode root;
+
+    XmlDocument(XmlNode r) {
+        root = r;
+    }
+
+    string toString() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + root.toString();
+    }
+
+    void save(string path) {
+        File f = File(path);
+        f.writeAsString(toString());
+    }
+}
+
+class Xml {
+    // Very simple: <tag>text</tag>
+    static XmlDocument parse(string text) {
+        int open = text.indexOf("<");
+        int close = text.indexOf(">");
+        if (open < 0 || close < 0 || close <= open) {
+            throw "XmlException: invalid tag";
+        }
+        string tag = text.substring(open + 1, close);
+        string endTag = "</" + tag + ">";
+        int endPos = text.indexOf(endTag);
+        if (endPos < 0) {
+            throw "XmlException: missing closing tag";
+        }
+        XmlNode node = XmlNode(tag);
+        node.text = text.substring(close + 1, endPos);
+        return XmlDocument(node);
+    }
+
+    static XmlDocument load(string path) {
+        File f = File(path);
+        if (!f.isExists()) {
+            throw "XmlException: file not found: " + path;
+        }
+        return parse(f.readAsString());
+    }
+}

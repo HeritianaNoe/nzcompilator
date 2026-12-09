@@ -12,8 +12,8 @@
 //   nzc examples/showcase -o showcase
 //   ./showcase
 
-import "../../lib/math.nz";
-import "../../lib/exception.nz";
+import nz.math;
+import nz.exception;
 
 void demoBreakContinue() {
     write("--- 1. break / continue ---");

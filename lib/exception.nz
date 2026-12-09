@@ -1,11 +1,7 @@
-// lib/exception.nz – helpers autour de throw / messages d'erreur
-//
-// Usage :
-//   import "lib/exception.nz";
-//   ensure(n > 0, "n must be positive");
+// package nz.exception
+package nz.exception;
 
 class Err {
-    // Lance une exception si cond est faux
     static void ensure(bool cond, string message) {
         if (!cond) {
             throw message;

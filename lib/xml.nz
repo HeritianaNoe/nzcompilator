@@ -1,39 +1,18 @@
-// lib/xml.nz – basic XML load / save
-// import "lib/xml.nz";   or   import nz.xml;
-//
-// Usage:
-//   XmlDocument doc = Xml.parse(xmlString);
-//   string s = doc.toString();
-//   XmlDocument d2 = Xml.load("file.xml");
-//   d2.save("out.xml");
+// package nz.xml  –  import nz.xml;
+package nz.xml;
 
-import "lib/io.nz";
+import nz.io;
 
 class XmlNode {
     string name;
     string text = "";
-    map attributes;          // string → string
-    // children would ideally be XmlNode[], limited support here
 
     XmlNode(string nodeName) {
         name = nodeName;
     }
 
-    void setAttr(string key, string value) {
-        attributes[key] = value;
-    }
-
-    string getAttr(string key) {
-        // returns empty if missing
-        if (attributes[key] == null) return "";
-        return attributes[key];
-    }
-
     string toString() {
-        string out = "<" + name;
-        // attributes iteration is limited – user can build manually for complex cases
-        out = out + ">" + text + "</" + name + ">";
-        return out;
+        return "<" + name + ">" + text + "</" + name + ">";
     }
 }
 
@@ -55,85 +34,29 @@ class XmlDocument {
 }
 
 class Xml {
-    // Parse a very simple XML string of the form:
-    //   <tag attr="v">text</tag>
-    // Nested elements and CDATA are not fully supported in this educational version.
+    // Very simple: <tag>text</tag>
     static XmlDocument parse(string text) {
-        string s = _trim(text);
-        // skip XML declaration if present
-        if (s.startsWith("<?xml")) {
-            int endDecl = s.indexOf("?>");
-            if (endDecl < 0) throw "XmlException: unclosed XML declaration";
-            s = _trim(s.substring(endDecl + 2));
+        int open = text.indexOf("<");
+        int close = text.indexOf(">");
+        if (open < 0 || close < 0 || close <= open) {
+            throw "XmlException: invalid tag";
         }
-        if (!s.startsWith("<")) throw "XmlException: expected '<'";
-
-        // extract tag name
-        int i = 1;
-        int nameStart = i;
-        while (i < s.length) {
-            string c = s.substring(i, i + 1);
-            if (c == " " || c == ">" || c == "/") break;
-            i = i + 1;
+        string tag = text.substring(open + 1, close);
+        string endTag = "</" + tag + ">";
+        int endPos = text.indexOf(endTag);
+        if (endPos < 0) {
+            throw "XmlException: missing closing tag";
         }
-        string tag = s.substring(nameStart, i);
         XmlNode node = XmlNode(tag);
-
-        // attributes (simple)
-        while (i < s.length && s.substring(i, i + 1) != ">" && s.substring(i, i + 1) != "/") {
-            // skip spaces
-            while (i < s.length && s.substring(i, i + 1) == " ") i = i + 1;
-            if (i >= s.length || s.substring(i, i + 1) == ">" || s.substring(i, i + 1) == "/") break;
-            // attr name
-            int an = i;
-            while (i < s.length && s.substring(i, i + 1) != "=" && s.substring(i, i + 1) != " ") i = i + 1;
-            string akey = s.substring(an, i);
-            while (i < s.length && (s.substring(i, i + 1) == " " || s.substring(i, i + 1) == "=")) i = i + 1;
-            if (i < s.length && s.substring(i, i + 1) == "\"") {
-                i = i + 1;
-                int vs = i;
-                while (i < s.length && s.substring(i, i + 1) != "\"") i = i + 1;
-                string aval = s.substring(vs, i);
-                i = i + 1;
-                node.setAttr(akey, aval);
-            }
-        }
-
-        // self-closing?
-        if (i < s.length && s.substring(i, i + 1) == "/") {
-            return XmlDocument(node);
-        }
-        // skip >
-        if (i < s.length && s.substring(i, i + 1) == ">") i = i + 1;
-
-        // text content until </tag>
-        int textStart = i;
-        string close = "</" + tag + ">";
-        int closePos = s.indexOf(close);
-        if (closePos < 0) throw "XmlException: missing closing tag for " + tag;
-        node.text = s.substring(textStart, closePos);
+        node.text = text.substring(close + 1, endPos);
         return XmlDocument(node);
     }
 
     static XmlDocument load(string path) {
         File f = File(path);
-        if (!f.isExists()) throw "XmlException: file not found: " + path;
+        if (!f.isExists()) {
+            throw "XmlException: file not found: " + path;
+        }
         return parse(f.readAsString());
-    }
-
-    static string _trim(string s) {
-        int start = 0;
-        int end = s.length;
-        while (start < end) {
-            string c = s.substring(start, start + 1);
-            if (c != " " && c != "\n" && c != "\r" && c != "\t") break;
-            start = start + 1;
-        }
-        while (end > start) {
-            string c = s.substring(end - 1, end);
-            if (c != " " && c != "\n" && c != "\r" && c != "\t") break;
-            end = end - 1;
-        }
-        return s.substring(start, end);
     }
 }

@@ -1,2 +1,112 @@
+// package nz.json  –  import nz.json;
+// Simple JSON helpers (string in / string out). No map type required.
 package nz.json;
-import "lib/json.nz";
+
+import nz.io;
+
+class JsonBuilder {
+    string buf = "{";
+    bool first = true;
+
+    void putString(string key, string value) {
+        if (!first) {
+            buf = buf + ",";
+        }
+        first = false;
+        buf = buf + "\"" + key + "\":\"" + JsonBuilder.escape(value) + "\"";
+    }
+
+    void putInt(string key, int value) {
+        if (!first) {
+            buf = buf + ",";
+        }
+        first = false;
+        buf = buf + "\"" + key + "\":" + toString(value);
+    }
+
+    void putDouble(string key, double value) {
+        if (!first) {
+            buf = buf + ",";
+        }
+        first = false;
+        buf = buf + "\"" + key + "\":" + toString(value);
+    }
+
+    void putBool(string key, bool value) {
+        if (!first) {
+            buf = buf + ",";
+        }
+        first = false;
+        string v = "false";
+        if (value) {
+            v = "true";
+        }
+        buf = buf + "\"" + key + "\":" + v;
+    }
+
+    void putNull(string key) {
+        if (!first) {
+            buf = buf + ",";
+        }
+        first = false;
+        buf = buf + "\"" + key + "\":null";
+    }
+
+    string build() {
+        return buf + "}";
+    }
+
+    string _escape(string s) {
+        string out = "";
+        int i = 0;
+        while (i < s.length) {
+            string c = s.substring(i, i + 1);
+            if (c == "\"") {
+                out = out + "\\\"";
+            } else if (c == "\\") {
+                out = out + "\\\\";
+            } else {
+                out = out + c;
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+}
+
+class Json {
+    // Save a JSON string to a file
+    static void save(string path, string jsonText) {
+        File f = File(path);
+        f.writeAsString(jsonText);
+    }
+
+    // Load whole file as string (caller parses if needed)
+    static string load(string path) {
+        File f = File(path);
+        if (!f.isExists()) {
+            throw "JsonException: file not found: " + path;
+        }
+        return f.readAsString();
+    }
+
+    // Extract a simple string value for key "key" from a flat object
+    // e.g. {"name":"Heritiana","version":1} → getString(..., "name") == "Heritiana"
+    static string getString(string json, string key) {
+        string needle = "\"" + key + "\":\"";
+        int pos = json.indexOf(needle);
+        if (pos < 0) {
+            return "";
+        }
+        int start = pos + needle.length;
+        int end = start;
+        while (end < json.length) {
+            string c = json.substring(end, end + 1);
+            if (c == "\"") {
+                break;
+            }
+            end = end + 1;
+        }
+        return json.substring(start, end);
+    }
+}

@@ -1298,10 +1298,30 @@ llvm::Value* Codegen::toStringValue(llvm::Value* v) {
     return nullptr;
 }
 
+// Parse NZ integer lexemes: decimal, 0xHEX, BxBINARY, CxOCTAL (case-insensitive prefix)
+static long long parseNzIntLiteral(const std::string& s) {
+    if (s.size() >= 3) {
+        char a = s[0], b = s[1];
+        // 0x / 0X hex
+        if (a == '0' && (b == 'x' || b == 'X')) {
+            return std::stoll(s.substr(2), nullptr, 16);
+        }
+        // Bx / bx binary
+        if ((a == 'B' || a == 'b') && (b == 'x' || b == 'X')) {
+            return std::stoll(s.substr(2), nullptr, 2);
+        }
+        // Cx / cx octal
+        if ((a == 'C' || a == 'c') && (b == 'x' || b == 'X')) {
+            return std::stoll(s.substr(2), nullptr, 8);
+        }
+    }
+    return std::stoll(s, nullptr, 10);
+}
+
 llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
     switch (lit->litKind) {
         case LiteralExpr::LitKind::Int:
-            return llvm::ConstantInt::get(intTy(), std::stoll(lit->value));
+            return llvm::ConstantInt::get(intTy(), parseNzIntLiteral(lit->value));
         case LiteralExpr::LitKind::Double:
             return llvm::ConstantFP::get(doubleTy(), std::stod(lit->value));
         case LiteralExpr::LitKind::Bool:

@@ -1,4 +1,4 @@
-// Date / Time / DateTime. Imported automatically when a program uses them.
+package nz.datetime;
 
 string nzPad2(int n) {
     if (n < 10) { return "0{n}"; }

@@ -3,16 +3,13 @@
   "packageRoots": ["lib", "."],
   "defaultPackage": "nz",
   "stdLibs": {
-    "math": "lib/math.nz",
-    "json": "lib/json.nz",
-    "xml": "lib/xml.nz",
-    "security": "lib/security.nz",
-    "io": "lib/io.nz",
-    "datetime": "lib/datetime.nz",
-    "exception": "lib/exception.nz"
+    "math": "lib/nz/math.nz",
+    "json": "lib/nz/json.nz",
+    "xml": "lib/nz/xml.nz",
+    "security": "lib/nz/security.nz",
+    "io": "lib/nz/io.nz",
+    "datetime": "lib/nz/datetime.nz",
+    "exception": "lib/nz/exception.nz"
   },
-  "compiler": {
-    "emitIr": true,
-    "target": "native"
-  }
+  "importStyle": "java"
 }
