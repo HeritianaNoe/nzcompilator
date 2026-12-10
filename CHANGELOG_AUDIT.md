@@ -50,3 +50,11 @@ A complete LLVM Codegen build and end-to-end executable run could not be perform
 in this environment because LLVM 18.1 development files (`LLVMConfig.cmake`) are
 not installed. Run the repository's CMake/CTest and CI workflow with LLVM 18.1.x
 to complete that final verification.
+
+## CI follow-up — Windows packaging argument binding
+
+- Fixed the remaining Windows CI failure in `Invoke-NativeTool`.
+- PowerShell rejected the empty `-Arguments @()` value used to run `test_runtime.exe`.
+- Added `[AllowEmptyCollection()]` to the mandatory string-array parameter. Empty argument lists are now accepted while non-empty compiler/linker arguments remain passed as individual .NET `ArgumentList` tokens.
+- Evidence: the supplied GitHub Actions log reached the `test_runtime` execution call and failed with `Cannot bind argument to parameter 'Arguments' because it is an empty array.` This was a PowerShell parameter-binding failure, not a Clang compile failure.
+- Required verification after commit: rerun the Windows job through packaging and clean-PATH archive verification. This environment cannot execute the Windows PowerShell/llvm-mingw workflow.

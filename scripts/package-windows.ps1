@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 function Invoke-NativeTool {
   param(
     [Parameter(Mandatory=$true)][string]$FilePath,
-    [Parameter(Mandatory=$true)][string[]]$Arguments,
+    [Parameter(Mandatory=$true)][AllowEmptyCollection()][string[]]$Arguments,
     [Parameter(Mandatory=$true)][string]$Label
   )
 
