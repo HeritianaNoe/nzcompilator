@@ -29,8 +29,8 @@ llvm::Type* Codegen::intTy()    { return llvm::Type::getInt32Ty(*context_); }
 llvm::Type* Codegen::boolTy()   { return llvm::Type::getInt1Ty(*context_); }
 llvm::Type* Codegen::doubleTy() { return llvm::Type::getDoubleTy(*context_); }
 llvm::Type* Codegen::voidTy()   { return llvm::Type::getVoidTy(*context_); }
-llvm::Type* Codegen::ptrTy()    { return ptrTy(); }
-llvm::Type* Codegen::i8PtrTy()  { return llvm::PointerType::getUnqual(llvm::Type::getInt8Ty(*context_)); }
+llvm::Type* Codegen::ptrTy()    { return llvm::PointerType::getUnqual(*context_); }  // opaque ptr (LLVM 15+)
+llvm::Type* Codegen::i8PtrTy()  { return llvm::PointerType::getUnqual(*context_); }
 
 llvm::Type* Codegen::toLLVMType(const Type& t) {
     switch (t.kind) {
@@ -151,6 +151,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, i32}, false));
     declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, i32, i32}, false));
     declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
+    declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, i32}, false));
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
@@ -1274,7 +1275,8 @@ static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
             } else cur.push_back(ch);
         }
     }
-    if (!cur.empty()) parts.push_back({depth == 0 ? false : false, (depth ? "{" : "") + cur});
+    // Unterminated `{...` (including a lone "{") is kept as literal text.
+    if (!cur.empty() || depth > 0) parts.push_back({false, (depth ? "{" : "") + cur});
     return parts;
 }
 
@@ -1520,6 +1522,24 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
         case TokenType::Star:    return isFP ? builder_->CreateFMul(L, R, "fmul") : builder_->CreateMul(L, R, "mul");
         case TokenType::Slash:   return isFP ? builder_->CreateFDiv(L, R, "fdiv") : builder_->CreateSDiv(L, R, "div");
         case TokenType::Percent: return isFP ? builder_->CreateFRem(L, R, "frem") : builder_->CreateSRem(L, R, "rem");
+        case TokenType::BitOr: case TokenType::BitAnd: case TokenType::BitXor:
+        case TokenType::Shl:   case TokenType::Shr: {
+            if (isFP || !L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) {
+                std::cerr << "error: bitwise/shift operators require integer operands\n";
+                failed_ = true;
+                return nullptr;
+            }
+            switch (op) {
+                case TokenType::BitOr:  return builder_->CreateOr(L, R, "bor");
+                case TokenType::BitAnd: return builder_->CreateAnd(L, R, "band");
+                case TokenType::BitXor: return builder_->CreateXor(L, R, "bxor");
+                default: {
+                    // Java semantics: the shift count is taken modulo the bit width (avoids poison values)
+                    llvm::Value* cnt = builder_->CreateAnd(R, llvm::ConstantInt::get(R->getType(), L->getType()->getIntegerBitWidth() - 1), "shcnt");
+                    return op == TokenType::Shl ? builder_->CreateShl(L, cnt, "shl") : builder_->CreateAShr(L, cnt, "shr");
+                }
+            }
+        }
         case TokenType::EqEq:    return isFP ? builder_->CreateFCmpOEQ(L, R, "feq") : builder_->CreateICmpEQ(L, R, "eq");
         case TokenType::NotEq: return isFP ? builder_->CreateFCmpONE(L, R, "fne") : builder_->CreateICmpNE(L, R, "ne");
         case TokenType::Lt:    return isFP ? builder_->CreateFCmpOLT(L, R, "flt") : builder_->CreateICmpSLT(L, R, "lt");
@@ -1533,7 +1553,10 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
 llvm::Value* Codegen::genBinary(BinaryExpr* b) {
     if (b->op == TokenType::AndAnd) {
         llvm::Value* lhsBool = toConditionI1(genExpr(b->left.get()));
-        if (!lhsBool) lhsBool = llvm::ConstantInt::getFalse(*context_);
+        if (!lhsBool) {
+            codegenError(b->location, "cannot generate code for the left operand of '&&'/'||'");
+            lhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
 
         llvm::BasicBlock* lhsBB   = builder_->GetInsertBlock();
         auto* rhsBB   = llvm::BasicBlock::Create(*context_, "and.rhs", currentFn_);
@@ -1543,7 +1566,10 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
 
         builder_->SetInsertPoint(rhsBB);
         llvm::Value* rhsBool = toConditionI1(genExpr(b->right.get()));
-        if (!rhsBool) rhsBool = llvm::ConstantInt::getFalse(*context_);
+        if (!rhsBool) {
+            codegenError(b->location, "cannot generate code for the right operand of '&&'/'||'");
+            rhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
         llvm::BasicBlock* rhsEndBB = builder_->GetInsertBlock();
         bool rhsBranchesToMerge = !rhsEndBB->getTerminator();
         if (rhsBranchesToMerge) {
@@ -1561,7 +1587,10 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
 
     if (b->op == TokenType::OrOr) {
         llvm::Value* lhsBool = toConditionI1(genExpr(b->left.get()));
-        if (!lhsBool) lhsBool = llvm::ConstantInt::getFalse(*context_);
+        if (!lhsBool) {
+            codegenError(b->location, "cannot generate code for the left operand of '&&'/'||'");
+            lhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
 
         llvm::BasicBlock* lhsBB   = builder_->GetInsertBlock();
         auto* rhsBB   = llvm::BasicBlock::Create(*context_, "or.rhs", currentFn_);
@@ -1571,7 +1600,10 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
 
         builder_->SetInsertPoint(rhsBB);
         llvm::Value* rhsBool = toConditionI1(genExpr(b->right.get()));
-        if (!rhsBool) rhsBool = llvm::ConstantInt::getFalse(*context_);
+        if (!rhsBool) {
+            codegenError(b->location, "cannot generate code for the right operand of '&&'/'||'");
+            rhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
         llvm::BasicBlock* rhsEndBB = builder_->GetInsertBlock();
         bool rhsBranchesToMerge = !rhsEndBB->getTerminator();
         if (rhsBranchesToMerge) {
@@ -1633,6 +1665,14 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
             if (!b) return nullptr;
             return builder_->CreateNot(b, "lnot");
         }
+        case TokenType::BitNot:
+            requireValue(v);
+            if (!v->getType()->isIntegerTy()) {
+                std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
+                failed_ = true;
+                return nullptr;
+            }
+            return builder_->CreateNot(v, "bnot");
         default:
             return v;
     }
@@ -1695,6 +1735,26 @@ llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const
     llvm::Value* gep = builder_->CreateConstInBoundsGEP1_64(ptrTy(), vt, slot, "slot");
     llvm::Value* fp = builder_->CreateLoad(ptrTy(), gep, "fn");
     return builder_->CreateCall(fty, fp, args);
+}
+
+Codegen::MethodInfo* Codegen::findStaticMethod(ClassInfo* start, const std::string& name) {
+    for (ClassInfo* k = start; k; k = k->base.empty() ? nullptr : findClass(k->base)) {
+        auto m = k->methods.find(name);
+        if (m != k->methods.end() && m->second.fn && m->second.decl && m->second.decl->isStatic)
+            return &m->second;
+    }
+    return nullptr;
+}
+
+llvm::Value* Codegen::emitStaticCall(MethodInfo* mi, CallExpr* c) {
+    std::vector<llvm::Value*> args;
+    auto& ps = mi->decl->params;
+    for (size_t i = 0; i < c->args.size() && i < ps.size(); ++i) {
+        llvm::Value* v = genExpr(c->args[i].get());
+        if (!v) return nullptr;
+        args.push_back(coerceValue(v, toLLVMType(ps[i].type)));
+    }
+    return builder_->CreateCall(mi->fn, args);
 }
 
 llvm::Value* Codegen::genCall(CallExpr* c) {
@@ -1780,6 +1840,11 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return builder_->CreateCall(module_->getFunction("nz_parse_double"),
                                         {coerceValue(s, i8PtrTy())}, "pdbl");
         }
+        // Static method of the current class (or a base) called without qualification
+        if (currentInfo_ && !functions_.count(id->name) && !namedValues_.count(id->name)) {
+            if (MethodInfo* sm = findStaticMethod(currentInfo_, id->name))
+                return emitStaticCall(sm, c);
+        }
         // Method of the current class called without `this.`
         if (currentInfo_ && namedValues_.count("this") && !functions_.count(id->name)) {
             if (FunctionDecl* sig = findSig(currentInfo_->name, id->name); sig && !sig->isStatic) {
@@ -1840,14 +1905,8 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
             if (!namedValues_.count(oid->name) && !(currentInfo_ && currentInfo_->fields.count(oid->name))) {
                 if (ClassInfo* sc = findClass(oid->name)) {
-                    auto m = sc->methods.find(method);
-                    if (m != sc->methods.end() && m->second.fn && m->second.decl->isStatic) {
-                        std::vector<llvm::Value*> args;
-                        auto& ps = m->second.decl->params;
-                        for (size_t i = 0; i < c->args.size() && i < ps.size(); ++i)
-                            args.push_back(coerceValue(genExpr(c->args[i].get()), toLLVMType(ps[i].type)));
-                        return builder_->CreateCall(m->second.fn, args);
-                    }
+                    if (MethodInfo* sm = findStaticMethod(sc, method))
+                        return emitStaticCall(sm, c);
                 }
             }
         }
@@ -1926,6 +1985,8 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                     return builder_->CreateCall(module_->getFunction("nz_str_substring"),
                                                 {obj, iarg(0)}, "sub");
             }
+            if (method == "indexOf" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_index_of_from"), {obj, sarg(0), iarg(1)}, "idxf");
             if (method == "indexOf" && c->args.size() >= 1)
                 return builder_->CreateCall(module_->getFunction("nz_str_index_of"), {obj, sarg(0)}, "idx");
             if (method == "lastIndexOf" && c->args.size() >= 1)

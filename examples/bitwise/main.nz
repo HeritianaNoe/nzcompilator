@@ -1,0 +1,16 @@
+// bitwise/main.nz – & | ^ ~ << >>, braces in strings, indexOf(text, from)
+void main() {
+    int a = 12;
+    int b = 10;
+    write(a & b);        // 8
+    write(a | b);        // 14
+    write(a ^ b);        // 6
+    write(~a);           // -13
+    write(1 << 4);       // 16
+    write(-16 >> 2);     // -4
+    string open = "{";
+    write(open.length);  // 1
+    string s = "<a><b>";
+    write(s.indexOf("<", 1));  // 3
+    write(s.indexOf("<", 4));  // -1
+}

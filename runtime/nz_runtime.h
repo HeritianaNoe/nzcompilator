@@ -68,6 +68,7 @@ bool        nz_str_ends_with(const char* s, const char* suffix);
 char*       nz_str_substring(const char* s, int32_t beginIndex);
 char*       nz_str_substring2(const char* s, int32_t beginIndex, int32_t endIndex);
 int32_t     nz_str_index_of(const char* s, const char* needle);
+int32_t     nz_str_index_of_from(const char* s, const char* needle, int32_t from);
 int32_t     nz_str_last_index_of(const char* s, const char* needle);
 char*       nz_str_to_lower(const char* s);
 char*       nz_str_to_upper(const char* s);

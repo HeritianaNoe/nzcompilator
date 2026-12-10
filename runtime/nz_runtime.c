@@ -418,6 +418,17 @@ int32_t nz_str_index_of(const char* s, const char* needle) {
     return (int32_t)(p - s);
 }
 
+int32_t nz_str_index_of_from(const char* s, const char* needle, int32_t from) {
+    if (!s) s = "";
+    int32_t len = (int32_t)strlen(s);
+    if (from < 0) from = 0;
+    if (from > len) from = len;
+    if (!needle || !needle[0]) return from;
+    const char* p = strstr(s + from, needle);
+    if (!p) return -1;
+    return (int32_t)(p - s);
+}
+
 int32_t nz_str_last_index_of(const char* s, const char* needle) {
     if (!s) s = "";
     if (!needle || !needle[0]) return (int32_t)strlen(s);

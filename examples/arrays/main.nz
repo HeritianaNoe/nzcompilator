@@ -28,10 +28,10 @@ void main() {
     names.remove(0);
     write(names.length);    // 1
     write(names[0]);        // Rasoa
-}
 
     // for-each over array (enhanced for)
     int[] values = [0, 1, 2, 3, 4, 5];
     for (int b : values) {
         write("value: {b}");
     }
+}

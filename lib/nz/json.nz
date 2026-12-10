@@ -27,7 +27,7 @@ class JsonValue {
 
 // Backward-compatible name retained for existing NZ programs.
 class JsonDocument extends JsonValue {
-    JsonDocument(string text) : JsonValue(text) {}
+    JsonDocument(string text) { JsonValue(text); }
     string getString(string key) { return JSON.get(source, key).asString(); }
     int getInt(string key) { return JSON.get(source, key).asInt(); }
     double getDouble(string key) { return JSON.get(source, key).asDouble(); }

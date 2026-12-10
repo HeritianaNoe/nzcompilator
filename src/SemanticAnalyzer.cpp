@@ -140,11 +140,20 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
         const std::pair<const char*, TypeKind> natives[] = {
             {"toString", TypeKind::String}, {"nzFileWrite", TypeKind::Void},
             {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
-            {"nzNow", TypeKind::Unknown}};
+            {"nzNow", TypeKind::Unknown},
+            {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
+            {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String}};
         for (auto& [name, kind] : natives) {
             Symbol fs(SymbolKind::Function, name, Type(kind), Token{});
             fs.returnType = Type(kind);
             symbols_.define(name, std::move(fs));
+        }
+        {   // nzFileReadBytes(path) -> int[]
+            Type arr(TypeKind::Array);
+            arr.element = std::make_shared<Type>(TypeKind::Int);
+            Symbol fs(SymbolKind::Function, "nzFileReadBytes", arr, Token{});
+            fs.returnType = arr;
+            symbols_.define("nzFileReadBytes", std::move(fs));
         }
     }
 

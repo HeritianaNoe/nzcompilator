@@ -113,6 +113,9 @@ private:
     void registerSlot(const std::string& method);
     void buildLayout(ClassInfo& ci);
     FunctionDecl* findSig(const std::string& cls, const std::string& method);
+    // Static method `name` declared in `start` or one of its base classes (nullptr if none).
+    MethodInfo* findStaticMethod(ClassInfo* start, const std::string& name);
+    llvm::Value* emitStaticCall(MethodInfo* mi, CallExpr* c);
     FunctionDecl* findSigAnywhere(const std::string& method);
     llvm::Function* findImpl(const std::string& cls, const std::string& method);
     llvm::FunctionType* methodType(FunctionDecl* fd);
