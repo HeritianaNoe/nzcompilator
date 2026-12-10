@@ -1,3 +1,21 @@
+## CI workflow fixes — 2026-12-10 (v4)
+
+- Windows clean-PATH verification now creates `usertest/nz-windows-x64` before extraction.
+- The application archive is extracted directly into that directory, so `bin/nzc.exe`,
+  `examples/`, and the toolchain's top-level `toolchain/` directory share the expected root.
+- Added explicit checks for the packaged compiler and bundled clang before running examples.
+- macOS installation no longer runs a separate `brew update`; it uses the runner's
+  existing Homebrew metadata with `HOMEBREW_NO_AUTO_UPDATE=1`, avoiding a fragile
+  network-only update step that failed in the supplied Intel runner log.
+
+Validation against supplied CI logs:
+- Windows CTest: 6/6 tests passed.
+- Windows package verification failed because the target extraction directory did not exist.
+- macOS Intel failed during `brew update` metadata download, before LLVM installation.
+- Linux and macOS ARM logs show successful example/package verification stages; their
+  informational runtime exception messages are expected output from exception examples.
+- Full Windows/macOS CI must be rerun on GitHub Actions; it was not executable in this environment.
+
 ## Windows packaging CI fix
 
 - Fixed native-tool argument handling in `scripts/package-windows.ps1`.
