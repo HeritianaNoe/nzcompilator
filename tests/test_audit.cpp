@@ -1,0 +1,46 @@
+// Regression tests for bugs found during the audit (see CHANGELOG_AUDIT.md).
+#include "Lexer.hpp"
+#include "Parser.hpp"
+#include "SemanticAnalyzer.hpp"
+#include <iostream>
+#include <string>
+
+using namespace nz;
+
+static int g_fail = 0;
+
+// Returns the number of semantic errors whose message contains `needle`.
+static int errorsMatching(const std::string& src, const std::string& needle) {
+    Lexer lexer(src);
+    Parser parser(lexer);
+    auto unit = parser.parseCompilationUnit("audit.nz");
+    if (!unit) { std::cerr << "parse failed: " << src << "\n"; ++g_fail; return -1; }
+    SemanticAnalyzer sema;
+    sema.analyze(*unit);
+    int n = 0;
+    for (const auto& e : sema.errors())
+        if (e.message.find(needle) != std::string::npos) ++n;
+    return n;
+}
+
+static void expect(bool cond, const char* name) {
+    std::cout << (cond ? "  ok   " : "  FAIL ") << name << "\n";
+    if (!cond) ++g_fail;
+}
+
+int main() {
+    std::cout << "=== audit regression tests ===\n";
+    // A1: out-of-range decimal literals must be rejected (used to wrap silently)
+    expect(errorsMatching("void main() { int a = 99999999999; }", "out of range") == 1, "A1 decimal literal > int32 rejected");
+    expect(errorsMatching("void main() { int a = 2147483648; }", "out of range") == 1, "A1 2147483648 rejected");
+    expect(errorsMatching("void main() { int a = 2147483647; }", "out of range") == 0, "A1 INT32_MAX accepted");
+    // hex keeps the full 32-bit pattern for bitwise code
+    expect(errorsMatching("void main() { int a = 0xFFFFFFFF; }", "out of range") == 0, "A1 0xFFFFFFFF accepted");
+    expect(errorsMatching("void main() { int a = 0xFFFFFFFFF; }", "out of range") == 1, "A1 0xFFFFFFFFF rejected");
+    // A2: assignment to const stays an error
+    expect(errorsMatching("void main() { const int x = 5; x = 6; }", "const") == 1, "A2 const assignment rejected");
+
+    if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
+    std::cout << "audit tests passed\n";
+    return 0;
+}

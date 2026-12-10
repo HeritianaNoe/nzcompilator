@@ -1,8 +1,17 @@
-name: Build NZ Compiler (Windows + Linux + macOS)
+name: Build NZ Compiler (Windows + Linux + macOS Intel/ARM)
+
+# One separate archive per OS/architecture. Binaries of different systems are never mixed.
+#   nz-windows-x64.zip   nz-linux-x64.zip   nz-macos-x64.zip   nz-macos-arm64.zip
+#   nzc-compiler-<os>-<arch>.zip   (compiler only)
+#   nz-toolchain-windows-x64.zip   (clang + lld for Windows, unzip next to bin\)
+# An archive is uploaded only after: build -> unit tests -> every example compiles and runs ->
+# the packaged archive itself is unpacked in a clean folder and every example is run again.
+# nzpkg-manager.zip is NOT produced: there is no package manager in the source tree yet.
 
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -13,7 +22,7 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Windows: produces nzc.exe (the compiler) and hello.exe (a compiled .nz program)
+  # Windows x64
   # ---------------------------------------------------------------------------
   windows:
     runs-on: windows-latest
@@ -46,8 +55,7 @@ jobs:
       - name: Configure
         shell: pwsh
         run: |
-          # Use MSVC cl.exe: the Visual Studio STL on the runner requires clang >= 22,
-          # which is newer than the LLVM 18 headers/libs we link against.
+          # MSVC cl.exe: the Visual Studio STL on the runner needs a newer clang than LLVM 18.
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER=cl `
             -DCMAKE_CXX_COMPILER=cl `
@@ -59,14 +67,14 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Cache llvm-mingw toolchain (bundled with nzc.exe)
+      - name: Cache llvm-mingw toolchain
         id: cache-mingw
         uses: actions/cache@v4
         with:
           path: llvm-mingw
           key: llvm-mingw-${{ env.LLVM_MINGW_TAG }}-ucrt-x86_64-v1
 
-      - name: Download llvm-mingw (clang + lld + Windows CRT, self-contained)
+      - name: Download llvm-mingw (clang + lld + Windows CRT)
         if: steps.cache-mingw.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
@@ -76,67 +84,57 @@ jobs:
           tar -xf mingw.zip -C llvm-mingw --strip-components=1
           Remove-Item mingw.zip
 
-      - name: Package nzc.exe (small) and the toolchain (separate zip)
+      - name: Package nz-windows-x64.zip and nzc-compiler-windows-x64.zip
         shell: pwsh
-        run: |
-          # 1) compiler: nzc.exe + runtime + examples + app-local VC++ runtime
-          New-Item -ItemType Directory -Force -Path dist\runtime, dist\examples | Out-Null
-          Copy-Item build\nzc.exe dist\
-          Copy-Item runtime\nz_runtime.c, runtime\nz_runtime.h dist\runtime\
-          Copy-Item -Recurse examples\* dist\examples\
-          Copy-Item -Recurse lib dist\lib
-          foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
-            Copy-Item "$env:WINDIR\System32\$dll" dist\ -ErrorAction SilentlyContinue
-          }
-          # 2) toolchain: clang + lld + Windows CRT, x86_64 only. Zip root = "toolchain\"
-          New-Item -ItemType Directory -Force -Path toolchain-dist | Out-Null
-          Copy-Item -Recurse llvm-mingw toolchain-dist\toolchain
-          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
-            Remove-Item -Recurse -Force "toolchain-dist\toolchain\$d" -ErrorAction SilentlyContinue
-          }
-          Get-ChildItem toolchain-dist\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+        run: pwsh scripts/package-windows.ps1 -Build build -Toolchain llvm-mingw -Out dist
 
-      - name: Test on a clean PATH (no LLVM, no clang, no Visual Studio tools)
+      - name: Package nz-toolchain-windows-x64.zip (x86_64 only)
         shell: pwsh
         run: |
-          # Simulate the user: unzip both archives into the same folder
+          New-Item -ItemType Directory -Force -Path toolchain-stage | Out-Null
+          Copy-Item -Recurse llvm-mingw toolchain-stage\toolchain
+          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
+            Remove-Item -Recurse -Force "toolchain-stage\toolchain\$d" -ErrorAction SilentlyContinue }
+          Get-ChildItem toolchain-stage\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+          tar -a -cf dist\nz-toolchain-windows-x64.zip -C toolchain-stage toolchain
+
+      - name: Verify the packaged archives on a clean PATH (no LLVM, no clang, no Visual Studio)
+        shell: pwsh
+        run: |
           New-Item -ItemType Directory -Force -Path usertest | Out-Null
-          Copy-Item -Recurse dist\* usertest\
-          Copy-Item -Recurse toolchain-dist\toolchain usertest\toolchain
+          Expand-Archive dist\nz-windows-x64.zip -DestinationPath usertest
+          tar -xf dist\nz-toolchain-windows-x64.zip -C usertest\nz-windows-x64
           $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
           where.exe clang 2>$null; if ($LASTEXITCODE -eq 0) { Write-Error "clang unexpectedly on PATH"; exit 1 }
-          Push-Location usertest
-          .\nzc.exe examples\hello -o hello.exe
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          .\hello.exe
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Push-Location usertest\nz-windows-x64
+          .\bin\nzc.exe --version
           foreach ($d in Get-ChildItem examples -Directory) {
             if (-not (Test-Path "$($d.FullName)\main.nz")) { continue }
-            .\nzc.exe "examples\$($d.Name)" -o t.exe
+            .\bin\nzc.exe "examples\$($d.Name)" -o t.exe
             if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: $($d.Name)"; exit 1 }
             .\t.exe
             if ($LASTEXITCODE -ne 0) { Write-Error "run failed: $($d.Name)"; exit 1 }
           }
           Pop-Location
-          Copy-Item usertest\hello.exe dist\examples\hello.exe
 
-      - name: Upload nzc-windows-x64 (nzc.exe, small)
+      - name: Upload nz-windows-x64
+        uses: actions/upload-artifact@v4
+        with: { name: nz-windows-x64, path: dist/nz-windows-x64.zip, if-no-files-found: error }
+
+      - name: Upload nzc-compiler-windows-x64
+        uses: actions/upload-artifact@v4
+        with: { name: nzc-compiler-windows-x64, path: dist/nzc-compiler-windows-x64.zip, if-no-files-found: error }
+
+      - name: Upload nz-toolchain-windows-x64
         uses: actions/upload-artifact@v4
         with:
-          name: nzc-windows-x64
-          path: dist
-          if-no-files-found: error
-
-      - name: Upload nzc-toolchain-windows-x64 (clang + lld, unzip next to nzc.exe)
-        uses: actions/upload-artifact@v4
-        with:
-          name: nzc-toolchain-windows-x64
-          path: toolchain-dist
-          compression-level: 9
+          name: nz-toolchain-windows-x64
+          path: dist/nz-toolchain-windows-x64.zip
+          compression-level: 0
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # Linux
+  # Linux x64
   # ---------------------------------------------------------------------------
   linux:
     runs-on: ubuntu-latest
@@ -144,10 +142,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install LLVM 18, clang and CMake
+      - name: Install LLVM 18, clang, CMake, zip
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev
+          sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev zip
 
       - name: Build nzc and tests
         run: |
@@ -162,30 +160,41 @@ jobs:
           for f in examples/*/main.nz; do
             ./build/nzc "$(dirname "$f")" -o t -run
           done
-          ./build/nzc examples/hello -o hello
 
-      - name: Build shared runtime (libnz_runtime.so)
+      - name: Package nz-linux-x64.zip and nzc-compiler-linux-x64.zip
+        run: CC=clang-18 bash scripts/package-unix.sh linux x64 build dist
+
+      - name: Verify the packaged archive (unzip, install, run every example, uninstall)
         run: |
-          clang -shared -fPIC -O2 -o libnz_runtime.so runtime/nz_runtime.c
+          T="$(mktemp -d)"; unzip -q dist/nz-linux-x64.zip -d "$T"
+          "$T/nz-linux-x64/install.sh" "$T/inst"
+          mkdir "$T/w"; cd "$T/w"
+          for d in "$T"/inst/examples/*/; do
+            n="$(basename "$d")"
+            "$T/inst/bin/nzc" "$d" -o "$n.bin"
+            "./$n.bin" < /dev/null > /dev/null
+          done
+          "$T/inst/uninstall.sh" "$T/inst"
 
-      - name: Upload nzc-linux-x64
+      - name: Upload nz-linux-x64
         uses: actions/upload-artifact@v4
-        with:
-          name: nzc-linux-x64
-          path: |
-            build/nzc
-            runtime/nz_runtime.c
-            runtime/nz_runtime.h
-            libnz_runtime.so
-            lib
-            hello
-          if-no-files-found: error
+        with: { name: nz-linux-x64, path: dist/nz-linux-x64.zip, if-no-files-found: error }
+
+      - name: Upload nzc-compiler-linux-x64
+        uses: actions/upload-artifact@v4
+        with: { name: nzc-compiler-linux-x64, path: dist/nzc-compiler-linux-x64.zip, if-no-files-found: error }
 
   # ---------------------------------------------------------------------------
-  # macOS (produces nzc + runtime; .dylib packaging for shared runtime)
+  # macOS: Intel (x64) and Apple Silicon (arm64), each built natively on its own runner
   # ---------------------------------------------------------------------------
   macos:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15-intel, arch: x64 }    # verify this runner label exists for your account
+          - { runner: macos-15,       arch: arm64 }
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -202,8 +211,7 @@ jobs:
       - name: Build nzc and tests
         run: |
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release \
-            -DLLVM_DIR="${LLVM_DIR}" \
-            -DCMAKE_PREFIX_PATH="${LLVM_PREFIX}"
+            -DLLVM_DIR="${LLVM_DIR}" -DCMAKE_PREFIX_PATH="${LLVM_PREFIX}"
           cmake --build build -j"$(sysctl -n hw.ncpu)"
 
       - name: Run unit tests
@@ -215,21 +223,66 @@ jobs:
             ./build/nzc "$(dirname "$f")" -o t -run
           done
 
-      - name: Build shared runtime (libnz_runtime.dylib)
-        run: |
-          mkdir -p dist-mac
-          cp build/nzc dist-mac/
-          cp runtime/nz_runtime.c runtime/nz_runtime.h dist-mac/
-          # Shared library for embedding / dynamic link
-          clang -shared -fPIC -O2 -o dist-mac/libnz_runtime.dylib runtime/nz_runtime.c
-          # Also keep a static archive if CMake produced one
-          if [ -f build/libnz_runtime.a ]; then cp build/libnz_runtime.a dist-mac/; fi
-          cp -R lib dist-mac/lib
-          cp -R examples dist-mac/examples
+      - name: Package nz-macos-${{ matrix.arch }}.zip and nzc-compiler-macos-${{ matrix.arch }}.zip
+        run: bash scripts/package-unix.sh macos ${{ matrix.arch }} build dist
 
-      - name: Upload nzc-macos-arm64
+      - name: Verify the packaged archive (unzip, install, run every example, uninstall)
+        run: |
+          T="$(mktemp -d)"; unzip -q dist/nz-macos-${{ matrix.arch }}.zip -d "$T"
+          "$T/nz-macos-${{ matrix.arch }}/install.sh" "$T/inst"
+          mkdir "$T/w"; cd "$T/w"
+          for d in "$T"/inst/examples/*/; do
+            n="$(basename "$d")"
+            "$T/inst/bin/nzc" "$d" -o "$n.bin"
+            "./$n.bin" < /dev/null > /dev/null
+          done
+          "$T/inst/uninstall.sh" "$T/inst"
+
+      - name: Upload nz-macos-${{ matrix.arch }}
         uses: actions/upload-artifact@v4
         with:
-          name: nzc-macos-arm64
-          path: dist-mac
+          name: nz-macos-${{ matrix.arch }}
+          path: dist/nz-macos-${{ matrix.arch }}.zip
           if-no-files-found: error
+
+      - name: Upload nzc-compiler-macos-${{ matrix.arch }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nzc-compiler-macos-${{ matrix.arch }}
+          path: dist/nzc-compiler-macos-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # Release gate: runs only when all 3 jobs succeeded; checks that every expected
+  # archive exists and publishes SHA-256 checksums (archives stay separate files).
+  # ---------------------------------------------------------------------------
+  collect:
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all
+          merge-multiple: true
+
+      - name: Check the archive set and write checksums
+        run: |
+          cd all
+          for z in nz-windows-x64 nz-linux-x64 nz-macos-x64 nz-macos-arm64 \
+                   nzc-compiler-windows-x64 nzc-compiler-linux-x64 nzc-compiler-macos-x64 nzc-compiler-macos-arm64 \
+                   nz-toolchain-windows-x64; do
+            test -f "$z.zip" || { echo "missing $z.zip"; exit 1; }
+          done
+          sha256sum *.zip | tee SHA256SUMS.txt
+
+      - name: Upload SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with: { name: SHA256SUMS, path: all/SHA256SUMS.txt, if-no-files-found: error }
+
+      - name: Attach archives to the GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            all/*.zip
+            all/SHA256SUMS.txt

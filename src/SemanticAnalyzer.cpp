@@ -880,7 +880,27 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         case ExprKind::Literal: {
             auto* l = static_cast<const LiteralExpr*>(expr);
             switch (l->litKind) {
-                case LiteralExpr::LitKind::Int:    return makeBuiltin(TypeKind::Int);
+                case LiteralExpr::LitKind::Int: {
+                    // Audit fix: out-of-range integer literals used to wrap silently
+                    // (99999999999 -> 1215752191). Decimal literals must fit in int32;
+                    // hex/binary/octal literals may use the full 32-bit pattern.
+                    const std::string& v = l->value;
+                    int base = 10;
+                    std::string digits = v;
+                    if (v.size() >= 3 && ((v[0] == '0' && (v[1] == 'x' || v[1] == 'X')))) { base = 16; digits = v.substr(2); }
+                    else if (v.size() >= 3 && (v[0] == 'B' || v[0] == 'b') && (v[1] == 'x' || v[1] == 'X')) { base = 2; digits = v.substr(2); }
+                    else if (v.size() >= 3 && (v[0] == 'C' || v[0] == 'c') && (v[1] == 'x' || v[1] == 'X')) { base = 8; digits = v.substr(2); }
+                    unsigned long long limit = (base == 10) ? 2147483647ULL : 4294967295ULL;
+                    bool tooBig = false;
+                    try {
+                        size_t used = 0;
+                        unsigned long long n = std::stoull(digits, &used, base);
+                        tooBig = (used != digits.size()) || n > limit;
+                    } catch (...) { tooBig = true; }
+                    if (tooBig) error(l->location, "Integer literal '" + v + "' is out of range for int (max " +
+                                      (base == 10 ? "2147483647" : "0xFFFFFFFF") + ")");
+                    return makeBuiltin(TypeKind::Int);
+                }
                 case LiteralExpr::LitKind::Double: return makeBuiltin(TypeKind::Double);
                 case LiteralExpr::LitKind::Bool:   return makeBuiltin(TypeKind::Bool);
                 case LiteralExpr::LitKind::String: return makeBuiltin(TypeKind::String);
