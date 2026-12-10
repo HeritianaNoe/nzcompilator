@@ -40,7 +40,11 @@ class JSON {
     static string ch(string s, int i) { return s.substring(i, i + 1); }
     static bool digit(string c) { return "0123456789".indexOf(c) >= 0; }
     static bool hex(string c) { return "0123456789abcdefABCDEF".indexOf(c) >= 0; }
-    static bool ws(string c) { return c == " " || c == "\n" || c == "\r" || c == "\t"; }
+    static bool ws(string c) {
+        if (c.length != 1) return false;
+        int code = nzCharCode(c, 0);
+        return code == 32 || code == 10 || code == 13 || code == 9;  // space \n \r \t
+    }
     static int skipWs(string s, int i) {
         while (i < s.length && ws(ch(s, i))) i = i + 1;
         return i;
@@ -68,7 +72,8 @@ class JSON {
                 } else throw "JsonException: invalid escape sequence";
             } else {
                 // RFC 8259 forbids unescaped U+0000..U+001F control characters.
-                if (c < " ") throw "JsonException: unescaped control character";
+                int code = nzCharCode(s, i);
+                if (code < 32) throw "JsonException: unescaped control character";
                 i = i + 1;
             }
         }
@@ -244,26 +249,34 @@ class JSON {
         return false;
     }
     static string escape(string value) {
+        // RFC 8259 compliant string escaping. Uses char codes only (no string
+        // equality for controls) so it works even if "\n" literals are flaky.
         string result = "";
         int i = 0;
         string hexDigits = "0123456789abcdef";
         while (i < value.length) {
-            string c = ch(value, i);
             int code = nzCharCode(value, i);
-            if (c == "\"") result = result + "\\\"";
-            else if (c == "\\") result = result + "\\\\";
-            else if (c == "\n") result = result + "\\n";
-            else if (c == "\r") result = result + "\\r";
-            else if (c == "\t") result = result + "\\t";
-            else if (c == "\b") result = result + "\\b";
-            else if (c == "\f") result = result + "\\f";
-            else if (code < 32) {
-                // RFC 8259: escape remaining control characters as \u00XX
+            if (code == 34) {                // "
+                result = result + "\\\"";
+            } else if (code == 92) {         // \
+                result = result + "\\\\";
+            } else if (code == 10) {         // \n
+                result = result + "\\n";
+            } else if (code == 13) {         // \r
+                result = result + "\\r";
+            } else if (code == 9) {          // \t
+                result = result + "\\t";
+            } else if (code == 8) {          // \b
+                result = result + "\\b";
+            } else if (code == 12) {         // \f
+                result = result + "\\f";
+            } else if (code < 32) {
+                // remaining controls → \u00XX
                 int hi = (code / 16) % 16;
                 int lo = code % 16;
                 result = result + "\\u00" + hexDigits.substring(hi, hi + 1) + hexDigits.substring(lo, lo + 1);
             } else {
-                result = result + c;
+                result = result + ch(value, i);
             }
             i = i + 1;
         }
