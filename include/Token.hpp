@@ -20,6 +20,7 @@ enum class TokenType {
     // Operators & punctuation
     Plus, Minus, Star, Slash, Percent,  // + - * / %
     PlusEq, MinusEq, StarEq, SlashEq, PercentEq, // += -= *= /= %=
+    BitOrEq, BitAndEq, BitXorEq, ShlEq, ShrEq, // |= &= ^= <<= >>=
     PlusPlus, MinusMinus,               // ++ --
     BitOr, BitAnd, BitXor, BitNot,      // | & ^ ~
     Shl, Shr,                           // << >>

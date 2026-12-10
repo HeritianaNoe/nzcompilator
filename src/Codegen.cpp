@@ -1695,7 +1695,7 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
         rhs = genExpr(a->value.get());
     if (!rhs) return nullptr;
 
-    // `+=`, `-=`, `*=`, `/=`, `%=`: read, combine, write back (the parser keeps the operator token)
+    // Compound assigns: read, combine, write back (the parser keeps the operator token)
     TokenType bop = TokenType::Assign;
     switch (a->location.type) {
         case TokenType::PlusEq:    bop = TokenType::Plus;    break;
@@ -1703,6 +1703,11 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
         case TokenType::StarEq:    bop = TokenType::Star;    break;
         case TokenType::SlashEq:   bop = TokenType::Slash;   break;
         case TokenType::PercentEq: bop = TokenType::Percent; break;
+        case TokenType::BitOrEq:   bop = TokenType::BitOr;   break;
+        case TokenType::BitAndEq:  bop = TokenType::BitAnd;  break;
+        case TokenType::BitXorEq:  bop = TokenType::BitXor;  break;
+        case TokenType::ShlEq:     bop = TokenType::Shl;     break;
+        case TokenType::ShrEq:     bop = TokenType::Shr;     break;
         default: break;
     }
     if (bop != TokenType::Assign) {

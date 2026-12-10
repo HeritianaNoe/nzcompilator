@@ -691,10 +691,12 @@ ExprPtr Parser::parseAssignment() {
     auto expr = parseTernary();
 
     if (match(TokenType::Assign) || match(TokenType::PlusEq) || match(TokenType::MinusEq) ||
-        match(TokenType::StarEq) || match(TokenType::SlashEq) || match(TokenType::PercentEq)) {
+        match(TokenType::StarEq) || match(TokenType::SlashEq) || match(TokenType::PercentEq) ||
+        match(TokenType::BitOrEq) || match(TokenType::BitAndEq) || match(TokenType::BitXorEq) ||
+        match(TokenType::ShlEq) || match(TokenType::ShrEq)) {
         Token op = previous_;
         auto value = parseAssignment();
-        // For compound assign we could desugar later; for now treat as Assign
+        // Compound assigns are desugared in SemanticAnalyzer / Codegen
         return std::make_unique<AssignExpr>(op, std::move(expr), std::move(value));
     }
     return expr;

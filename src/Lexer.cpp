@@ -270,19 +270,29 @@ Token Lexer::nextToken() {
             return makeToken(TokenType::Not, start, pos_);
         case '<':
             if (match('=')) return makeToken(TokenType::Le, start, pos_);
-            if (match('<')) return makeToken(TokenType::Shl, start, pos_);
+            if (match('<')) {
+                if (match('=')) return makeToken(TokenType::ShlEq, start, pos_);
+                return makeToken(TokenType::Shl, start, pos_);
+            }
             return makeToken(TokenType::Lt, start, pos_);
         case '>':
             if (match('=')) return makeToken(TokenType::Ge, start, pos_);
-            if (match('>')) return makeToken(TokenType::Shr, start, pos_);
+            if (match('>')) {
+                if (match('=')) return makeToken(TokenType::ShrEq, start, pos_);
+                return makeToken(TokenType::Shr, start, pos_);
+            }
             return makeToken(TokenType::Gt, start, pos_);
         case '|':
             if (match('|')) return makeToken(TokenType::OrOr, start, pos_);
+            if (match('=')) return makeToken(TokenType::BitOrEq, start, pos_);
             return makeToken(TokenType::BitOr, start, pos_);
         case '&':
             if (match('&')) return makeToken(TokenType::AndAnd, start, pos_);
+            if (match('=')) return makeToken(TokenType::BitAndEq, start, pos_);
             return makeToken(TokenType::BitAnd, start, pos_);
-        case '^': return makeToken(TokenType::BitXor, start, pos_);
+        case '^':
+            if (match('=')) return makeToken(TokenType::BitXorEq, start, pos_);
+            return makeToken(TokenType::BitXor, start, pos_);
         case '~': return makeToken(TokenType::BitNot, start, pos_);
         case '?': return makeToken(TokenType::Question, start, pos_);
         case ':': return makeToken(TokenType::Colon, start, pos_);

@@ -1,6 +1,8 @@
-// arrays/main.nz – tableaux : [] pour initialiser ('{}' est interdit)
+// arrays/main.nz – tableaux 1D de plusieurs types + for-each
+// Multi-dimensionnel (jusqu'à 3D) : support partiel via nested literals (voir TODO codegen)
 
 void main() {
+    // int[]
     int[] nums;
     nums = [];              // tableau vide
     nums.push(10);
@@ -14,6 +16,7 @@ void main() {
     nums[1] = 99;
     write(nums[1]);         // 99
 
+    // string[]
     string[] names = [];
     names.push("Rakoto");
     names.push('Rasoa');
@@ -23,15 +26,37 @@ void main() {
     nums.remove(1);         // enlève 99
     write(nums.length);     // 2
     write(nums[0]);         // 10
-    write(nums[1]);         // 30
+    write(nums[1]);        // 30
 
     names.remove(0);
     write(names.length);    // 1
     write(names[0]);        // Rasoa
 
-    // for-each over array (enhanced for)
+    // for-each over array (enhanced for) – int
     int[] values = [0, 1, 2, 3, 4, 5];
     for (int b : values) {
         write("value: {b}");
     }
+
+    // for-each string[]
+    string[] fruits = ["vary", "tsaramaso", "saosisy"];
+    for (string f : fruits) {
+        write("fruit: {f}");
+    }
+
+    // for-each bool[]
+    bool[] flags = [true, false, true];
+    for (bool flag : flags) {
+        write("flag: {flag}");
+    }
+
+    // for-each double[]
+    double[] prices = [1.5, 2.75, 10.0];
+    for (double p : prices) {
+        write("price: {p}");
+    }
+
+    // Nested array literals (syntax accepted; full multi-dim runtime limited to 3 dims)
+    // int[][] matrix = [[1, 2], [3, 4]];   // TODO: full support
+    write("arrays example done");
 }

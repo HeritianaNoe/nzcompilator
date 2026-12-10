@@ -246,8 +246,10 @@ class JSON {
     static string escape(string value) {
         string result = "";
         int i = 0;
+        string hexDigits = "0123456789abcdef";
         while (i < value.length) {
             string c = ch(value, i);
+            int code = nzCharCode(value, i);
             if (c == "\"") result = result + "\\\"";
             else if (c == "\\") result = result + "\\\\";
             else if (c == "\n") result = result + "\\n";
@@ -255,7 +257,14 @@ class JSON {
             else if (c == "\t") result = result + "\\t";
             else if (c == "\b") result = result + "\\b";
             else if (c == "\f") result = result + "\\f";
-            else result = result + c;
+            else if (code < 32) {
+                // RFC 8259: escape remaining control characters as \u00XX
+                int hi = (code / 16) % 16;
+                int lo = code % 16;
+                result = result + "\\u00" + hexDigits.substring(hi, hi + 1) + hexDigits.substring(lo, lo + 1);
+            } else {
+                result = result + c;
+            }
             i = i + 1;
         }
         return result;

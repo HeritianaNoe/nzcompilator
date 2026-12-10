@@ -56,6 +56,11 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::StarEq:        return "*=";
         case TokenType::SlashEq:       return "/=";
         case TokenType::PercentEq:     return "%=";
+        case TokenType::BitOrEq:       return "|=";
+        case TokenType::BitAndEq:      return "&=";
+        case TokenType::BitXorEq:      return "^=";
+        case TokenType::ShlEq:         return "<<=";
+        case TokenType::ShrEq:         return ">>=";
         case TokenType::PlusPlus:      return "++";
         case TokenType::MinusMinus:    return "--";
         case TokenType::BitOr:         return "|";
