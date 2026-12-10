@@ -1,16 +1,63 @@
 #!/usr/bin/env bash
-# Build the per-OS release archive.  Usage: scripts/package-unix.sh <os> <arch> <build-dir> [out-dir]
+# Build the per-OS release archive. Usage: scripts/package-unix.sh <os> <arch> <build-dir> [out-dir]
 #   os   : linux | macos          arch : x64 | arm64
-# Output: <out-dir>/nz-<os>-<arch>.zip   (+ nzc-compiler-<os>-<arch>.zip, nzpkg-manager-<os>-<arch>.zip when present)
+# Output: <out-dir>/nz-<os>-<arch>.zip (+ nzc-compiler-<os>-<arch>.zip, nzpkg-manager-<os>-<arch>.zip when present)
 set -euo pipefail
-OS="$1"; ARCH="$2"; BUILD="$3"; OUT="${4:-dist}"
+
+if [ "$#" -lt 3 ]; then
+  echo "Usage: $0 <os> <arch> <build-dir> [out-dir]" >&2
+  exit 2
+fi
+
+OS="$1"
+ARCH="$2"
+BUILD="$3"
+OUT="${4:-dist}"
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD="$(cd "$BUILD" && pwd)"
+
 VERSION="$(grep -m1 -oE 'VERSION [0-9]+\.[0-9]+\.[0-9]+' "$ROOT/CMakeLists.txt" | cut -d' ' -f2)"
-case "$OS" in linux) SHARED=so ;; macos) SHARED=dylib ;; *) echo "bad os $OS" >&2; exit 2 ;; esac
+if [ -z "$VERSION" ]; then
+  echo "Could not determine version from CMakeLists.txt" >&2
+  exit 1
+fi
+
+case "$OS" in
+  linux)
+    SHARED="so"
+    PTHREAD_FLAG="-lpthread"
+    ;;
+  macos)
+    SHARED="dylib"
+    PTHREAD_FLAG=""
+    ;;
+  *)
+    echo "bad os $OS (expected linux or macos)" >&2
+    exit 2
+    ;;
+esac
+
+case "$ARCH" in
+  x64|arm64) ;;
+  *)
+    echo "bad arch $ARCH (expected x64 or arm64)" >&2
+    exit 2
+    ;;
+esac
+
 CC="${CC:-clang}"
 NAME="nz-$OS-$ARCH"
-STAGE="$(mktemp -d)/$NAME"
-mkdir -p "$STAGE"/{bin,include,runtime,lib,examples,docs,tests} "$STAGE"/libs/{release,debug}/{static,shared}
+TMP_ROOT="$(mktemp -d)"
+STAGE="$TMP_ROOT/$NAME"
+OBJ_DIR="$TMP_ROOT/obj"
+
+cleanup() {
+  rm -rf "$TMP_ROOT"
+}
+trap cleanup EXIT
+
+mkdir -p "$STAGE"/{bin,include,runtime,lib,examples,docs,tests} "$STAGE"/libs/{release,debug}/{static,shared} "$OBJ_DIR"
 
 # compiler + runtime sources (nzc compiles runtime on demand, found at ../runtime)
 cp "$BUILD/nzc" "$STAGE/bin/"
@@ -23,18 +70,34 @@ cp "$ROOT/nzc.json" "$STAGE/"
 
 # libraries: static + shared, release + debug, built natively for THIS os/arch
 for CFG in release debug; do
-  if [ "$CFG" = release ]; then FLAGS="-O2"; else FLAGS="-O0 -g"; fi
-  OBJ="$(mktemp -d)"
-  "$CC" $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" -c "$ROOT/runtime/nz_runtime.c" -o "$OBJ/nz_runtime.o"
-  ar rcs "$STAGE/libs/$CFG/static/libnz_runtime.a" "$OBJ/nz_runtime.o"
-  "$CC" -shared $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" "$ROOT/runtime/nz_runtime.c" -o "$STAGE/libs/$CFG/shared/libnz_runtime.$SHARED" -lpthread
+  if [ "$CFG" = "release" ]; then
+    FLAGS="-O2"
+  else
+    FLAGS="-O0 -g"
+  fi
+  OBJ="$OBJ_DIR/nz_runtime_${CFG}.o"
+  "$CC" $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" -c "$ROOT/runtime/nz_runtime.c" -o "$OBJ"
+  ar rcs "$STAGE/libs/$CFG/static/libnz_runtime.a" "$OBJ"
+  if [ -n "$PTHREAD_FLAG" ]; then
+    "$CC" -shared $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" "$ROOT/runtime/nz_runtime.c" \
+      -o "$STAGE/libs/$CFG/shared/libnz_runtime.$SHARED" "$PTHREAD_FLAG"
+  else
+    "$CC" -shared $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" "$ROOT/runtime/nz_runtime.c" \
+      -o "$STAGE/libs/$CFG/shared/libnz_runtime.$SHARED"
+  fi
 done
 
 # library tests: build and run the runtime test against the release static lib BEFORE packaging
 cp "$ROOT/tests/test_runtime.c" "$STAGE/tests/"
-"$CC" -O1 -UNDEBUG -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" "$STAGE/libs/release/static/libnz_runtime.a" -lpthread -lm -o "$STAGE/tests/test_runtime_bin"
-"$STAGE/tests/test_runtime_bin"
-rm -f "$STAGE/tests/test_runtime_bin"
+TEST_BIN="$TMP_ROOT/test_runtime_bin"
+if [ -n "$PTHREAD_FLAG" ]; then
+  "$CC" -O1 -UNDEBUG -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" \
+    "$STAGE/libs/release/static/libnz_runtime.a" "$PTHREAD_FLAG" -lm -o "$TEST_BIN"
+else
+  "$CC" -O1 -UNDEBUG -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" \
+    "$STAGE/libs/release/static/libnz_runtime.a" -lm -o "$TEST_BIN"
+fi
+"$TEST_BIN"
 
 cat > "$STAGE/install.sh" <<'EOS'
 #!/usr/bin/env bash
@@ -46,6 +109,7 @@ cp -R "$HERE"/. "$PREFIX"/
 echo "Installed to $PREFIX"
 echo "Add to PATH:  export PATH=\"$PREFIX/bin:\$PATH\""
 EOS
+
 cat > "$STAGE/uninstall.sh" <<'EOS'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -54,7 +118,10 @@ PREFIX="${1:-$HOME/.local/nz}"
 rm -rf "$PREFIX"
 echo "Removed $PREFIX"
 EOS
+
 chmod +x "$STAGE/install.sh" "$STAGE/uninstall.sh" "$STAGE/bin/nzc"
+
+CC_VER="$("$CC" --version | head -n 1)"
 
 cat > "$STAGE/manifest.json" <<EOF2
 {
@@ -63,12 +130,16 @@ cat > "$STAGE/manifest.json" <<EOF2
   "os": "$OS",
   "arch": "$ARCH",
   "llvm": "18",
-  "builtWith": "$($CC --version | head -1)",
+  "builtWith": "$CC_VER",
   "components": {
     "compiler": "bin/nzc",
     "runtimeSource": "runtime/nz_runtime.c",
-    "libraries": ["libs/release/static/libnz_runtime.a", "libs/release/shared/libnz_runtime.$SHARED",
-                  "libs/debug/static/libnz_runtime.a", "libs/debug/shared/libnz_runtime.$SHARED"]
+    "libraries": [
+      "libs/release/static/libnz_runtime.a",
+      "libs/release/shared/libnz_runtime.$SHARED",
+      "libs/debug/static/libnz_runtime.a",
+      "libs/debug/shared/libnz_runtime.$SHARED"
+    ]
   },
   "dependencies": {
     "runtime": ["clang (system) or NZ_TOOLCHAIN"],
@@ -82,13 +153,14 @@ OUTABS="$(cd "$OUT" && pwd)"
 ( cd "$(dirname "$STAGE")" && zip -qr "$OUTABS/$NAME.zip" "$NAME" )
 echo "Created $OUT/$NAME.zip"
 
-# compiler-only archive: nzc + runtime sources + standard library (no libs/examples/tests)
+# compiler-only archive (includes libs so manifest.json entries exist)
 CNAME="nzc-compiler-$OS-$ARCH"
-CSTAGE="$(mktemp -d)/$CNAME"
-mkdir -p "$CSTAGE"/{bin,runtime,lib}
+CSTAGE="$TMP_ROOT/$CNAME"
+mkdir -p "$CSTAGE"/{bin,runtime,lib,libs}
 cp "$STAGE/bin/nzc" "$CSTAGE/bin/"
 cp "$STAGE/runtime/"* "$CSTAGE/runtime/"
 cp -R "$STAGE/lib/." "$CSTAGE/lib/"
+cp -R "$STAGE/libs/." "$CSTAGE/libs/"
 cp "$STAGE/nzc.json" "$STAGE/manifest.json" "$STAGE/install.sh" "$STAGE/uninstall.sh" "$CSTAGE/"
 ( cd "$(dirname "$CSTAGE")" && zip -qr "$OUTABS/$CNAME.zip" "$CNAME" )
 echo "Created $OUT/$CNAME.zip"
