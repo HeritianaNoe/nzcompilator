@@ -8,6 +8,42 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+# Invoke native tools through .NET ArgumentList. This preserves each argument as
+# one token (notably "-O2") and avoids PowerShell native-argument re-parsing.
+function Invoke-NativeTool {
+  param(
+    [Parameter(Mandatory=$true)][string]$FilePath,
+    [Parameter(Mandatory=$true)][string[]]$Arguments,
+    [Parameter(Mandatory=$true)][string]$Label
+  )
+
+  $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+  $startInfo.FileName = $FilePath
+  $startInfo.UseShellExecute = $false
+  $startInfo.RedirectStandardOutput = $true
+  $startInfo.RedirectStandardError = $true
+  foreach ($argument in $Arguments) {
+    [void]$startInfo.ArgumentList.Add([string]$argument)
+  }
+
+  $process = [System.Diagnostics.Process]::new()
+  $process.StartInfo = $startInfo
+  if (-not $process.Start()) { throw "Could not start $Label ($FilePath)" }
+
+  # Drain both streams asynchronously to avoid blocking if either pipe fills.
+  $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+  $stderrTask = $process.StandardError.ReadToEndAsync()
+  $process.WaitForExit()
+  $stdout = $stdoutTask.GetAwaiter().GetResult()
+  $stderr = $stderrTask.GetAwaiter().GetResult()
+
+  if ($stdout) { Write-Host $stdout.TrimEnd() }
+  if ($stderr) { Write-Host $stderr.TrimEnd() }
+  if ($process.ExitCode -ne 0) {
+    throw "$Label failed with exit code $($process.ExitCode)"
+  }
+}
+
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $Build = Resolve-Path $Build
 $Toolchain = Resolve-Path $Toolchain
@@ -53,24 +89,33 @@ try {
   foreach ($cfg in "release","debug") {
     $flags = if ($cfg -eq "release") { @("-O2") } else { @("-O0","-g") }
     $obj = Join-Path $tmp "nz_runtime_$cfg.o"
-    & $clang --target=$target @flags "-I$root\runtime" -c "$root\runtime\nz_runtime.c" -o $obj
-    if ($LASTEXITCODE) { throw "compile runtime ($cfg) failed" }
+    $compileArgs = @("--target=$target") + $flags + @(
+      "-I$root\runtime", "-c", "$root\runtime\nz_runtime.c", "-o", $obj
+    )
+    Invoke-NativeTool -FilePath $clang -Arguments $compileArgs -Label "compile runtime ($cfg)"
 
-    & $ar rcs "$stage\libs\$cfg\static\libnz_runtime.a" $obj
-    if ($LASTEXITCODE) { throw "ar ($cfg) failed" }
+    $staticLibrary = "$stage\libs\$cfg\static\libnz_runtime.a"
+    Invoke-NativeTool -FilePath $ar -Arguments @("rcs", $staticLibrary, $obj) -Label "archive runtime ($cfg)"
 
-    & $clang --target=$target -shared @flags "-I$root\runtime" "$root\runtime\nz_runtime.c" `
-        -o "$stage\libs\$cfg\shared\nz_runtime.dll" "-Wl,--out-implib,$stage\libs\$cfg\shared\libnz_runtime.dll.a"
-    if ($LASTEXITCODE) { throw "shared runtime ($cfg) failed" }
+    $sharedLibrary = "$stage\libs\$cfg\shared\nz_runtime.dll"
+    $importLibrary = "$stage\libs\$cfg\shared\libnz_runtime.dll.a"
+    $sharedArgs = @("--target=$target", "-shared") + $flags + @(
+      "-I$root\runtime", "$root\runtime\nz_runtime.c",
+      "-o", $sharedLibrary, "-Wl,--out-implib,$importLibrary"
+    )
+    Invoke-NativeTool -FilePath $clang -Arguments $sharedArgs -Label "shared runtime ($cfg)"
   }
 
   # library test: build + run against the release static library BEFORE packaging
   Copy-Item "$root\tests\test_runtime.c" "$stage\tests\"
   $t = Join-Path $tmp "test_runtime.exe"
-  & $clang --target=$target -O1 -UNDEBUG "-I$root\runtime" "$stage\tests\test_runtime.c" "$stage\libs\release\static\libnz_runtime.a" -o $t
-  if ($LASTEXITCODE) { throw "test_runtime build failed" }
-  & $t
-  if ($LASTEXITCODE) { throw "test_runtime failed" }
+  $testArgs = @(
+    "--target=$target", "-O1", "-UNDEBUG", "-I$root\runtime",
+    "$stage\tests\test_runtime.c", "$stage\libs\release\static\libnz_runtime.a",
+    "-o", $t
+  )
+  Invoke-NativeTool -FilePath $clang -Arguments $testArgs -Label "test_runtime build"
+  Invoke-NativeTool -FilePath $t -Arguments @() -Label "test_runtime"
 
   @'
 param([string]$Prefix = "$env:LOCALAPPDATA\NZ")

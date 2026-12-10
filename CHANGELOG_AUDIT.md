@@ -1,0 +1,52 @@
+## Windows packaging CI fix
+
+- Fixed native-tool argument handling in `scripts/package-windows.ps1`.
+- The Windows packaging script now passes compiler and archiver arguments through
+  `.NET ProcessStartInfo.ArgumentList`, preserving options such as `-O2` as a
+  single argument instead of allowing PowerShell native-command argument
+  re-parsing to split them.
+- Applied the same invocation path to release/debug runtime compilation,
+  static-library creation, shared-library creation, and the runtime test build/run.
+- Verified the runtime C source and `test_runtime.c` locally with Clang on the
+  host toolchain. The Windows `llvm-mingw` packaging job still needs to be
+  confirmed by running GitHub Actions on Windows.
+
+# Audit and correction log
+
+## 2026-12-10
+
+### Lexer
+- Token locations now point to the beginning of each token, including tokens after
+  multiline whitespace/comments and multiline string literals.
+- Malformed numeric exponents such as `12e` and `4.2e+` now return lexer errors
+  instead of being accepted as floating-point literals.
+- Unterminated `/* ...` comments now return a clear lexer error instead of silently
+  reaching end-of-file.
+
+### Control flow
+- `break` is now valid inside `switch` as well as loops.
+- Semantic analysis tracks switch nesting independently from loop nesting.
+- Code generation maintains a dedicated break-target stack, so `break` exits the
+  nearest nested loop or switch while `continue` still targets the nearest loop.
+- Switch case code generation stops emitting statements after a terminating `break`
+  branch, preventing instructions from being appended to a terminated basic block.
+
+### Documentation and release workflow
+- Added three substantial guided `.nz` projects and a syntax reference.
+- Windows and Unix release packaging now include the `docs/` directory.
+
+### Verification performed in this environment
+- Lexer unit tests: passed.
+- Parser unit tests: passed.
+- Semantic analyzer unit tests: passed.
+- Audit regression tests: passed.
+- Runtime C tests: passed.
+- Three new examples: parsed successfully; examples 01 and 02 passed standalone
+  semantic analysis; example 03 passed semantic analysis together with its imported
+  `nz.io`, `nz.json`, and `nz.datetime` library sources.
+
+### Verification limitation
+A complete LLVM Codegen build and end-to-end executable run could not be performed
+in this environment because LLVM 18.1 development files (`LLVMConfig.cmake`) are
+not installed. Run the repository's CMake/CTest and CI workflow with LLVM 18.1.x
+to complete that final verification.
