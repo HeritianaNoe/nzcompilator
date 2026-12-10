@@ -23,6 +23,26 @@ void main() {
     t.push(42);
     write(t.length);
     write("Hello from .nz");
+
+    // Regression: break inside a switch nested in a loop must leave the switch,
+    // not the surrounding loop. Codegen must also stop emitting after the branch.
+    int i = 0;
+    while (i < 3) {
+        switch (i) {
+            case 1:
+                break;
+            default:
+                write(i);
+        }
+        i++;
+    }
+
+    switch (2) {
+        case 2:
+            break;
+        default:
+            write("default");
+    }
 }
 )";
 

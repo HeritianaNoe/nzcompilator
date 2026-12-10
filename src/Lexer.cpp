@@ -73,13 +73,12 @@ bool Lexer::match(char expected) {
 Token Lexer::makeToken(TokenType type, size_t start, size_t end, bool interp) const {
     // column_ is already advanced past the token, so we approximate the start column.
     // For precise diagnostics the parser can refine later.
-    int col = column_ - static_cast<int>(end - start);
-    if (col < 1) col = 1;
-    return Token(type, source_.substr(start, end - start), line_, col, interp);
+    (void)end;
+    return Token(type, source_.substr(start, end - start), tokenLine_, tokenColumn_, interp);
 }
 
 Token Lexer::errorToken(std::string_view msg, size_t /*start*/) const {
-    return Token(TokenType::Error, msg, line_, column_);
+    return Token(TokenType::Error, msg, tokenLine_, tokenColumn_);
 }
 
 void Lexer::skipWhitespaceAndComments() {
@@ -96,11 +95,13 @@ void Lexer::skipWhitespaceAndComments() {
         }
         // /* block comment */
         if (c == '/' && peek(1) == '*') {
+            tokenLine_ = line_; tokenColumn_ = column_;
             advance(); advance(); // consume /*
             while (!(peek() == '*' && peek(1) == '/') && peek() != '\0') {
                 advance();
             }
             if (peek() == '*') { advance(); advance(); } // */
+            else unterminatedComment_ = true;
             continue;
         }
         break;
@@ -153,7 +154,11 @@ Token Lexer::scanNumber(size_t start) {
         isDouble = true;
         advance();
         if (peek() == '+' || peek() == '-') advance();
+        size_t exponentStart = pos_;
         while (std::isdigit(static_cast<unsigned char>(peek()))) advance();
+        if (pos_ == exponentStart) {
+            return errorToken("Invalid exponent: expected at least one digit", start);
+        }
     }
 
     return makeToken(isDouble ? TokenType::DoubleLiteral : TokenType::IntLiteral, start, pos_);
@@ -215,8 +220,13 @@ Token Lexer::nextToken() {
     skipWhitespaceAndComments();
 
     size_t start = pos_;
+    if (!unterminatedComment_) { tokenLine_ = line_; tokenColumn_ = column_; }
     char c = advance();
 
+    if (unterminatedComment_) {
+        unterminatedComment_ = false;
+        return errorToken("Unterminated block comment", start);
+    }
     if (c == '\0') return makeToken(TokenType::Eof, start, pos_);
 
     // Prefixed integers: Bx0101 (binary), Cx9876 (octal) — before identifier scan
@@ -316,10 +326,14 @@ Token Lexer::peekToken() {
     size_t savedPos = pos_;
     int savedLine = line_;
     int savedCol = column_;
+    int savedTokenLine = tokenLine_, savedTokenCol = tokenColumn_;
+    bool savedCommentError = unterminatedComment_;
     Token t = nextToken();
     pos_ = savedPos;
     line_ = savedLine;
     column_ = savedCol;
+    tokenLine_ = savedTokenLine; tokenColumn_ = savedTokenCol;
+    unterminatedComment_ = savedCommentError;
     return t;
 }
 
@@ -327,11 +341,15 @@ Token Lexer::peekSecondToken() {
     size_t savedPos = pos_;
     int savedLine = line_;
     int savedCol = column_;
+    int savedTokenLine = tokenLine_, savedTokenCol = tokenColumn_;
+    bool savedCommentError = unterminatedComment_;
     nextToken();
     Token t = nextToken();
     pos_ = savedPos;
     line_ = savedLine;
     column_ = savedCol;
+    tokenLine_ = savedTokenLine; tokenColumn_ = savedTokenCol;
+    unterminatedComment_ = savedCommentError;
     return t;
 }
 

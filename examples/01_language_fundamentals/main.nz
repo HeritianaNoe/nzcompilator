@@ -1,0 +1,144 @@
+// NZ COMPLETE EXAMPLE 01 — Fundamentals
+// Covers: comments, primitive types, constants, literals, interpolation,
+// arithmetic, comparison, logical/bitwise operators, ternary, switch,
+// if/else, for/while/do-while, arrays, indexing, methods, break/continue,
+// functions, return values and recursion.
+
+int square(int value) {
+    return value * value;
+}
+
+int factorial(int n) {
+    if (n <= 1) return 1;
+    return n * factorial(n - 1);
+}
+
+bool isEven(int value) {
+    return value % 2 == 0;
+}
+
+void showArray(int[] values) {
+    write("Array length = {values.length}");
+    for (int i = 0; i < values.length; i++) {
+        write("  values[{i}] = {values[i]}");
+    }
+}
+
+void main() {
+    write("========== NZ / EXAMPLE 01 ==========");
+
+    // 1. Primitive types and constants
+    int age = 21;
+    double average = 17.5;
+    bool active = true;
+    string name = "Aina";
+    const int LIMIT = 10;
+
+    write("name={name}, age={age}, average={average}, active={active}");
+    write("limit={LIMIT}");
+
+    // 2. Numeric formats accepted by the lexer
+    int decimalValue = 42;
+    int hexValue = 0x2A;
+    int binaryValue = Bx101010;
+    int octalValue = Cx52;
+    write("number formats: {decimalValue}, {hexValue}, {binaryValue}, {octalValue}");
+
+    // 3. Arithmetic and compound assignment
+    int total = 10 + 5 * 2;
+    total += 3;
+    total -= 1;
+    total *= 2;
+    total /= 2;
+    total %= 7;
+    write("arithmetic result = {total}");
+    write("square(9) = {square(9)}");
+    write("factorial(5) = {factorial(5)}");
+
+    // 4. Comparisons, boolean logic and ternary expression
+    bool condition = age >= 18 && active;
+    bool alternative = age < 13 || age > 60;
+    bool inverted = !active;
+    string status = condition ? "accepted" : "rejected";
+    write("condition={condition}, alternative={alternative}, not-active={inverted}");
+    write("status={status}");
+
+    // 5. Bitwise and shift operators
+    int flags = 0x0F;
+    int mask = 0x03;
+    write("bitwise OR = {flags | mask}");
+    write("bitwise AND = {flags & mask}");
+    write("bitwise XOR = {flags ^ mask}");
+    write("bitwise NOT = {~mask}");
+    write("left shift = {mask << 2}");
+    write("right shift = {flags >> 1}");
+    flags |= mask;
+    flags &= 15;
+    flags ^= 1;
+    flags <<= 1;
+    flags >>= 1;
+    write("updated flags = {flags}");
+
+    // 6. Branching: if / else-if / else and switch
+    if (age < 13) {
+        write("child");
+    } else if (age < 18) {
+        write("teenager");
+    } else {
+        write("adult");
+    }
+
+    switch (age) {
+        case 18:
+            write("just became an adult");
+            break;
+        case 21:
+            write("twenty-one");
+            break;
+        default:
+            write("another age");
+    }
+
+    // 7. Arrays, push, remove, indexing and for-each
+    int[] scores = [12, 15, 18, 20];
+    scores.push(16);
+    scores[0] = 14;
+    showArray(scores);
+    scores.remove(1);
+    write("after remove: {scores.length} values");
+
+    int sum = 0;
+    for (int score : scores) {
+        sum += score;
+    }
+    write("sum={sum}, average={sum / scores.length}");
+
+    // 8. while, do-while, continue and break
+    int countdown = 3;
+    while (countdown > 0) {
+        write("while: {countdown}");
+        countdown--;
+    }
+
+    int once = 0;
+    do {
+        write("do-while executes at least once");
+        once++;
+    } while (once < 1);
+
+    for (int i = 0; i < 10; i++) {
+        if (i % 2 == 0) continue;
+        if (i > 5) break;
+        write("odd number = {i}");
+    }
+
+    // 9. Postfix and prefix increment/decrement
+    int counter = 1;
+    counter++;
+    ++counter;
+    counter--;
+    --counter;
+    write("counter={counter}");
+
+    write("========== END EXAMPLE 01 ==========");
+}

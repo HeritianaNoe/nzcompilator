@@ -66,6 +66,7 @@ cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"
 cp -R "$ROOT/lib/." "$STAGE/lib/"
 cp -R "$ROOT/examples/." "$STAGE/examples/"
 cp "$ROOT/README.md" "$ROOT/CHANGELOG_AUDIT.md" "$STAGE/docs/" 2>/dev/null || true
+if [ -d "$ROOT/docs" ]; then cp -R "$ROOT/docs/." "$STAGE/docs/"; fi
 cp "$ROOT/nzc.json" "$STAGE/"
 
 # libraries: static + shared, release + debug, built natively for THIS os/arch

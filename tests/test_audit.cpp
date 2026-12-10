@@ -40,6 +40,12 @@ int main() {
     // A2: assignment to const stays an error
     expect(errorsMatching("void main() { const int x = 5; x = 6; }", "const") == 1, "A2 const assignment rejected");
 
+    // A3: break is valid in a switch, but not at top level of a function.
+    expect(errorsMatching("void main() { switch (1) { case 1: break; default: break; } }", "break") == 0,
+           "A3 break accepted inside switch");
+    expect(errorsMatching("void main() { break; }", "break") == 1,
+           "A3 break rejected outside loop/switch");
+
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";
     return 0;

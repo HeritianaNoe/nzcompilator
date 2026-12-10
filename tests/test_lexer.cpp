@@ -136,6 +136,34 @@ void main() {
         assert(lx3.nextToken().type == TokenType::Ident);
     }
 
+
+    // Regression: token locations refer to the token start, including multiline input.
+    {
+        Lexer lx("\n\n  int value;\n  \"first\\nsecond\"");
+        Token kw = lx.nextToken();
+        Token id = lx.nextToken();
+        Token semi = lx.nextToken();
+        Token str = lx.nextToken();
+        assert(kw.line == 3 && kw.column == 3);
+        assert(id.line == 3 && id.column == 7);
+        assert(semi.line == 3 && semi.column == 12);
+        assert(str.line == 4 && str.column == 3);
+    }
+
+    // Regression: malformed exponents and unterminated block comments are errors.
+    {
+        Lexer lx("12e 4.2e+");
+        assert(lx.nextToken().type == TokenType::Error);
+        assert(lx.nextToken().type == TokenType::Error);
+    }
+    {
+        Lexer lx("/* never closed");
+        Token bad = lx.nextToken();
+        assert(bad.type == TokenType::Error);
+        assert(bad.lexeme == "Unterminated block comment");
+        assert(bad.line == 1 && bad.column == 1);
+    }
+
     std::cout << "\n✅ All lexer unit tests passed (" << tokens.size() << " tokens).\n";
     return 0;
 }

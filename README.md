@@ -15,34 +15,38 @@ Two downloads from GitHub Actions (artifacts):
 | `nzc-windows-x64` | `nzc.exe`, `runtime\`, `lib\`, `examples\` (small) |
 | `nzc-toolchain-windows-x64` | `toolchain\` = clang + lld + Windows CRT (llvm-mingw) |
 
-Unzip both into the **same folder** (so that `toolchain\` sits next to `nzc.exe`). No LLVM or
-Visual Studio installation is required.
+Extract both archives so the `toolchain\` folder is beside the `bin\` folder.
+From the `nz-windows-x64` folder, run `install.ps1` to add `bin\` to your user PATH,
+or invoke `bin\nzc.exe` directly. No LLVM or Visual Studio installation is required.
 
 ```bat
-nzc.exe examples\hello -o hello.exe
-nzc.exe examples\arrays -o arrays.exe
-nzc.exe examples\loops -o loops.exe
-nzc.exe examples\conditions -o conditions.exe
-nzc.exe examples\class -o class.exe
-nzc.exe examples\interface -o interface.exe
-nzc.exe examples\struct -o struct.exe
-nzc.exe examples\import -o import.exe
-nzc.exe examples\showcase -o showcase.exe
-nzc.exe examples\break_continue -o break_continue.exe
-nzc.exe examples\exceptions -o exceptions.exe
-nzc.exe examples\strings -o strings.exe
-nzc.exe examples\math_demo -o math_demo.exe
-nzc.exe examples\demo -o demo.exe
-nzc.exe examples\file -o file.exe
-nzc.exe examples\console_input -o console_input.exe
-nzc.exe examples\threads -o threads.exe
-nzc.exe examples\lock -o lock.exe
-nzc.exe examples\datetime -o datetime.exe
-nzc.exe examples\nullable -o nullable.exe
-nzc.exe examples\numbers -o numbers.exe
+bin\nzc.exe examples\hello -o hello.exe
+bin\nzc.exe examples\arrays -o arrays.exe
+bin\nzc.exe examples\loops -o loops.exe
+bin\nzc.exe examples\conditions -o conditions.exe
+bin\nzc.exe examples\class -o class.exe
+bin\nzc.exe examples\interface -o interface.exe
+bin\nzc.exe examples\struct -o struct.exe
+bin\nzc.exe examples\import -o import.exe
+bin\nzc.exe examples\showcase -o showcase.exe
+bin\nzc.exe examples\break_continue -o break_continue.exe
+bin\nzc.exe examples\exceptions -o exceptions.exe
+bin\nzc.exe examples\strings -o strings.exe
+bin\nzc.exe examples\math_demo -o math_demo.exe
+bin\nzc.exe examples\demo -o demo.exe
+bin\nzc.exe examples\file -o file.exe
+bin\nzc.exe examples\console_input -o console_input.exe
+bin\nzc.exe examples\threads -o threads.exe
+bin\nzc.exe examples\lock -o lock.exe
+bin\nzc.exe examples\datetime -o datetime.exe
+bin\nzc.exe examples\nullable -o nullable.exe
+bin\nzc.exe examples\numbers -o numbers.exe
 
 
-nzc.exe examples\hello -run
+bin\nzc.exe examples\01_language_fundamentals -o example01.exe -run
+bin\nzc.exe examples\02_object_oriented -o example02.exe -run
+bin\nzc.exe examples\03_real_world_project -o example03.exe -run
+bin\nzc.exe examples\hello -run
 ```
 
 The toolchain zip is downloaded once and can be shared by several versions of `nzc.exe`
@@ -141,6 +145,30 @@ password storage, authentication, digital signatures, encryption, or secrets.
 sample utility, not a secure random-token generator. NZ currently needs a
 cryptographic runtime backend (for example SHA-256/HMAC and an operating-system
 CSPRNG) before this package can offer production cryptography.
+
+## Learning examples
+
+Three guided, comprehensive projects are included:
+
+| Example | Main topics |
+|---------|-------------|
+| `examples/01_language_fundamentals` | Types, literals, operators, conditions, switch, loops, arrays, functions |
+| `examples/02_object_oriented` | Interfaces, abstract classes, inheritance, constructors, methods, structs, polymorphism |
+| `examples/03_real_world_project` | Package imports, JSON, files, exceptions, strings, date/time, application workflow |
+
+Compile and run them from the repository root:
+
+```bash
+nzc examples/01_language_fundamentals -o example01 -run
+nzc examples/02_object_oriented -o example02 -run
+nzc examples/03_real_world_project -o example03 -run
+```
+
+On Windows replace `nzc` with `nzc.exe` and use `.exe` output names if desired.
+The third example writes `nz-project-report.txt` in the current working directory.
+
+For the complete syntax inventory and the current implementation boundaries, see
+[`docs/SYNTAX_REFERENCE.md`](docs/SYNTAX_REFERENCE.md).
 
 ## Pipeline
 

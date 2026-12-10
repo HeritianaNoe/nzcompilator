@@ -103,6 +103,11 @@ private:
         int tryDepth = 0;
     };
     std::vector<LoopCtx> loopStack_;
+    struct BreakCtx {
+        llvm::BasicBlock* breakBB = nullptr;
+        int tryDepth = 0;
+    };
+    std::vector<BreakCtx> breakStack_;
 
     // Nested try depth in the current function (for cleanup on return)
     int tryDepth_ = 0;

@@ -42,6 +42,7 @@ try {
   Copy-Item -Recurse "$root\lib\*" "$stage\lib\"
   Copy-Item -Recurse "$root\examples\*" "$stage\examples\"
   Copy-Item "$root\README.md","$root\CHANGELOG_AUDIT.md" "$stage\docs\" -ErrorAction SilentlyContinue
+  if (Test-Path "$root\docs") { Copy-Item -Recurse "$root\docs\*" "$stage\docs\" }
   Copy-Item "$root\nzc.json" "$stage\"
 
   # libraries built with the SAME toolchain nzc uses (llvm-mingw, x86_64-w64-windows-gnu)

@@ -1,0 +1,130 @@
+// NZ COMPLETE EXAMPLE 03 — Mini application / project workflow
+// Covers: package imports, standard library JSON and IO, functions,
+// globals, file operations, JSON parse/stringify, arrays, string methods,
+// exceptions, try/catch/throw, Date/Time, and reusable module structure.
+//
+// Run from the compiler distribution root so that lib/nz/ is discoverable.
+
+import nz.json;
+import nz.io;
+import nz.datetime;
+
+int nextId = 1;
+
+class Task {
+    int id;
+    string title;
+    bool done;
+
+    Task(int id, string title, bool done) {
+        this.id = id;
+        this.title = title;
+        this.done = done;
+    }
+
+    string label() {
+        string state = this.done ? "DONE" : "TODO";
+        return "#{this.id} [{state}] {this.title}";
+    }
+
+    void complete() {
+        this.done = true;
+    }
+}
+
+void requireTitle(string title) {
+    if (title.trim().isEmpty) {
+        throw "Task title must not be empty";
+    }
+}
+
+string createTask(string title) {
+    requireTitle(title);
+    string result = "#{nextId} [TODO] {title.trim()}";
+    nextId++;
+    return result;
+}
+
+void printTasks(string[] tasks) {
+    write("--- TASK LIST ---");
+    for (string task : tasks) {
+        write(task);
+    }
+}
+
+string makeJsonPreview() {
+    string raw = "{\"application\":\"NZ Tasks\",\"version\":1,\"active\":true}";
+    JsonValue parsed = JSON.parse(raw);
+    string appName = parsed.get("application").asString();
+    int version = parsed.get("version").asInt();
+    bool active = parsed.get("active").asBool();
+
+    write("JSON application={appName}");
+    write("JSON version={version}, active={active}");
+    return JSON.stringify(parsed);
+}
+
+void saveReport(string path, string content) {
+    File report = File(path);
+    report.writeAsString(content, FileMode.Write);
+    if (!report.isExists()) {
+        throw "Unable to create report file";
+    }
+}
+
+void main() {
+    write("========== NZ / EXAMPLE 03 ==========");
+
+    string[] tasks = [];
+    tasks.push(createTask("Read the NZ syntax guide"));
+    tasks.push(createTask("Compile the three examples"));
+    tasks.push(createTask("Run the application"));
+
+    // Complete one task and display the updated state.
+    tasks[1] = "#2 [DONE] Compile the three examples";
+    printTasks(tasks);
+
+    // Class instance and methods.
+    Task sample = Task(99, "Review object-oriented syntax", false);
+    sample.complete();
+    write(sample.label());
+
+    // Validate input and catch an application-level exception.
+    try {
+        string invalid = createTask("   ");
+        write(invalid);
+    } catch (string errorMessage) {
+        write("Validation caught: {errorMessage}");
+    }
+
+    // Standard JSON library.
+    string jsonText = makeJsonPreview();
+    write("JSON output: {jsonText}");
+
+    // File I/O: create, write, read and inspect.
+    string reportText = "NZ project report\nTasks created: {tasks.length}\n{jsonText}";
+    try {
+        saveReport("nz-project-report.txt", reportText);
+        File report = File("nz-project-report.txt");
+        string loaded = report.readAsString();
+        write("--- FILE CONTENT ---");
+        write(loaded);
+        write("file size={report.size()} bytes");
+    } catch (string fileError) {
+        write("File operation failed: {fileError}");
+    }
+
+    // Date/time standard library.
+    Date today = Date.now();
+    Time now = Time.now();
+    write("Date: {today}");
+    write("Time: {now}");
+
+    // String operations and conversions.
+    string phrase = "  NZ compiler workflow  ";
+    write("trimmed: {phrase.trim()}");
+    write("uppercase: {phrase.toUpperCase()}");
+    write("task count as text: {toString(tasks.length)}");
+
+    write("========== END EXAMPLE 03 ==========");
+}

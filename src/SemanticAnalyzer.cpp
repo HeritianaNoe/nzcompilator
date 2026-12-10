@@ -667,8 +667,8 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             break;
         }
         case StmtKind::Break: {
-            if (loopDepth_ <= 0) {
-                error(stmt->location, "'break' used outside of a loop");
+            if (loopDepth_ <= 0 && switchDepth_ <= 0) {
+                error(stmt->location, "'break' used outside of a loop or switch");
             }
             break;
         }
@@ -704,10 +704,12 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         case StmtKind::Switch: {
             auto* s = static_cast<SwitchStmt*>(stmt);
             analyzeExpr(s->condition.get());
+            ++switchDepth_;
             for (auto& c : s->cases) {
                 if (c.value) analyzeExpr(c.value.get());
                 for (auto& st : c.body) analyzeStmt(st.get());
             }
+            --switchDepth_;
             break;
         }
         default:

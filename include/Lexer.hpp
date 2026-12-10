@@ -26,6 +26,9 @@ private:
     size_t pos_ = 0;
     int line_ = 1;
     int column_ = 1;
+    int tokenLine_ = 1;
+    int tokenColumn_ = 1;
+    bool unterminatedComment_ = false;
 
     // Keyword lookup
     static const std::unordered_map<std::string_view, TokenType> keywords_;

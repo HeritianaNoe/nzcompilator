@@ -780,6 +780,7 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
     auto* afterBB = llvm::BasicBlock::Create(*context_, "do.after", currentFn_);
 
     loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
+    breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(bodyBB);
     builder_->SetInsertPoint(bodyBB);
@@ -793,12 +794,14 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
 
     builder_->SetInsertPoint(afterBB);
     loopStack_.pop_back();
+    breakStack_.pop_back();
 }
 
 // switch: first matching case runs, then control leaves the switch (no fall-through).
 void Codegen::genSwitch(SwitchStmt* sw) {
     llvm::Value* cond = genExpr(sw->condition.get());
     auto* endBB = llvm::BasicBlock::Create(*context_, "switch.end", currentFn_);
+    breakStack_.push_back({endBB, tryDepth_});
 
     std::vector<llvm::BasicBlock*> bodies;
     int defaultIdx = -1;
@@ -823,10 +826,14 @@ void Codegen::genSwitch(SwitchStmt* sw) {
 
     for (size_t i = 0; i < sw->cases.size(); ++i) {
         builder_->SetInsertPoint(bodies[i]);
-        for (auto& st : sw->cases[i].body) genStmt(st.get());
+        for (auto& st : sw->cases[i].body) {
+            if (builder_->GetInsertBlock()->getTerminator()) break;
+            genStmt(st.get());
+        }
         if (!builder_->GetInsertBlock()->getTerminator()) builder_->CreateBr(endBB);
     }
     builder_->SetInsertPoint(endBB);
+    breakStack_.pop_back();
 }
 
 void Codegen::genIf(IfStmt* i) {
@@ -862,6 +869,7 @@ void Codegen::genWhile(WhileStmt* w) {
     auto* afterBB = llvm::BasicBlock::Create(*context_, "while.after", currentFn_);
 
     loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
+    breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(condBB);
 
@@ -878,6 +886,7 @@ void Codegen::genWhile(WhileStmt* w) {
 
     builder_->SetInsertPoint(afterBB);
     loopStack_.pop_back();
+    breakStack_.pop_back();
 }
 
 void Codegen::genFor(ForStmt* f) {
@@ -889,6 +898,7 @@ void Codegen::genFor(ForStmt* f) {
     auto* afterBB = llvm::BasicBlock::Create(*context_, "for.after", currentFn_);
 
     loopStack_.push_back({incrBB, afterBB, tryDepth_});  // continue → incr, break → after
+    breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(condBB);
 
@@ -917,6 +927,7 @@ void Codegen::genFor(ForStmt* f) {
 
     builder_->SetInsertPoint(afterBB);
     loopStack_.pop_back();
+    breakStack_.pop_back();
 }
 
 void Codegen::emitTryEnds(int count) {
@@ -942,9 +953,9 @@ void Codegen::genReturn(ReturnStmt* r) {
 }
 
 void Codegen::genBreak(BreakStmt* /*b*/) {
-    if (loopStack_.empty()) return;
-    emitTryEnds(tryDepth_ - loopStack_.back().tryDepth);
-    builder_->CreateBr(loopStack_.back().breakBB);
+    if (breakStack_.empty()) return;
+    emitTryEnds(tryDepth_ - breakStack_.back().tryDepth);
+    builder_->CreateBr(breakStack_.back().breakBB);
 }
 
 void Codegen::genContinue(ContinueStmt* /*c*/) {
