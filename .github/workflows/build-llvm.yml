@@ -1,4 +1,4 @@
-name: Build NZ Compiler (Windows .exe + Linux)
+name: Build NZ Compiler (Windows + Linux + macOS)
 
 on:
   push:
@@ -185,7 +185,7 @@ jobs:
   # macOS (produces nzc + runtime; .dylib packaging for shared runtime)
   # ---------------------------------------------------------------------------
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -194,13 +194,16 @@ jobs:
         run: |
           brew update
           brew install llvm@18 ninja cmake
-          echo "LLVM_DIR=$(brew --prefix llvm@18)/lib/cmake/llvm" >> "$GITHUB_ENV"
-          echo "$(brew --prefix llvm@18)/bin" >> "$GITHUB_PATH"
+          LLVM_PREFIX="$(brew --prefix llvm@18)"
+          echo "LLVM_DIR=${LLVM_PREFIX}/lib/cmake/llvm" >> "$GITHUB_ENV"
+          echo "LLVM_PREFIX=${LLVM_PREFIX}" >> "$GITHUB_ENV"
+          echo "${LLVM_PREFIX}/bin" >> "$GITHUB_PATH"
 
       - name: Build nzc and tests
         run: |
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release \
-            -DLLVM_DIR="${LLVM_DIR}"
+            -DLLVM_DIR="${LLVM_DIR}" \
+            -DCMAKE_PREFIX_PATH="${LLVM_PREFIX}"
           cmake --build build -j"$(sysctl -n hw.ncpu)"
 
       - name: Run unit tests
