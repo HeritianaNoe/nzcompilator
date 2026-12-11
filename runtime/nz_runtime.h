@@ -122,3 +122,27 @@ typedef struct {
 }
 #endif
 #endif
+
+/* ---- Additional string methods ---- */
+bool        nz_str_contains(const char* s, const char* needle);
+char*       nz_str_replace(const char* s, const char* from, const char* to);
+char*       nz_str_replace_all(const char* s, const char* from, const char* to);
+NzStrArray* nz_str_split(const char* s, const char* delim);
+char*       nz_str_join(NzStrArray* parts, const char* delim);
+char*       nz_str_pad_left(const char* s, int32_t width, const char* pad);
+char*       nz_str_pad_right(const char* s, int32_t width, const char* pad);
+char*       nz_str_repeat(const char* s, int32_t times);
+
+/* ---- Simple Regex (POSIX-like basic) ---- */
+typedef struct NzRegex NzRegex;
+NzRegex*    nz_regex_compile(const char* pattern);
+void        nz_regex_free(NzRegex* re);
+bool        nz_regex_matches(NzRegex* re, const char* text);
+bool        nz_regex_find(NzRegex* re, const char* text);
+NzStrArray* nz_regex_split(NzRegex* re, const char* text);
+char*       nz_regex_replace(NzRegex* re, const char* text, const char* replacement);
+
+/* ---- DateTime helpers ---- */
+char*       nz_dt_format(int32_t y, int32_t m, int32_t d, int32_t h, int32_t mi, int32_t s, const char* fmt);
+int32_t*    nz_dt_parse(const char* text, const char* fmt); /* returns 6 ints or null */
+int32_t     nz_tz_offset_minutes(void); /* local offset from UTC */

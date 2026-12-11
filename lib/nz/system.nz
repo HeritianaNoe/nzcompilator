@@ -64,7 +64,6 @@ class Date {
     Date minusDays(int n) => this.plusDays(-n);
     Date plusWeeks(int n) => this.plusDays(n * 7);
     Date minusWeeks(int n) => this.plusDays(-n * 7);
-    // 31 January + 1 month = last day of February
     Date plusMonths(int n) {
         int total = this.year * 12 + (this.month - 1) + n;
         int y = total / 12;
@@ -79,6 +78,35 @@ class Date {
     bool isAfter(Date o) => nzToDays(this.year, this.month, this.day) > nzToDays(o.year, o.month, o.day);
 
     string toString() => "{this.year}-{nzPad2(this.month)}-{nzPad2(this.day)}";
+
+    // Formatting
+    string format(string fmt) {
+        string out = "";
+        int i = 0;
+        while (i < fmt.length) {
+            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
+                out = out + "{this.year}";
+                i = i + 4;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
+                out = out + nzPad2(this.month);
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
+                out = out + nzPad2(this.day);
+                i = i + 2;
+            } else {
+                out = out + fmt.substring(i, i+1);
+                i = i + 1;
+            }
+        }
+        return out;
+    }
+
+    static Date parse(string text) {
+        // expects yyyy-MM-dd
+        string[] parts = text.split("-");
+        if (parts.length < 3) throw "DateTimeException: cannot parse '{text}'";
+        return Date(parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2]));
+    }
 }
 
 class Time {
@@ -103,11 +131,31 @@ class Time {
     int getMinute() => this.minute;
     int getSecond() => this.second;
 
-    // HH:MM, with :SS only when seconds are not zero
     string toString() {
         string s = "{nzPad2(this.hour)}:{nzPad2(this.minute)}";
         if (this.second != 0) { s = s + ":" + nzPad2(this.second); }
         return s;
+    }
+
+    string format(string fmt) {
+        string out = "";
+        int i = 0;
+        while (i < fmt.length) {
+            if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
+                out = out + nzPad2(this.hour);
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
+                out = out + nzPad2(this.minute);
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
+                out = out + nzPad2(this.second);
+                i = i + 2;
+            } else {
+                out = out + fmt.substring(i, i+1);
+                i = i + 1;
+            }
+        }
+        return out;
     }
 }
 
@@ -128,4 +176,106 @@ class DateTime {
     Time getTime() => this.time;
 
     string toString() => "{this.date.toString()} {this.time.toString()}";
+
+    string format(string fmt) {
+        string out = "";
+        int i = 0;
+        while (i < fmt.length) {
+            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
+                out = out + "{this.date.getYear()}";
+                i = i + 4;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
+                out = out + nzPad2(this.date.getMonth());
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
+                out = out + nzPad2(this.date.getDay());
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
+                out = out + nzPad2(this.time.getHour());
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
+                out = out + nzPad2(this.time.getMinute());
+                i = i + 2;
+            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
+                out = out + nzPad2(this.time.getSecond());
+                i = i + 2;
+            } else {
+                out = out + fmt.substring(i, i+1);
+                i = i + 1;
+            }
+        }
+        return out;
+    }
+
+    static DateTime parse(string text) {
+        // supports "yyyy-MM-dd" or "yyyy-MM-dd HH:mm:ss"
+        string[] main = text.split(" ");
+        string[] dp = main[0].split("-");
+        if (dp.length < 3) throw "DateTimeException: cannot parse '{text}'";
+        int h = 0; int mi = 0; int s = 0;
+        if (main.length > 1) {
+            string[] tp = main[1].split(":");
+            if (tp.length > 0) h = parseInt(tp[0]);
+            if (tp.length > 1) mi = parseInt(tp[1]);
+            if (tp.length > 2) s = parseInt(tp[2]);
+        }
+        return DateTime(parseInt(dp[0]), parseInt(dp[1]), parseInt(dp[2]), h, mi, s);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Regex — simple pattern matcher (* = any sequence, ? = one char, . = any)
+// ---------------------------------------------------------------------------
+class Regex {
+    string pattern;
+
+    Regex(string pattern) {
+        this.pattern = pattern;
+    }
+
+    bool matches(string text) {
+        return nzSimpleMatch(this.pattern, text);
+    }
+
+    bool find(string text) {
+        for (int i = 0; i <= text.length; i = i + 1) {
+            if (nzSimpleMatch(this.pattern, text.substring(i))) return true;
+        }
+        return false;
+    }
+
+    string replace(string text, string replacement) {
+        if (this.matches(text)) return replacement;
+        return text;
+    }
+
+    string toString() => "Regex(\"{this.pattern}\")";
+}
+
+// Simple recursive matcher implemented in NZ
+bool nzSimpleMatch(string pat, string text) {
+    int pi = 0;
+    int ti = 0;
+    while (pi < pat.length && ti < text.length) {
+        string pc = pat.substring(pi, pi + 1);
+        if (pc == "*") {
+            // skip consecutive *
+            while (pi < pat.length && pat.substring(pi, pi + 1) == "*") pi = pi + 1;
+            if (pi >= pat.length) return true;
+            string rest = pat.substring(pi);
+            for (int k = ti; k <= text.length; k = k + 1) {
+                if (nzSimpleMatch(rest, text.substring(k))) return true;
+            }
+            return false;
+        }
+        string tc = text.substring(ti, ti + 1);
+        if (pc == "?" || pc == "." || pc == tc) {
+            pi = pi + 1;
+            ti = ti + 1;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.length && pat.substring(pi, pi + 1) == "*") pi = pi + 1;
+    return pi >= pat.length && ti >= text.length;
 }

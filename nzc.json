@@ -11,7 +11,8 @@
     "security": "lib/nz/security.nz",
     "io": "lib/nz/io.nz",
     "system": "lib/nz/system.nz",
-    "exception": "lib/nz/exception.nz"
+    "exception": "lib/nz/exception.nz",
+    "collections": "lib/nz/collections.nz"
   },
   "importStyle": "java"
 }

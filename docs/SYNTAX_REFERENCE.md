@@ -229,3 +229,29 @@ Toolchain discovery order and configuration are described by `nzc --help`:
   Prefer the regression tests and runnable examples as the executable specification.
 - The CI workflow builds with LLVM 18.1.x, runs CTest, compiles/runs examples, and verifies
   packaged archives. A local build requires a compatible LLVM development installation.
+
+## 11. Recent standard library additions (2026-12)
+
+### String methods (additional)
+- `contains(string)` → bool
+- `replace(string from, string to)` → string (first occurrence)
+- `replaceAll(string from, string to)` → string
+- `split(string delim)` → string[]
+- `padLeft(int width, string pad = " ")` → string
+- `padRight(int width, string pad = " ")` → string
+- `repeat(int times)` → string
+
+### nz.collections
+Concrete (non-generic) collections until language generics land:
+- `ListInt` / `ListString` — add, get, set, removeAt, pop, contains, indexOf, toArray, toString, join (ListString)
+- `MapStringInt` / `MapStringString` — put, get, getOrDefault, containsKey, remove, keySet, clear
+
+Import: `import nz.collections;`
+
+### nz.system enhancements
+- `Date.format(string fmt)`, `Date.parse(string)`
+- `DateTime.format(string fmt)`, `DateTime.parse(string)`
+- Supported tokens: `yyyy`, `MM`, `dd`, `HH`, `mm`, `ss`
+- `Regex(pattern)` with `matches`, `find`, `replace` (supports `*`, `?`, `.`)
+
+Full `List<T>` / `Map<K,V>` and function generics remain on the roadmap (parser + semantic + codegen work).

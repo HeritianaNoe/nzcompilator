@@ -1,0 +1,54 @@
+// collections/main.nz — ListInt, ListString, MapStringInt, MapStringString
+import nz.collections;
+
+void main() {
+    write("=== ListInt ===");
+    ListInt nums = ListInt();
+    nums.add(10);
+    nums.add(20);
+    nums.push(30);
+    write("size = {nums.size()}");
+    write("toString = {nums.toString()}");
+    write("contains 20? {nums.contains(20)}");
+    write("indexOf 30 = {nums.indexOf(30)}");
+    nums.set(1, 99);
+    write("after set = {nums.toString()}");
+    write("pop = {nums.pop()}");
+    write("after pop = {nums.toString()}");
+
+    write("");
+    write("=== ListString ===");
+    ListString names = ListString();
+    names.add("Aina");
+    names.add("Heritiana");
+    names.add("Noé");
+    write(names.toString());
+    write("join = {names.join(\" | \")}");
+    write("contains Aina? {names.contains(\"Aina\")}");
+
+    write("");
+    write("=== MapStringInt ===");
+    MapStringInt ages = MapStringInt();
+    ages.put("Aina", 18);
+    ages.put("Heritiana", 25);
+    ages.put("Noé", 22);
+    write(ages.toString());
+    write("Aina age = {ages.get(\"Aina\")}");
+    write("getOrDefault missing = {ages.getOrDefault(\"X\", -1)}");
+    ages.put("Aina", 19); // update
+    write("after update = {ages.toString()}");
+    ages.remove("Noé");
+    write("after remove = {ages.toString()}");
+
+    write("");
+    write("=== MapStringString ===");
+    MapStringString cfg = MapStringString();
+    cfg.put("host", "localhost");
+    cfg.put("port", "8080");
+    cfg.put("lang", "mg");
+    write(cfg.toString());
+    write("host = {cfg.get(\"host\")}");
+
+    write("");
+    write("collections example done");
+}

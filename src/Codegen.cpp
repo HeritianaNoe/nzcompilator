@@ -156,6 +156,14 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_contains", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_str_replace", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
+    declare("nz_str_replace_all", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
+    declare("nz_str_split", llvm::FunctionType::get(ptrTy(), {i8p, i8p}, false));
+    declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
+    declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
+    declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, i32}, false));
+    declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
                           "nz_str_ends_with", "nz_int_array_is_empty"})
         module_->getFunction(n)->addRetAttr(llvm::Attribute::ZExt);
@@ -2023,6 +2031,24 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return builder_->CreateCall(module_->getFunction("nz_str_is_empty"), {obj}, "str.empty");
             if (method == "length" && c->args.empty())
                 return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
+            if (method == "contains" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_contains"), {obj, sarg(0)}, "cont");
+            if (method == "replace" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_replace"), {obj, sarg(0), sarg(1)}, "repl");
+            if (method == "replaceAll" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_replace_all"), {obj, sarg(0), sarg(1)}, "repla");
+            if (method == "split" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_split"), {obj, sarg(0)}, "split");
+            if (method == "padLeft" && c->args.size() >= 1) {
+                llvm::Value* pad = c->args.size() >= 2 ? sarg(1) : builder_->CreateGlobalStringPtr(" ");
+                return builder_->CreateCall(module_->getFunction("nz_str_pad_left"), {obj, iarg(0), pad}, "padl");
+            }
+            if (method == "padRight" && c->args.size() >= 1) {
+                llvm::Value* pad = c->args.size() >= 2 ? sarg(1) : builder_->CreateGlobalStringPtr(" ");
+                return builder_->CreateCall(module_->getFunction("nz_str_pad_right"), {obj, iarg(0), pad}, "padr");
+            }
+            if (method == "repeat" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_repeat"), {obj, iarg(0)}, "rep");
         }
 
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
