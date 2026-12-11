@@ -43,8 +43,8 @@ body uses braces.
 
 ## 3. Literals and strings
 
-Supported literal forms include decimal integers, hexadecimal `0x2A`, binary `Bx101010`,
-octal `Cx52`, decimal floating-point numbers (including exponent notation), `true`,
+Supported literal forms include decimal integers, hexadecimal `2Ah`, binary `101010b`,
+octal `52o`, decimal floating-point numbers (including exponent notation), `true`,
 `false`, `null`, and single- or double-quoted strings.
 
 Strings can interpolate expressions using `{...}`:

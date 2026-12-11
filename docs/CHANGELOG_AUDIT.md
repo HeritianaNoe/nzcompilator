@@ -61,7 +61,7 @@ Validation against supplied CI logs:
 - Runtime C tests: passed.
 - Three new examples: parsed successfully; examples 01 and 02 passed standalone
   semantic analysis; example 03 passed semantic analysis together with its imported
-  `nz.io`, `nz.json`, and `nz.datetime` library sources.
+  `nz.io`, `nz.json`, and `nz.system` (ex-`nz.datetime`) library sources.
 
 ### Verification limitation
 A complete LLVM Codegen build and end-to-end executable run could not be performed
@@ -76,3 +76,28 @@ to complete that final verification.
 - Added `[AllowEmptyCollection()]` to the mandatory string-array parameter. Empty argument lists are now accepted while non-empty compiler/linker arguments remain passed as individual .NET `ArgumentList` tokens.
 - Evidence: the supplied GitHub Actions log reached the `test_runtime` execution call and failed with `Cannot bind argument to parameter 'Arguments' because it is an empty array.` This was a PowerShell parameter-binding failure, not a Clang compile failure.
 - Required verification after commit: rerun the Windows job through packaging and clean-PATH archive verification. This environment cannot execute the Windows PowerShell/llvm-mingw workflow.
+
+## Diagnostics & bug-fix pass
+
+Package rename: `nz.datetime` -> `nz.system` (`lib/nz/system.nz`, `lib/system.nz`, `nzc.json`).
+`import nz.datetime;` now fails with a message telling to use `import nz.system;`.
+
+Bugs fixed
+- Lexer: identifiers `cx`, `bx`, `Cxyz`... were lexed as broken/odd Bx/Cx literals (error on `int cx = 5;`).
+- Lexer: an unterminated string swallowed the rest of the file (now stops at end of line, error at the opening quote).
+- Lexer: `12abc`, `3.5f`, `0xZZ` were split into number + identifier (confusing errors); now one clear error.
+- Parser: `synchronize()` could throw out of the error handler; recovery is now statement/member/declaration based (fewer cascading errors, up to 20 reported).
+- Parser: `5 = x;` was accepted; invalid assignment targets are rejected.
+- Semantic: `int a = 1.5;` (double -> int) was silently accepted.
+- Semantic: typeOf(1 + 2.5) was `int`, typeOf(1 + "a") was `int`; fixed.
+- Semantic: `write()` / `write(a, b)` silently did nothing / ignored arguments; now an error.
+- Semantic: unknown types (`String`, `boolean`, `Foo`), wrong argument counts/types, unknown fields/methods, bad operands (`"a" - 1`, `!5`), non-bool `while`/`for`/`?:` conditions, `const` without value, mixed-type array literals, non-int indexes: new errors with hints.
+- Driver: on macOS `/proc/self/exe` does not exist, so `lib/` and `runtime/` were not found when nzc was run from PATH.
+- Driver: no `main()` gave a cryptic link error; now a clear message.
+
+Diagnostics: `file:line:col: error: message` + source line + caret; warnings (constant index out of bounds, division by a literal 0, unreachable code, missing return). New option `nzc --check`.
+
+## Integer literal syntax (breaking change)
+The base is now a suffix letter written after the digits: `1010b` (binary), `1234o` (octal), `FA21h` / `0FFh` (hexadecimal).
+The old forms `0x2A`, `Bx0101`, `Cx52` are gone (`0x..` gives an error with the new spelling; `Bx0101` is now an ordinary identifier).
+A hex literal that starts with a letter must contain at least one decimal digit (`FA21h`); otherwise write a leading 0 (`0ABCh`), because `beach` or `ah` are identifiers.

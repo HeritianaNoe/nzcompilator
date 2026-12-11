@@ -39,9 +39,9 @@ void main() {
 
     // 2. Numeric formats accepted by the lexer
     int decimalValue = 42;
-    int hexValue = 0x2A;
-    int binaryValue = Bx101010;
-    int octalValue = Cx52;
+    int hexValue = 2Ah;
+    int binaryValue = 101010b;
+    int octalValue = 52o;
     write("number formats: {decimalValue}, {hexValue}, {binaryValue}, {octalValue}");
 
     // 3. Arithmetic and compound assignment
@@ -64,8 +64,8 @@ void main() {
     write("status={status}");
 
     // 5. Bitwise and shift operators
-    int flags = 0x0F;
-    int mask = 0x03;
+    int flags = 0Fh;
+    int mask = 03h;
     write("bitwise OR = {flags | mask}");
     write("bitwise AND = {flags & mask}");
     write("bitwise XOR = {flags ^ mask}");

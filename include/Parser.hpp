@@ -4,22 +4,29 @@
 #include <vector>
 #include <stdexcept>
 #include <string>
+#include <set>
 
 namespace nz {
 
 class ParseError : public std::runtime_error {
 public:
     Token token;
-    ParseError(const Token& t, const std::string& msg)
-        : std::runtime_error(msg), token(t) {}
+    std::string message;     // the message alone (what() = "Parse error at L:C : message (near '...')")
+    ParseError(const Token& t, const std::string& msg, const std::string& plain = "")
+        : std::runtime_error(msg), token(t), message(plain.empty() ? msg : plain) {}
 };
 
 class Parser {
 public:
     explicit Parser(Lexer& lexer);
 
-    // Parse a whole compilation unit
+    // Parse a whole compilation unit. Syntax errors are printed to stderr as
+    // "file:line:col: error: message" (+ source line and caret); after an error the parser
+    // resynchronises (statement / member / declaration level) so that several independent
+    // errors are reported in one run. Returns nullptr if there was any error.
     std::unique_ptr<CompilationUnit> parseCompilationUnit(const std::string& filename = "");
+
+    int errorCount() const { return errorCount_; }
 
     // For testing individual pieces
     ExprPtr parseExpression();
@@ -31,6 +38,18 @@ private:
     Token current_;
     Token previous_;
 
+    // Error recovery (only active inside parseCompilationUnit)
+    bool recover_ = false;
+    int depth_ = 0;                 // number of '{' consumed and not yet closed
+    int paren_ = 0;                 // number of '(' consumed and not yet closed
+    int errorCount_ = 0;
+    bool tooManyErrors_ = false;
+    std::set<std::string> reported_;
+    void reportError(const ParseError& e);
+    void recoverTo(int depth);      // skip to the end of the broken statement / member
+    void recoverTopLevel();
+    bool safeAdvance();             // advance(), reporting (not throwing) lexical errors
+
     // Helpers
     void advance();
     bool check(TokenType type) const;
@@ -39,6 +58,11 @@ private:
     Token consume(TokenType type, const std::string& message);
     [[noreturn]] void error(const Token& token, const std::string& message);
     void synchronize();
+    Token consumeClosing(TokenType type, const Token& open, const std::string& what);
+    static std::string describe(const Token& t);
+    static bool isKeywordToken(TokenType t);
+    Token endOf(const Token& t) const;               // position just after a token
+    void checkForeignKeyword(const Token& t);        // var / final / new / async ... : not in .nz
 
     // Name convention checks
     void expectUppercaseStart(const Token& nameTok, const std::string& what);

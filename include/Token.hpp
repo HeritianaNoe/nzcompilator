@@ -48,6 +48,9 @@ struct Token {
     // The parser will later split "{expr}" parts.
     bool hasInterpolation = false;
 
+    // Id of the source file this token comes from (see Diagnostics.hpp); 0 = unknown.
+    int file = 0;
+
     Token() = default;
     Token(TokenType t, std::string_view lex, int l, int c, bool interp = false)
         : type(t), lexeme(lex), line(l), column(c), hasInterpolation(interp) {}

@@ -10,6 +10,7 @@
 #include <llvm/TargetParser/Host.h>
 #include <llvm/TargetParser/Triple.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include "IntLiteral.hpp"
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #include <iostream>
@@ -1316,24 +1317,12 @@ llvm::Value* Codegen::toStringValue(llvm::Value* v) {
     return nullptr;
 }
 
-// Parse NZ integer lexemes: decimal, 0xHEX, BxBINARY, CxOCTAL (case-insensitive prefix)
+// Parse NZ integer lexemes: 42, 1010b (binary), 1234o (octal), FA21h (hexadecimal) - see IntLiteral.hpp
 static long long parseNzIntLiteral(const std::string& s) {
-    if (s.size() >= 3) {
-        char a = s[0], b = s[1];
-        // 0x / 0X hex
-        if (a == '0' && (b == 'x' || b == 'X')) {
-            return std::stoll(s.substr(2), nullptr, 16);
-        }
-        // Bx / bx binary
-        if ((a == 'B' || a == 'b') && (b == 'x' || b == 'X')) {
-            return std::stoll(s.substr(2), nullptr, 2);
-        }
-        // Cx / cx octal
-        if ((a == 'C' || a == 'c') && (b == 'x' || b == 'X')) {
-            return std::stoll(s.substr(2), nullptr, 8);
-        }
-    }
-    return std::stoll(s, nullptr, 10);
+    unsigned long long v = 0;
+    int base = 10;
+    if (!nz::parseIntLiteral(s, v, base)) return 0;
+    return static_cast<long long>(v);
 }
 
 llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {

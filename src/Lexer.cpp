@@ -1,5 +1,6 @@
 #include "Lexer.hpp"
 #include <cctype>
+#include <cstring>
 #include <string>
 
 namespace nz {
@@ -43,7 +44,7 @@ const std::unordered_map<std::string_view, TokenType> Lexer::keywords_ = {
     {"protected", TokenType::KwProtected},
 };
 
-Lexer::Lexer(std::string_view source) : source_(source) {}
+Lexer::Lexer(std::string_view source, int fileId) : source_(source), fileId_(fileId) {}
 
 char Lexer::peek(size_t offset) const {
     if (pos_ + offset >= source_.size()) return '\0';
@@ -74,11 +75,15 @@ Token Lexer::makeToken(TokenType type, size_t start, size_t end, bool interp) co
     // column_ is already advanced past the token, so we approximate the start column.
     // For precise diagnostics the parser can refine later.
     (void)end;
-    return Token(type, source_.substr(start, end - start), tokenLine_, tokenColumn_, interp);
+    Token t(type, source_.substr(start, end - start), tokenLine_, tokenColumn_, interp);
+    t.file = fileId_;
+    return t;
 }
 
 Token Lexer::errorToken(std::string_view msg, size_t /*start*/) const {
-    return Token(TokenType::Error, msg, tokenLine_, tokenColumn_);
+    Token t(TokenType::Error, msg, tokenLine_, tokenColumn_);
+    t.file = fileId_;
+    return t;
 }
 
 void Lexer::skipWhitespaceAndComments() {
@@ -113,6 +118,17 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
         advance();
     }
     std::string_view text = source_.substr(start, pos_ - start);
+    // FA21h : hexadecimal literal that starts with a letter (needs at least one decimal digit,
+    // so that names such as "beach" or "ah" stay identifiers)
+    if (text.size() >= 3 && (text.back() == 'h' || text.back() == 'H')) {
+        bool allHex = true, hasDigit = false;
+        for (size_t k = 0; k + 1 < text.size(); ++k) {
+            char ch = text[k];
+            if (!std::isxdigit(static_cast<unsigned char>(ch))) { allHex = false; break; }
+            if (std::isdigit(static_cast<unsigned char>(ch))) hasDigit = true;
+        }
+        if (allHex && hasDigit) return makeToken(TokenType::IntLiteral, start, pos_);
+    }
     auto it = keywords_.find(text);
     if (it != keywords_.end()) {
         return makeToken(it->second, start, pos_);
@@ -121,23 +137,52 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
 }
 
 Token Lexer::scanNumber(size_t start) {
-    // Hex: 0xFFF / 0Xabc (leading 0 already consumed by caller via advance in nextToken,
-    // but start points at that 0; peek() is the next char)
-    // When called, the first digit is already consumed (pos_ after first char).
-    // source_[start] is the first character of the literal.
-
-    // If we started with '0' and next is x/X → hexadecimal
-    if (source_[start] == '0' && (peek() == 'x' || peek() == 'X')) {
-        advance(); // x
-        size_t digits = 0;
-        while (std::isxdigit(static_cast<unsigned char>(peek()))) {
-            advance();
-            digits++;
+    // Integer literals with a base suffix: 1010b  1234o  FA21h (see IntLiteral.hpp)
+    {
+        size_t j = pos_;
+        while (j < source_.size() && (std::isalnum(static_cast<unsigned char>(source_[j])) || source_[j] == '_')) ++j;
+        std::string run(source_.substr(start, j - start));
+        const char last = run.back();
+        auto allOf = [&](const std::string& body, const char* set) {
+            if (body.empty()) return false;
+            for (char ch : body) if (!std::strchr(set, ch)) return false;
+            return true;
+        };
+        const std::string body = run.substr(0, run.size() - 1);
+        const char* dec = "0123456789";
+        const char* hex = "0123456789abcdefABCDEF";
+        const bool allDigits = allOf(run, dec);
+        if (!allDigits && run.size() >= 2) {
+            auto take = [&]() { while (pos_ < j) advance(); };
+            if (last == 'h' || last == 'H') {
+                if (allOf(body, hex)) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
+                if (run.size() > 2 && (run[1] == 'x' || run[1] == 'X') && run[0] == '0') {
+                    take();
+                    return errorToken("Invalid number '" + run + "': hexadecimal literals are written with a suffix, "
+                                      "e.g. " + run.substr(2) + "h (not 0x...)", start);
+                }
+                if (allOf(body, "0123456789abcdefABCDEFxXgGiIjJkKlLmMnNpPqQrRsStTuUvVwWyYzZ_")) {
+                    // letters outside A-F : fall through to the generic error below
+                }
+            } else if (last == 'b' || last == 'B') {
+                if (allOf(body, "01")) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
+                if (allOf(body, dec)) {
+                    take();
+                    return errorToken("Invalid binary literal '" + run + "': only the digits 0 and 1 are allowed before 'b'", start);
+                }
+            } else if (last == 'o' || last == 'O') {
+                if (allOf(body, "01234567")) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
+                if (allOf(body, dec)) {
+                    take();
+                    return errorToken("Invalid octal literal '" + run + "': only the digits 0-7 are allowed before 'o'", start);
+                }
+            }
+            if (run.size() > 2 && run[0] == '0' && (run[1] == 'x' || run[1] == 'X')) {
+                take();
+                return errorToken("Invalid number '" + run + "': hexadecimal literals are written with a suffix, "
+                                  "e.g. " + run.substr(2) + "h (not 0x...)", start);
+            }
         }
-        if (digits == 0) {
-            return errorToken("Invalid hex literal: expected digits after 0x", start);
-        }
-        return makeToken(TokenType::IntLiteral, start, pos_);
     }
 
     bool isDouble = false;
@@ -157,47 +202,27 @@ Token Lexer::scanNumber(size_t start) {
         size_t exponentStart = pos_;
         while (std::isdigit(static_cast<unsigned char>(peek()))) advance();
         if (pos_ == exponentStart) {
-            return errorToken("Invalid exponent: expected at least one digit", start);
+            return errorToken("Invalid exponent in number: expected at least one digit after 'e' (e.g. 1.5e3)", start);
         }
+    }
+
+    // `12abc`, `3.5f`, `10px` : a number glued to letters is almost always a typo.
+    if (std::isalpha(static_cast<unsigned char>(peek())) || peek() == '_') {
+        while (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_') advance();
+        return errorToken("Invalid number '" + std::string(source_.substr(start, pos_ - start)) +
+                          "': a number cannot be followed directly by letters (no suffixes such as 'f' or 'L' in .nz)", start);
     }
 
     return makeToken(isDouble ? TokenType::DoubleLiteral : TokenType::IntLiteral, start, pos_);
 }
 
-// Binary Bx0101 / Octal Cx9876 (prefix letter already at source_[start])
-Token Lexer::scanPrefixedInt(size_t start, int base) {
-    // source_[start] is 'B'/'b' or 'C'/'c'; next must be x/X then digits
-    if (peek() != 'x' && peek() != 'X') {
-        // Not a prefixed literal – fall back to identifier
-        return scanIdentifierOrKeyword(start);
-    }
-    advance(); // consume x
-    size_t digits = 0;
-    if (base == 2) {
-        while (peek() == '0' || peek() == '1') { advance(); digits++; }
-    } else if (base == 8) {
-        while (peek() >= '0' && peek() <= '7') { advance(); digits++; }
-    } else {
-        while (std::isxdigit(static_cast<unsigned char>(peek()))) { advance(); digits++; }
-    }
-    if (digits == 0) {
-        return errorToken("Invalid prefixed integer: expected digits after prefix", start);
-    }
-    // Trailing alnum would make it an identifier – reject or treat as ident
-    if (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_') {
-        // e.g. Bx0101abc → identifier
-        return scanIdentifierOrKeyword(start);
-    }
-    return makeToken(TokenType::IntLiteral, start, pos_);
-}
-
 Token Lexer::scanString(size_t start, char quote) {
     // Opening quote (" or ') already consumed
     bool hasInterp = false;
-    while (peek() != quote && peek() != '\0') {
+    while (peek() != quote && peek() != '\0' && peek() != '\n') {
         if (peek() == '\\') {
             advance(); // skip escape
-            if (peek() != '\0') advance();
+            if (peek() != '\0' && peek() != '\n') advance();
             continue;
         }
         if (peek() == '{') {
@@ -208,7 +233,10 @@ Token Lexer::scanString(size_t start, char quote) {
     }
 
     if (peek() != quote) {
-        return errorToken("Unterminated string literal", start);
+        // A string must end on the line where it starts: this also stops one forgotten quote from
+        // swallowing the rest of the file and producing a flood of unrelated errors.
+        return errorToken(std::string("Unterminated string literal: missing closing ") + quote +
+                          " (a string must end on the same line it starts)", start);
     }
     advance(); // closing quote
 
@@ -228,14 +256,6 @@ Token Lexer::nextToken() {
         return errorToken("Unterminated block comment", start);
     }
     if (c == '\0') return makeToken(TokenType::Eof, start, pos_);
-
-    // Prefixed integers: Bx0101 (binary), Cx9876 (octal) — before identifier scan
-    if ((c == 'B' || c == 'b') && (peek() == 'x' || peek() == 'X')) {
-        return scanPrefixedInt(start, 2);
-    }
-    if ((c == 'C' || c == 'c') && (peek() == 'x' || peek() == 'X')) {
-        return scanPrefixedInt(start, 8);
-    }
 
     // Identifiers / keywords
     if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
@@ -318,7 +338,30 @@ Token Lexer::nextToken() {
         case '.': return makeToken(TokenType::Dot, start, pos_);
     }
 
-    return errorToken(std::string("Unexpected character: ") + c, start);
+    // Typographic quotes (copy-pasted from a document): E2 80 9C/9D/98/99
+    if (static_cast<unsigned char>(c) == 0xE2 && static_cast<unsigned char>(peek()) == 0x80) {
+        unsigned char k = static_cast<unsigned char>(peek(1));
+        if (k == 0x9C || k == 0x9D || k == 0x98 || k == 0x99) {
+            advance(); advance();
+            return errorToken("Unexpected typographic (curly) quote: use straight quotes \" or '", start);
+        }
+    }
+    if (static_cast<unsigned char>(c) >= 0x80) {
+        while ((static_cast<unsigned char>(peek()) & 0xC0) == 0x80) advance();   // whole UTF-8 sequence
+        return errorToken("Unexpected character '" + std::string(source_.substr(start, pos_ - start)) +
+                          "': only ASCII letters, digits and '_' are allowed in code (non-ASCII text belongs inside strings)", start);
+    }
+    switch (c) {
+        case '#': return errorToken("Unexpected character '#': comments start with '//' or '/* ... */'", start);
+        case '`': return errorToken("Unexpected character '`': strings use \"...\" or '...' (with {expr} for interpolation)", start);
+        case '$': return errorToken("Unexpected character '$': interpolation is written {expr} inside a string, without '$'", start);
+        case '@': return errorToken("Unexpected character '@': annotations do not exist in .nz", start);
+        case '\\': return errorToken("Unexpected character '\\': a backslash is only valid inside a string", start);
+        default: break;
+    }
+    if (static_cast<unsigned char>(c) < 0x20)
+        return errorToken("Unexpected control character (code " + std::to_string(static_cast<int>(c)) + ")", start);
+    return errorToken(std::string("Unexpected character '") + c + "'", start);
 }
 
 Token Lexer::peekToken() {

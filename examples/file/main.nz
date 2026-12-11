@@ -26,7 +26,7 @@ void main() {
     // 4. Binary stream (int[] of bytes 0..255)
     write("--- 4. Binary ---");
     File bin = File("sample.bin");
-    int[] payload = [0x4E, 0x5A, 0x00, 0x01, 0xFF, 0x7F]; // 'N' 'Z' + raw bytes
+    int[] payload = [4Eh, 5Ah, 00h, 01h, 0FFh, 7Fh]; // 'N' 'Z' + raw bytes
     bin.writeBytes(payload);
     write("size = " + toString(bin.size()));
     int[] loaded = bin.readBytes();

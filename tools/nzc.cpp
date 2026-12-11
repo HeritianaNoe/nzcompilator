@@ -14,7 +14,10 @@
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #include "SemanticAnalyzer.hpp"
+#include "Diagnostics.hpp"
+#ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
 #include "Codegen.hpp"
+#endif
 
 #include <iostream>
 #include <fstream>
@@ -29,6 +32,9 @@
 #include <set>
 #ifndef _WIN32
 #include <sys/wait.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>          // _NSGetExecutablePath (no /proc on macOS)
 #endif
 
 #ifdef _WIN32
@@ -81,7 +87,7 @@ struct UnitLoader {
         }
     }
 
-    bool usesDateTime = false;                       // auto-import lib/datetime.nz
+    bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
 
     bool loadDateTime() {
         if (!usesDateTime) return true;
@@ -89,9 +95,9 @@ struct UnitLoader {
             if (declaredIn.count(n)) return true;    // user-defined types win
         std::error_code ec;
         for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
-            if (fs::exists(root / "lib" / "datetime.nz", ec))
-                return load(root / "lib" / "datetime.nz", false, true);
-        std::cerr << "[nzc] error: lib/datetime.nz not found next to nzc\n";
+            if (fs::exists(root / "lib" / "system.nz", ec))
+                return load(root / "lib" / "system.nz", false, true);
+        std::cerr << "[nzc] error: lib/system.nz (package nz.system) not found next to nzc\n";
         return false;
     }
 
@@ -111,17 +117,27 @@ struct UnitLoader {
         stack.push_back(key);
 
         std::string source = readFile(file.string());
-        if (file.filename() != "datetime.nz") {
+        const int fileId = Diagnostics::registerFile(file.string(), source);
+        if (file.filename() != "system.nz") {
             Lexer scan(source);
             for (Token t = scan.nextToken(); t.type != TokenType::Eof && t.type != TokenType::Error; t = scan.nextToken())
                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
                     usesDateTime = true;
         }
-        Lexer lexer(source);
-        Parser parser(lexer);
-        auto unit = parser.parseCompilationUnit(file.string());
+        Lexer lexer(source, fileId);
+        std::unique_ptr<CompilationUnit> unit;
+        int syntaxErrors = 0;
+        try {
+            Parser parser(lexer);
+            unit = parser.parseCompilationUnit(file.string());
+            syntaxErrors = parser.errorCount();
+        } catch (const ParseError& e) {      // lexical error on the very first token
+            std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
+            syntaxErrors = 1;
+        }
         if (!unit) {
-            std::cerr << "Parse failed: " << file.string() << "\n";
+            std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
+                      << " - compilation stopped\n";
             return false;
         }
 
@@ -145,9 +161,10 @@ struct UnitLoader {
                     if (fs::exists(cand3, ec2)) { target = cand3; found = true; break; }
                 }
                 if (!found) {
-                    std::cerr << file.string() << ":" << imp->location.line
-                              << ": error: cannot find package \"" << imp->path
-                              << "\" (looked for lib/" << pkg << ".nz)\n";
+                    std::string why = "cannot find package \"" + imp->path + "\" (looked for lib/" + pkg + ".nz)";
+                    if (imp->path == "nz.datetime")
+                        why = "package \"nz.datetime\" was renamed \"nz.system\": write 'import nz.system;'";
+                    std::cerr << Diagnostics::format(imp->location, "error", why, int(imp->path.size())) << "\n";
                     return false;
                 }
             } else {
@@ -164,9 +181,9 @@ struct UnitLoader {
                 }
             }
             if (!fs::exists(target, ec2)) {
-                std::cerr << file.string() << ":" << imp->location.line
-                          << ": error: cannot find imported file \"" << imp->path << "\" (looked for "
-                          << target.string() << ")\n";
+                std::cerr << Diagnostics::format(imp->location, "error",
+                             "cannot find imported file \"" + imp->path + "\" (looked for " + target.string() + ")",
+                             int(imp->path.size()) + 2) << "\n";
                 return false;
             }
             if (!load(target, false, true)) return false;
@@ -185,8 +202,8 @@ struct UnitLoader {
                 }
                 auto prev = declaredIn.find(name);
                 if (prev != declaredIn.end()) {
-                    std::cerr << file.string() << ":" << d->location.line << ": error: " << what << " '" << name
-                              << "' is already defined in " << prev->second << "\n";
+                    std::cerr << Diagnostics::format(d->location, "error",
+                                 std::string(what) + " '" + name + "' is already defined in " + prev->second) << "\n";
                     return false;
                 }
                 declaredIn[name] = file.string();
@@ -207,6 +224,7 @@ static void usage(const char* argv0) {
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  -run          Compile and run immediately\n"
+              << "  --check       Only check the program (syntax + semantic errors and warnings), do not build\n"
               << "  --version     Print version (" NZC_VERSION ") and exit\n"
               << "  -h, --help    Show this help\n"
               << "Environment: NZ_TOOLCHAIN=<dir> NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
@@ -222,6 +240,15 @@ static fs::path exeDir(const char* argv0) {
     wchar_t buf[4096];
     unsigned long n = GetModuleFileNameW(nullptr, buf, 4096);
     if (n > 0 && n < 4096) return fs::path(std::wstring(buf, n)).parent_path();
+#elif defined(__APPLE__)
+    {
+        char buf[4096];
+        uint32_t size = sizeof(buf);
+        if (_NSGetExecutablePath(buf, &size) == 0) {
+            fs::path p = fs::weakly_canonical(fs::path(buf), ec);
+            if (!ec) return p.parent_path();
+        }
+    }
 #else
     fs::path p = fs::read_symlink("/proc/self/exe", ec);
     if (!ec) return p.parent_path();
@@ -327,6 +354,7 @@ int main(int argc, char** argv) {
     if (const char* t = std::getenv("NZ_TARGET")) targetTriple = t;
     bool emitObj = false;
     bool runAfter = false;
+    bool checkOnly = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -346,6 +374,8 @@ int main(int argc, char** argv) {
             emitObj = true;
         } else if (arg == "-run") {
             runAfter = true;
+        } else if (arg == "--check") {
+            checkOnly = true;
         } else if (!arg.empty() && arg[0] != '-') {
             inputPath = arg;
         } else {
@@ -406,14 +436,59 @@ int main(int argc, char** argv) {
 
         std::cout << "[nzc] Semantic analysis...\n";
         SemanticAnalyzer sema;
-        if (!sema.analyze(*unit)) {
-            for (const auto& e : sema.errors()) {
-                if (e.message.find("[note]") == std::string::npos)
-                    std::cerr << e.toString() << "\n";
+        const bool semaOk = sema.analyze(*unit);
+        // warnings never stop the build; they are printed first, then the errors
+        auto inStdLib = [&](const Token& t) {
+            std::error_code ec;
+            const fs::path f = fs::weakly_canonical(Diagnostics::fileName(t.file), ec);
+            for (const auto& root : {binDir, binDir / "..", binDir / ".." / ".."}) {
+                const std::string lib = fs::weakly_canonical(root / "lib", ec).string();
+                if (!lib.empty() && f.string().compare(0, lib.size(), lib) == 0) return true;
             }
-            for (const auto& e : sema.errors())
-                if (e.message.find("[note]") == std::string::npos) return 1;
+            return false;
+        };
+        std::vector<SemanticError> shownWarnings;
+        for (const auto& w : sema.warnings())
+            if (!inStdLib(w.location)) shownWarnings.push_back(w);
+        auto byPos = [](const SemanticError& a, const SemanticError& b) {
+            if (a.location.file != b.location.file) return a.location.file < b.location.file;
+            if (a.location.line != b.location.line) return a.location.line < b.location.line;
+            return a.location.column < b.location.column;
+        };
+        std::stable_sort(shownWarnings.begin(), shownWarnings.end(), byPos);
+        for (const auto& w : shownWarnings) std::cerr << w.format("warning") << "\n";
+        int semaErrors = 0;
+        if (!semaOk) {
+            std::vector<SemanticError> sorted = sema.errors();
+            std::stable_sort(sorted.begin(), sorted.end(), byPos);
+            for (const auto& e : sorted) {
+                if (e.message.find("[note]") != std::string::npos) continue;
+                std::cerr << e.format("error") << "\n";
+                ++semaErrors;
+            }
         }
+        if (!loader.declaredIn.count("main")) {
+            std::cerr << inputPath << ": error: no main() function: a .nz program starts with  void main() { ... }\n";
+            ++semaErrors;
+        }
+        if (semaErrors > 0) {
+            std::cerr << semaErrors << " error" << (semaErrors == 1 ? "" : "s");
+            if (!shownWarnings.empty()) std::cerr << " and " << shownWarnings.size() << " warning" << (shownWarnings.size() == 1 ? "" : "s");
+            std::cerr << " - compilation stopped\n";
+            return 1;
+        }
+        {
+            if (!shownWarnings.empty())
+                std::cout << "[nzc] " << shownWarnings.size() << " warning" << (shownWarnings.size() == 1 ? "" : "s") << "\n";
+        }
+        if (checkOnly) {
+            std::cout << "[nzc] Check OK: no errors in " << inputPath << "\n";
+            return 0;
+        }
+#ifdef NZC_CHECK_ONLY
+        std::cout << "[nzc] Check OK (front-end only build)\n";
+        return 0;
+#else
 
         std::cout << "[nzc] Generating LLVM IR...\n";
         Codegen cg("nz_module");
@@ -480,6 +555,7 @@ int main(int argc, char** argv) {
             return status;
         }
         return 0;
+#endif // NZC_CHECK_ONLY
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
         return 1;

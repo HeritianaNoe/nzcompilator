@@ -10,7 +10,7 @@
     "xml": "lib/nz/xml.nz",
     "security": "lib/nz/security.nz",
     "io": "lib/nz/io.nz",
-    "datetime": "lib/nz/datetime.nz",
+    "system": "lib/nz/system.nz",
     "exception": "lib/nz/exception.nz"
   },
   "importStyle": "java"

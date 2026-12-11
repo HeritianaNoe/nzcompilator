@@ -1,21 +1,21 @@
 // examples/numbers – hex / binary / octal literals
-//   hex = 0xFFF
-//   bin = Bx0101
-//   oct = Cx9876
+//   hex = 0FFFh
+//   bin = 0101b
+//   oct = 765o   (suffix letter after the digits: b = binary, o = octal, h = hexadecimal)
 
 void main() {
-    int h = 0xFFF;
-    int b = Bx0101;
-    int o = Cx765;
+    int h = 0FFFh;
+    int b = 0101b;
+    int o = 765o;
     int d = 42;
 
-    write("hex 0xFFF  = {h}");      // 4095
-    write("bin Bx0101 = {b}");      // 5
-    write("oct Cx765  = {o}");      // 501
+    write("hex 0FFFh  = {h}");      // 4095
+    write("bin 0101b = {b}");      // 5
+    write("oct 765o  = {o}");      // 501
     write("dec 42     = {d}");
 
     // mix in expressions
-    write("0x10 + Bx10 + Cx10 = {0x10 + Bx10 + Cx10}");  // 16 + 2 + 8 = 26
-    write("0xFF = {0xFF}");
-    write("Bx11111111 = {Bx11111111}");  // 255
+    write("10h + 10b + 10o = {10h + 10b + 10o}");  // 16 + 2 + 8 = 26
+    write("0FFh = {0FFh}");
+    write("11111111b = {11111111b}");  // 255
 }

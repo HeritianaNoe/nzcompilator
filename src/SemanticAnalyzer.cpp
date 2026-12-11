@@ -1,4 +1,6 @@
 #include "SemanticAnalyzer.hpp"
+#include "Diagnostics.hpp"
+#include "IntLiteral.hpp"
 #include <algorithm>
 #include <sstream>
 
@@ -6,8 +8,244 @@ namespace nz {
 
 SemanticAnalyzer::SemanticAnalyzer() = default;
 
+std::string SemanticError::format(const char* severity) const {
+    return Diagnostics::format(location, severity, message);
+}
+
+static std::string diagKey(const char* kind, const Token& t, const std::string& msg) {
+    return std::string(kind) + std::to_string(t.file) + ":" + std::to_string(t.line) + ":" +
+           std::to_string(t.column) + ":" + msg;
+}
+
 void SemanticAnalyzer::error(const Token& loc, const std::string& msg) {
+    // typeOf() can be evaluated several times for the same expression: report each problem once
+    if (!diagKeys_.insert(diagKey("E", loc, msg)).second) return;
     errors_.push_back({loc, msg});
+}
+
+void SemanticAnalyzer::warn(const Token& loc, const std::string& msg) {
+    if (!diagKeys_.insert(diagKey("W", loc, msg)).second) return;
+    warnings_.push_back({loc, msg});
+}
+
+static size_t editDistance(const std::string& a, const std::string& b) {
+    std::vector<size_t> prev(b.size() + 1), cur(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); ++j) prev[j] = j;
+    for (size_t i = 1; i <= a.size(); ++i) {
+        cur[0] = i;
+        for (size_t j = 1; j <= b.size(); ++j) {
+            size_t sub = prev[j - 1] + (std::tolower(static_cast<unsigned char>(a[i - 1])) !=
+                                        std::tolower(static_cast<unsigned char>(b[j - 1])));
+            cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, sub});
+        }
+        std::swap(prev, cur);
+    }
+    return prev[b.size()];
+}
+
+// Closest candidate (typo detection): "cuont" -> "count". Empty when nothing is close enough.
+static std::string closest(const std::string& name, const std::vector<std::string>& candidates) {
+    std::string best;
+    size_t bestD = std::max<size_t>(1, name.size() / 3) + 1;
+    for (const auto& c : candidates) {
+        if (c == name || c.rfind("__", 0) == 0) continue;
+        size_t d = editDistance(name, c);
+        if (d < bestD) { bestD = d; best = c; }
+    }
+    return best;
+}
+
+std::string SemanticAnalyzer::suggestName(const std::string& name) {
+    std::vector<std::string> names;
+    for (Scope* sc = symbols_.current(); sc; sc = sc->parent())
+        for (const auto& kv : sc->symbols()) names.push_back(kv.first);
+    return closest(name, names);
+}
+
+std::string SemanticAnalyzer::signatureOf(const std::string& name, const std::vector<Param>& params) const {
+    std::string s = name + "(";
+    for (size_t i = 0; i < params.size(); ++i) {
+        if (i) s += ", ";
+        s += typeToString(params[i].type) + " " + params[i].name;
+        if (params[i].defaultValue) s += " = ...";
+    }
+    return s + ")";
+}
+
+std::string SemanticAnalyzer::mismatchHint(const Type& target, const Type& value) const {
+    if (target.kind == TypeKind::Int && value.kind == TypeKind::Double)
+        return " (a double would lose its decimals: declare the variable as double)";
+    if ((target.kind == TypeKind::Int || target.kind == TypeKind::Double) && value.kind == TypeKind::String)
+        return " (a string is not a number: use parseInt(...) or parseDouble(...) to convert it)";
+    if (target.kind == TypeKind::String && (value.kind == TypeKind::Int || value.kind == TypeKind::Double ||
+                                            value.kind == TypeKind::Bool))
+        return " (use toString(x) to convert a value to a string)";
+    if (target.kind == TypeKind::Bool && (value.kind == TypeKind::Int || value.kind == TypeKind::Double))
+        return " (a number is not a bool: use a comparison such as x != 0)";
+    if ((target.kind == TypeKind::Int || target.kind == TypeKind::Double) && value.kind == TypeKind::Bool)
+        return " (a bool is not a number)";
+    if (target.kind == TypeKind::Array && value.kind != TypeKind::Array && value.kind != TypeKind::Unknown)
+        return " (arrays are written with brackets: [1, 2, 3])";
+    return "";
+}
+
+// A known-but-undeclared type name: `String`, `boolean`, `Foo`... with the right spelling when we can guess it.
+void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
+    const Type* b = &t;
+    while (b->kind == TypeKind::Array && b->element) b = b->element.get();
+    if (b->kind != TypeKind::Class || b->name.empty() || symbols_.resolveType(b->name)) return;
+    const std::string& n = b->name;
+    std::string hint;
+    if (n == "String" || n == "str" || n == "char" || n == "Char" || n == "Character") hint = " (the string type is 'string', in lowercase)";
+    else if (n == "boolean" || n == "Boolean" || n == "Bool") hint = " (the boolean type is 'bool')";
+    else if (n == "Int" || n == "Integer" || n == "long" || n == "Long" || n == "short" || n == "byte") hint = " (the integer type is 'int')";
+    else if (n == "float" || n == "Float" || n == "Double" || n == "Number" || n == "num") hint = " (the decimal type is 'double')";
+    else if (n == "object" || n == "Object" || n == "any" || n == "Any")
+        hint = " (there is no universal type: declare an interface or a base class)";
+    else if (n == "List" || n == "ArrayList" || n == "Array")
+        hint = " (arrays are written Type[], e.g. int[] values; values = [1, 2];)";
+    else hint = " (is the class declared, or is its 'import' missing?)";
+    error(loc, "Unknown type '" + n + "'" + hint);
+}
+
+void SemanticAnalyzer::checkCondition(Expr* cond, const char* what, const Token& loc) {
+    if (!cond) return;
+    Type ct = typeOf(cond);
+    if (ct.kind != TypeKind::Bool && ct.kind != TypeKind::Unknown && ct.kind != TypeKind::Null) {
+        std::string hint;
+        if (ct.kind == TypeKind::Int || ct.kind == TypeKind::Double) hint = " (a number is not a condition: compare it, e.g. x != 0)";
+        else if (ct.kind == TypeKind::String) hint = " (compare the string, e.g. s != null or s == \"abc\")";
+        error(loc, std::string("Condition of '") + what + "' must be bool, got " + typeToString(ct) + hint);
+    }
+}
+
+// ---- constant-index bounds check, per function ----
+void SemanticAnalyzer::resetFunctionFacts() {
+    probes_.clear();
+    arrDecls_.clear();
+    arrLen_.clear();
+    arrMutated_.clear();
+}
+
+void SemanticAnalyzer::flushBoundsProbes() {
+    for (const auto& p : probes_) {
+        auto d = arrDecls_.find(p.name);
+        if (d == arrDecls_.end() || d->second != 1 || arrMutated_.count(p.name)) continue;
+        if (p.index >= 0 && p.index < p.length) continue;
+        warn(p.loc, "Index " + std::to_string(p.index) + " is out of bounds for array '" + p.name +
+                    "' (length " + std::to_string(p.length) + "): this access always throws an "
+                    "array-out-of-bounds exception at runtime (valid indexes: " +
+                    (p.length == 0 ? std::string("none, the array is empty")
+                                   : "0.." + std::to_string(p.length - 1)) + ")");
+    }
+    resetFunctionFacts();
+}
+
+// Marks the array variable behind `e` (a plain identifier) as possibly resized (push/pop/assign/alias/passed on).
+void SemanticAnalyzer::markMutated(const Expr* e) {
+    if (e && e->kind == ExprKind::Ident) arrMutated_.insert(static_cast<const IdentExpr*>(e)->name);
+}
+
+// Does every path through `s` end with return / throw ?
+bool SemanticAnalyzer::alwaysReturns(const Stmt* s) const {
+    if (!s) return false;
+    switch (s->kind) {
+        case StmtKind::Return:
+        case StmtKind::Throw:
+            return true;
+        case StmtKind::Block:
+            for (auto& st : static_cast<const BlockStmt*>(s)->statements)
+                if (alwaysReturns(st.get())) return true;
+            return false;
+        case StmtKind::If: {
+            auto* i = static_cast<const IfStmt*>(s);
+            return i->elseBranch && alwaysReturns(i->thenBranch.get()) && alwaysReturns(i->elseBranch.get());
+        }
+        case StmtKind::While: {
+            auto* w = static_cast<const WhileStmt*>(s);
+            return w->condition && w->condition->kind == ExprKind::Literal &&
+                   static_cast<const LiteralExpr*>(w->condition.get())->value == "true";   // while (true)
+        }
+        case StmtKind::For: {
+            auto* f = static_cast<const ForStmt*>(s);
+            return !f->condition;                                                          // for (;;)
+        }
+        case StmtKind::DoWhile:
+            return alwaysReturns(static_cast<const DoWhileStmt*>(s)->body.get());
+        case StmtKind::Try: {
+            auto* t = static_cast<const TryStmt*>(s);
+            return alwaysReturns(t->body.get()) && alwaysReturns(t->catchBody.get());
+        }
+        case StmtKind::Switch: {
+            auto* sw = static_cast<const SwitchStmt*>(s);
+            bool hasDefault = false;
+            for (auto& c : sw->cases) {
+                if (!c.value) hasDefault = true;
+                bool ends = c.body.empty();
+                for (auto& st : c.body) if (alwaysReturns(st.get())) ends = true;
+                if (!ends) return false;
+            }
+            return hasDefault && !sw->cases.empty() && !sw->cases.back().body.empty();
+        }
+        default:
+            return false;
+    }
+}
+
+void SemanticAnalyzer::checkArguments(const std::string& what, const std::vector<Param>& params,
+                                      const std::vector<ExprPtr>& args, const Token& loc) {
+    size_t minArgs = 0;
+    for (size_t i = 0; i < params.size(); ++i) if (!params[i].defaultValue) minArgs = i + 1;
+    if (args.size() < minArgs || args.size() > params.size()) {
+        std::string expected = (minArgs == params.size())
+            ? std::to_string(params.size())
+            : std::to_string(minArgs) + " to " + std::to_string(params.size());
+        error(loc, what + " expects " + expected + " argument" + (params.size() == 1 && minArgs == 1 ? "" : "s") +
+                   " but " + std::to_string(args.size()) + (args.size() == 1 ? " was" : " were") + " given");
+        return;
+    }
+    for (size_t i = 0; i < args.size(); ++i) {
+        Type pt = params[i].type;
+        if (pt.kind == TypeKind::Class && !pt.name.empty()) continue;     // class parameters: skipped (subtyping)
+        Type at = typeOf(args[i].get());
+        if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown) continue;
+        if (!isAssignable(pt, at))
+            error(args[i]->location, "Argument " + std::to_string(i + 1) + " of " + what + " has type " +
+                  typeToString(at) + " but parameter '" + params[i].name + "' expects " + typeToString(pt) +
+                  mismatchHint(pt, at));
+    }
+}
+
+// Field / method lookup through the class hierarchy.
+void SemanticAnalyzer::lookupMember(const std::string& typeName, const std::string& member, MemberInfo& out, int depth) {
+    if (depth > 32) { out.unknown = true; return; }
+    Symbol* sym = symbols_.resolveType(typeName);
+    if (!sym || !sym->declNode) { out.unknown = true; return; }       // built-in or unresolved type
+    std::vector<DeclPtr>* members = nullptr;
+    std::string base;
+    std::vector<std::string> ifaces;
+    if (sym->kind == SymbolKind::Class) {
+        auto* c = static_cast<ClassDecl*>(sym->declNode);
+        members = &c->members; base = c->baseClass; ifaces = c->interfaces;
+    } else if (sym->kind == SymbolKind::Struct) {
+        members = &static_cast<StructDecl*>(sym->declNode)->members;
+    } else if (sym->kind == SymbolKind::Interface) {
+        members = &static_cast<InterfaceDecl*>(sym->declNode)->members;
+    } else { out.unknown = true; return; }
+
+    for (auto& m : *members) {
+        if (m->kind == DeclKind::Field) {
+            auto* f = static_cast<FieldDecl*>(m.get());
+            out.allNames.push_back(f->name);
+            if (f->name == member && !out.found) { out.found = true; out.type = f->type; }
+        } else if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
+            auto* fn = static_cast<FunctionDecl*>(m.get());
+            out.allNames.push_back(fn->name);
+            if (fn->name == member) { out.found = true; out.methods.push_back(fn); if (out.methods.size() == 1 && out.type.kind == TypeKind::Unknown) out.type = fn->returnType; }
+        }
+    }
+    if (!base.empty()) lookupMember(base, member, out, depth + 1);
+    for (const auto& i : ifaces) lookupMember(i, member, out, depth + 1);
 }
 
 void SemanticAnalyzer::note(const Token& loc, const std::string& msg) {
@@ -101,6 +339,8 @@ static bool isSubtypeName(SymbolTable& syms, const std::string& sub, const std::
 }
 
 bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const {
+    // double -> int would silently drop the decimals: refuse it (int -> double is fine)
+    if (target.kind == TypeKind::Int && value.kind == TypeKind::Double) return false;
     auto isNamed = [](TypeKind k) {
         return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface;
     };
@@ -252,13 +492,18 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
         case DeclKind::Global: {
             auto* v = static_cast<GlobalDecl*>(decl)->var.get();
             if (!v->type.name.empty()) v->type = resolveTypeName(v->type.name);
+            checkTypeExists(v->type, v->location);
+            if (v->isConst && !v->initializer)
+                error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
+                                   v->name + " = 0;)");
             if (v->initializer) {
                 analyzeExpr(v->initializer.get());
                 Type it = typeOf(v->initializer.get());
                 if (v->type.kind == TypeKind::Unknown && it.kind != TypeKind::Array) v->type = it;
                 if (!isAssignable(v->type, it))
-                    error(v->location, "Type mismatch: cannot assign " + typeToString(it) +
-                          " to variable of type " + typeToString(v->type));
+                    error(v->initializer->kind == ExprKind::Literal ? v->initializer->location : v->location,
+                          "Type mismatch: cannot assign " + typeToString(it) + " to variable '" + v->name +
+                          "' of type " + typeToString(v->type) + mismatchHint(v->type, it));
             }
             if (Symbol* s = symbols_.resolve(v->name)) s->type = v->type;
             break;
@@ -378,9 +623,7 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
     if (field->type.kind == TypeKind::Class || field->type.kind == TypeKind::Unknown) {
         field->type = resolveTypeName(field->type.name.empty() ? typeToString(field->type) : field->type.name);
     }
-    if (field->type.kind == TypeKind::Array && field->type.element) {
-        // already ok
-    }
+    checkTypeExists(field->type, field->location);
 
     Symbol sym(SymbolKind::Field, field->name, field->type, field->location);
     sym.isConst = field->isConst;
@@ -396,9 +639,10 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
         analyzeExpr(field->initializer.get());
         Type initT = typeOf(field->initializer.get());
         if (!isAssignable(field->type, initT)) {
-            error(field->location, "Cannot initialize field '" + field->name +
+            error(field->initializer->kind == ExprKind::Literal ? field->initializer->location : field->location,
+                  "Cannot initialize field '" + field->name +
                   "' of type " + typeToString(field->type) +
-                  " with value of type " + typeToString(initT));
+                  " with value of type " + typeToString(initT) + mismatchHint(field->type, initT));
         }
     } else {
         // Default to null / zero – mark as initialized for reference types
@@ -411,6 +655,7 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
 void SemanticAnalyzer::analyzeConstructor(ConstructorDecl* ctor) {
     inConstructor_ = true;
     currentFunction_ = nullptr;
+    resetFunctionFacts();
     symbols_.pushScope();
 
     // Parameters
@@ -419,6 +664,8 @@ void SemanticAnalyzer::analyzeConstructor(ConstructorDecl* ctor) {
         if (pt.kind == TypeKind::Class || pt.name.size()) {
             pt = resolveTypeName(pt.name.empty() ? typeToString(pt) : pt.name);
         }
+        checkTypeExists(pt, ctor->location);
+        arrDecls_[p.name]++;
         Symbol sym(SymbolKind::Parameter, p.name, pt, ctor->location);
         sym.initialized = true;
         if (!symbols_.define(p.name, sym)) {
@@ -439,6 +686,7 @@ void SemanticAnalyzer::analyzeConstructor(ConstructorDecl* ctor) {
     }
 
     symbols_.popScope();
+    flushBoundsProbes();
     inConstructor_ = false;
 }
 
@@ -452,6 +700,8 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
                                          typeToString(fn->returnType) : fn->returnType.name);
     }
 
+    checkTypeExists(fn->returnType, fn->location);
+    resetFunctionFacts();
     symbols_.pushScope();
 
     // Parameters
@@ -460,6 +710,8 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
         if (!pt.name.empty() || pt.kind == TypeKind::Class) {
             pt = resolveTypeName(pt.name.empty() ? typeToString(pt) : pt.name);
         }
+        checkTypeExists(pt, fn->location);
+        arrDecls_[p.name]++;
         Symbol sym(SymbolKind::Parameter, p.name, pt, fn->location);
         sym.initialized = true;
         if (!symbols_.define(p.name, sym)) {
@@ -475,12 +727,14 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
 
     if (fn->body) {
         analyzeStmt(fn->body.get());
-    } else if (!fn->isOverride && isMethod && currentClass_ && !currentClass_->isAbstract) {
-        // Non-abstract class with method without body → error unless interface style
-        // (we already allow signature-only for abstract)
+        if (fn->returnType.kind != TypeKind::Void && fn->returnType.kind != TypeKind::Unknown &&
+            !alwaysReturns(fn->body.get()))
+            warn(fn->location, "Function '" + fn->name + "' returns " + typeToString(fn->returnType) +
+                               " but some paths reach the end without a 'return' (the result will be null/0)");
     }
 
     symbols_.popScope();
+    flushBoundsProbes();
     currentFunction_ = nullptr;
     inStaticContext_ = false;
 }
@@ -569,7 +823,22 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         case StmtKind::Block: {
             auto* b = static_cast<BlockStmt*>(stmt);
             symbols_.pushScope();
-            for (auto& s : b->statements) analyzeStmt(s.get());
+            const char* endedBy = nullptr;
+            bool warned = false;
+            for (auto& s : b->statements) {
+                if (endedBy && !warned) {           // one warning per block is enough
+                    warn(s->location, std::string("Unreachable code: this statement can never run (it follows '") +
+                                      endedBy + "')");
+                    warned = true;
+                }
+                analyzeStmt(s.get());
+                if (!endedBy) {
+                    if (s->kind == StmtKind::Return)        endedBy = "return";
+                    else if (s->kind == StmtKind::Break)    endedBy = "break";
+                    else if (s->kind == StmtKind::Continue) endedBy = "continue";
+                    else if (s->kind == StmtKind::Throw)    endedBy = "throw";
+                }
+            }
             symbols_.popScope();
             break;
         }
@@ -584,24 +853,42 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                 *v->type.element = resolveTypeName(v->type.element->name);
             }
 
+            checkTypeExists(v->type, v->location);
             if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const x = expr;
                 Type inferred = typeOf(v->initializer.get());
                 if (inferred.kind != TypeKind::Array) v->type = inferred;
             }
+            if (v->isConst && !v->initializer)
+                error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
+                                   v->name + " = 0;)");
             Symbol sym(SymbolKind::Variable, v->name, v->type, v->location);
             sym.isConst = v->isConst;
             sym.initialized = (v->initializer != nullptr) || true; // language default → null
             if (!symbols_.define(v->name, sym)) {
-                error(v->location, "Redeclaration of '" + v->name + "' in the same scope");
+                Symbol* prev = symbols_.resolve(v->name);
+                error(v->location, "Redeclaration of '" + v->name + "' in the same scope" +
+                      (prev && prev->location.line > 0 ? " (first declared at line " + std::to_string(prev->location.line) + ")" : ""));
             }
+            arrDecls_[v->name]++;
 
             if (v->initializer) {
                 analyzeExpr(v->initializer.get());
                 Type it = typeOf(v->initializer.get());
-                if (!isAssignable(v->type, it)) {
-                    error(v->location, "Type mismatch: cannot assign " + typeToString(it) +
-                          " to variable of type " + typeToString(v->type));
+                const Expr* in = v->initializer.get();
+                const bool unknownDeclared = v->type.kind == TypeKind::Class && !v->type.name.empty() &&
+                                             !symbols_.resolveType(v->type.name);
+                if (!unknownDeclared && !isAssignable(v->type, it)) {
+                    bool atValue = in->kind == ExprKind::Literal || in->kind == ExprKind::Ident ||
+                                   in->kind == ExprKind::ArrayLiteral || in->kind == ExprKind::Construct;
+                    error(atValue ? in->location : v->location,
+                          "Type mismatch: cannot assign " + typeToString(it) + " to variable '" + v->name +
+                          "' of type " + typeToString(v->type) + mismatchHint(v->type, it));
                 }
+                // facts for the constant-index check
+                if (v->type.kind == TypeKind::Array && in->kind == ExprKind::ArrayLiteral)
+                    arrLen_[v->name] = static_cast<long long>(static_cast<const ArrayLiteralExpr*>(in)->elements.size());
+                else if (in->kind == ExprKind::Ident && static_cast<const IdentExpr*>(in)->name.rfind("__nz_fe_arr_", 0) != 0)
+                    markMutated(in);       // `int[] b = a;` : b may resize a
             }
             break;
         }
@@ -613,10 +900,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         case StmtKind::If: {
             auto* i = static_cast<IfStmt*>(stmt);
             analyzeExpr(i->condition.get());
-            Type ct = typeOf(i->condition.get());
-            if (ct.kind != TypeKind::Bool && ct.kind != TypeKind::Unknown) {
-                error(i->location, "Condition of 'if' must be bool, got " + typeToString(ct));
-            }
+            checkCondition(i->condition.get(), "if", i->condition->kind == ExprKind::Literal ? i->condition->location : i->location);
             analyzeStmt(i->thenBranch.get());
             if (i->elseBranch) analyzeStmt(i->elseBranch.get());
             break;
@@ -624,6 +908,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         case StmtKind::While: {
             auto* w = static_cast<WhileStmt*>(stmt);
             analyzeExpr(w->condition.get());
+            checkCondition(w->condition.get(), "while", w->location);
             ++loopDepth_;
             analyzeStmt(w->body.get());
             --loopDepth_;
@@ -635,13 +920,17 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             analyzeStmt(d->body.get());
             --loopDepth_;
             analyzeExpr(d->condition.get());
+            checkCondition(d->condition.get(), "do-while", d->location);
             break;
         }
         case StmtKind::For: {
             auto* f = static_cast<ForStmt*>(stmt);
             symbols_.pushScope();
             if (f->init) analyzeStmt(f->init.get());
-            if (f->condition) analyzeExpr(f->condition.get());
+            if (f->condition) {
+                analyzeExpr(f->condition.get());
+                checkCondition(f->condition.get(), "for", f->location);
+            }
             if (f->increment) analyzeExpr(f->increment.get());
             ++loopDepth_;
             analyzeStmt(f->body.get());
@@ -656,13 +945,16 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                 if (currentFunction_ && currentFunction_->returnType.kind != TypeKind::Void) {
                     Type rt = typeOf(r->value.get());
                     if (!isAssignable(currentFunction_->returnType, rt)) {
-                        error(r->location, "Return type mismatch: expected " +
-                              typeToString(currentFunction_->returnType) +
-                              ", got " + typeToString(rt));
+                        error(r->value->kind == ExprKind::Literal ? r->value->location : r->location,
+                              "Return type mismatch: expected " + typeToString(currentFunction_->returnType) +
+                              ", got " + typeToString(rt) + mismatchHint(currentFunction_->returnType, rt));
                     }
+                } else if (currentFunction_ && currentFunction_->returnType.kind == TypeKind::Void) {
+                    error(r->location, "Function '" + currentFunction_->name + "' is void: it cannot return a value");
                 }
             } else if (currentFunction_ && currentFunction_->returnType.kind != TypeKind::Void) {
-                error(r->location, "Non-void function must return a value");
+                error(r->location, "Function '" + currentFunction_->name + "' must return a " +
+                      typeToString(currentFunction_->returnType) + " value: write 'return <value>;'");
             }
             break;
         }
@@ -686,6 +978,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                 (t->catchType.kind == TypeKind::Class && t->catchType.name.empty())) {
                 t->catchType = makeBuiltin(TypeKind::String);
             }
+            checkTypeExists(t->catchType, t->location);
             Symbol catchSym(SymbolKind::Variable, t->catchName, t->catchType, t->location);
             catchSym.initialized = true;
             if (!symbols_.define(t->catchName, catchSym)) {
@@ -741,7 +1034,21 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     if (id->name == builtinStatic[i]) { builtin = true; break; }
                 }
                 if (!builtin && !symbols_.resolveType(id->name)) {
-                    error(id->location, "Undefined identifier '" + id->name + "'");
+                    std::string hint;
+                    const std::string& n = id->name;
+                    if (n == "print" || n == "println" || n == "printf" || n == "echo" || n == "puts" ||
+                        n == "printLn" || n == "writeln" || n == "writeLine" || n == "console")
+                        hint = " (to print, use write(...))";
+                    else if (n == "scan" || n == "input" || n == "scanf" || n == "gets" || n == "cin")
+                        hint = " (to read a line from the keyboard, use readLine())";
+                    else if (n == "None" || n == "nil" || n == "NULL" || n == "undefined")
+                        hint = " (the empty value is written null)";
+                    else {
+                        std::string s = suggestName(n);
+                        if (!s.empty()) hint = " (did you mean '" + s + "'?)";
+                    }
+                    error(id->location, std::string(calleeContext_ ? "Undefined function '" : "Undefined identifier '") +
+                                        n + "'" + hint);
                 }
             } else {
                 ensureInitialized(s, id->location);
@@ -757,6 +1064,21 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             analyzeExpr(u->operand.get());
             if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus)
                 checkConstAssignment(u->operand.get(), u->location);
+            {
+                Type ot = typeOf(u->operand.get());
+                const std::string opName = u->location.lexeme;
+                if (isKnownPrimitive(ot)) {
+                    if (u->op == TokenType::Not && ot.kind != TypeKind::Bool)
+                        error(u->location, "Operator '!' needs a bool operand, got " + typeToString(ot) +
+                                           (isNumeric(ot) ? " (compare it instead, e.g. x == 0)" : ""));
+                    else if (u->op == TokenType::Minus && !isNumeric(ot))
+                        error(u->location, "Operator '-' needs a number, got " + typeToString(ot));
+                    else if (u->op == TokenType::BitNot && ot.kind != TypeKind::Int)
+                        error(u->location, "Operator '~' needs an int, got " + typeToString(ot));
+                    else if ((u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) && !isNumeric(ot))
+                        error(u->location, "Operator '" + opName + "' needs a number variable, got " + typeToString(ot));
+                }
+            }
             break;
         }
         case ExprKind::Binary: {
@@ -766,14 +1088,57 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             // Simple type check for arithmetic
             Type lt = typeOf(b->left.get());
             Type rt = typeOf(b->right.get());
-            if (b->op == TokenType::Plus || b->op == TokenType::Minus ||
-                b->op == TokenType::Star || b->op == TokenType::Slash ||
-                b->op == TokenType::Percent) {
-                if (!typesCompatible(lt, rt) && lt.kind != TypeKind::String) {
-                    // allow string + anything for concatenation later
-                    if (lt.kind != TypeKind::Unknown && rt.kind != TypeKind::Unknown) {
-                        // soft warning
-                    }
+            const std::string op = b->location.lexeme;
+            auto bad = [&](const std::string& why) {
+                error(b->location, "Operator '" + op + "' cannot be applied to " + typeToString(lt) + " and " +
+                                   typeToString(rt) + (why.empty() ? "" : ": " + why));
+            };
+            const bool lk = isKnownPrimitive(lt), rk = isKnownPrimitive(rt);
+            switch (b->op) {
+                case TokenType::Plus:
+                    if (lk && rk && lt.kind != TypeKind::String && rt.kind != TypeKind::String &&
+                        !(isNumeric(lt) && isNumeric(rt)))
+                        bad("'+' adds numbers or concatenates strings");
+                    break;
+                case TokenType::Minus: case TokenType::Star: case TokenType::Slash: case TokenType::Percent:
+                    if ((lk && !isNumeric(lt)) || (rk && !isNumeric(rt)))
+                        bad("both operands must be numbers" +
+                            std::string(lt.kind == TypeKind::String || rt.kind == TypeKind::String
+                                        ? " (convert a string with parseInt / parseDouble)" : ""));
+                    break;
+                case TokenType::Lt: case TokenType::Le: case TokenType::Gt: case TokenType::Ge:
+                    if (lk && rk && !((isNumeric(lt) && isNumeric(rt)) ||
+                                      (lt.kind == TypeKind::String && rt.kind == TypeKind::String)))
+                        bad("compare two numbers or two strings");
+                    break;
+                case TokenType::AndAnd: case TokenType::OrOr:
+                    if ((lk && lt.kind != TypeKind::Bool) || (rk && rt.kind != TypeKind::Bool))
+                        bad("both sides must be bool (use a comparison such as x != 0)");
+                    break;
+                case TokenType::EqEq: case TokenType::NotEq:
+                    if (lk && rk && !typesCompatible(lt, rt))
+                        error(b->location, "Cannot compare " + typeToString(lt) + " with " + typeToString(rt) +
+                                           " using '" + op + "': the types are different");
+                    break;
+                case TokenType::BitAnd: case TokenType::BitOr: case TokenType::BitXor:
+                    if ((lk && rk) && !((lt.kind == TypeKind::Int && rt.kind == TypeKind::Int) ||
+                                        (lt.kind == TypeKind::Bool && rt.kind == TypeKind::Bool)))
+                        bad("bitwise operators work on two ints");
+                    break;
+                case TokenType::Shl: case TokenType::Shr:
+                    if ((lk && lt.kind != TypeKind::Int) || (rk && rt.kind != TypeKind::Int))
+                        bad("shift operators work on ints");
+                    break;
+                default: break;
+            }
+            // constant division by zero: it always throws at runtime
+            if ((b->op == TokenType::Slash || b->op == TokenType::Percent) && b->right->kind == ExprKind::Literal) {
+                auto* lit = static_cast<LiteralExpr*>(b->right.get());
+                if (lit->litKind == LiteralExpr::LitKind::Int || lit->litKind == LiteralExpr::LitKind::Double) {
+                    try {
+                        if (std::stod(lit->value) == 0.0)
+                            warn(b->location, "Division by zero: this operation always throws 'division by zero' at runtime");
+                    } catch (...) {}
                 }
             }
             break;
@@ -783,28 +1148,75 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             analyzeExpr(a->target.get());
             analyzeExpr(a->value.get());
             checkConstAssignment(a->target.get(), a->location);
+            markMutated(a->target.get());          // `a = [...]` changes the length of array `a`
+            if (a->value->kind == ExprKind::Ident) markMutated(a->value.get());   // alias
 
             Type tt = typeOf(a->target.get());
             Type vt = typeOf(a->value.get());
             if (!isAssignable(tt, vt)) {
-                error(a->location, "Cannot assign " + typeToString(vt) +
-                      " to " + typeToString(tt));
+                bool atValue = a->value->kind == ExprKind::Literal || a->value->kind == ExprKind::Ident;
+                std::string what = a->target->kind == ExprKind::Ident
+                    ? " to variable '" + static_cast<IdentExpr*>(a->target.get())->name + "' of type "
+                    : " to a target of type ";
+                error(atValue ? a->value->location : a->location,
+                      "Cannot assign " + typeToString(vt) + what + typeToString(tt) + mismatchHint(tt, vt));
+            }
+            if ((a->location.type == TokenType::SlashEq || a->location.type == TokenType::PercentEq) &&
+                a->value->kind == ExprKind::Literal) {
+                auto* lit = static_cast<LiteralExpr*>(a->value.get());
+                if (lit->litKind == LiteralExpr::LitKind::Int || lit->litKind == LiteralExpr::LitKind::Double) {
+                    try {
+                        if (std::stod(lit->value) == 0.0)
+                            warn(a->location, "Division by zero: this operation always throws 'division by zero' at runtime");
+                    } catch (...) {}
+                }
             }
             break;
         }
         case ExprKind::Call: {
             auto* c = static_cast<CallExpr*>(expr);
-            analyzeExpr(c->callee.get());
-            for (auto& arg : c->args) analyzeExpr(arg.get());
+            bool calleeDone = false;
+            if (c->callee->kind == ExprKind::Ident) {
+                auto* id = static_cast<IdentExpr*>(c->callee.get());
+                if (!symbols_.resolve(id->name) && !symbols_.resolveType(id->name)) {
+                    // reuse the identifier message, worded as a function
+                    calleeContext_ = true;
+                    analyzeExpr(c->callee.get());
+                    calleeContext_ = false;
+                    calleeDone = true;
+                }
+            }
+            if (!calleeDone) analyzeExpr(c->callee.get());
+            for (auto& arg : c->args) {
+                analyzeExpr(arg.get());
+                markMutated(arg.get());            // an array passed to a function may be resized there
+            }
+            if (c->callee->kind == ExprKind::Member)
+                markMutated(static_cast<MemberExpr*>(c->callee.get())->object.get());   // a.push(...), a.pop()
 
-            // Very basic: if callee is Ident, try to find function
             if (c->callee->kind == ExprKind::Ident) {
                 auto* id = static_cast<IdentExpr*>(c->callee.get());
                 Symbol* s = symbols_.resolve(id->name);
-                if (s && (s->kind == SymbolKind::Function || s->kind == SymbolKind::Method)) {
-                    // arity check (simplified)
-                    if (s->params.size() != c->args.size()) {
-                        // allow default params later
+                if (s && s->kind == SymbolKind::Function) {
+                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<FunctionDecl*>(s->declNode);
+                        checkArguments("function " + signatureOf(fn->name, fn->params), fn->params, c->args, c->location);
+                    } else if (id->name == "write") {
+                        if (c->args.size() != 1)
+                            error(c->location, "write() takes exactly one argument but " + std::to_string(c->args.size()) +
+                                  " were given (build the text with interpolation: write(\"a={a}, b={b}\"))");
+                    } else if (id->name == "readLine") {
+                        if (!c->args.empty()) error(c->location, "readLine() takes no argument");
+                    } else if (id->name == "parseInt" || id->name == "parseDouble") {
+                        const size_t maxArgs = id->name == "parseInt" ? 2 : 1;      // parseInt(text, Base.Hex)
+                        if (c->args.empty() || c->args.size() > maxArgs)
+                            error(c->location, id->name + "() takes " + (maxArgs == 2 ? "the string to convert and an optional base (Base.Bin / Oct / Dec / Hex)"
+                                                                                       : "exactly one argument (the string to convert)"));
+                        else {
+                            Type at = typeOf(c->args[0].get());
+                            if (at.kind != TypeKind::String && at.kind != TypeKind::Unknown && at.kind != TypeKind::Null)
+                                error(c->args[0]->location, id->name + "() needs a string, got " + typeToString(at));
+                        }
                     }
                 }
             }
@@ -824,7 +1236,18 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 m->member != "Dec" && m->member != "Hex") {
                 error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
             }
-            // Member existence checked later when we have full class info
+            {   // field / method existence on user-defined classes and structs
+                Type ot = typeOf(m->object.get());
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, m->member, mi);
+                    if (!mi.found && !mi.unknown) {
+                        std::string s = closest(m->member, mi.allNames);
+                        error(m->location, "'" + ot.name + "' has no member '" + m->member + "'" +
+                                           (s.empty() ? "" : " (did you mean '" + s + "'?)"));
+                    }
+                }
+            }
             break;
         }
         case ExprKind::Index: {
@@ -834,7 +1257,36 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             Type ot = typeOf(i->object.get());
             if (ot.kind != TypeKind::Array && ot.kind != TypeKind::Map &&
                 ot.kind != TypeKind::Unknown && ot.kind != TypeKind::String) {
-                error(i->location, "Cannot index type " + typeToString(ot));
+                error(i->location, "Cannot index type " + typeToString(ot) + ": only arrays and strings can be indexed with [...]");
+            }
+            if (ot.kind == TypeKind::Array || ot.kind == TypeKind::String) {
+                Type it = typeOf(i->index.get());
+                if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown && it.kind != TypeKind::Null)
+                    error(i->index->location.line ? i->index->location : i->location,
+                          std::string(ot.kind == TypeKind::Array ? "Array" : "String") + " index must be an int, got " +
+                          typeToString(it));
+            }
+            // constant index on an array literal variable: remember it, decided when the function ends
+            if (ot.kind == TypeKind::Array && i->object->kind == ExprKind::Ident) {
+                const std::string& name = static_cast<IdentExpr*>(i->object.get())->name;
+                auto len = arrLen_.find(name);
+                if (len != arrLen_.end()) {
+                    const Expr* ix = i->index.get();
+                    bool neg = false;
+                    if (ix->kind == ExprKind::Unary && static_cast<const UnaryExpr*>(ix)->op == TokenType::Minus) {
+                        neg = true;
+                        ix = static_cast<const UnaryExpr*>(ix)->operand.get();
+                    }
+                    if (ix->kind == ExprKind::Literal &&
+                        static_cast<const LiteralExpr*>(ix)->litKind == LiteralExpr::LitKind::Int) {
+                        try {
+                            unsigned long long uv = 0; int lb = 10;
+                            if (!parseIntLiteral(static_cast<const LiteralExpr*>(ix)->value, uv, lb)) throw 1;
+                            long long v = static_cast<long long>(uv);
+                            probes_.push_back({name, neg ? -v : v, len->second, i->index->location.line ? i->index->location : i->location});
+                        } catch (...) {}
+                    }
+                }
             }
             break;
         }
@@ -847,12 +1299,35 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 error(n->location, "'" + n->typeName + "' is not a constructible type");
             }
             for (auto& a : n->args) analyzeExpr(a.get());
-            // Overload resolution would go here (arity + types)
+            if (t && t->kind == SymbolKind::Class && t->declNode) {
+                auto* cd = static_cast<ClassDecl*>(t->declNode);
+                std::vector<ConstructorDecl*> ctors;
+                for (auto& m : cd->members)
+                    if (m->kind == DeclKind::Constructor) ctors.push_back(static_cast<ConstructorDecl*>(m.get()));
+                auto fits = [&](ConstructorDecl* k) {
+                    size_t minA = 0;
+                    for (size_t i = 0; i < k->params.size(); ++i) if (!k->params[i].defaultValue) minA = i + 1;
+                    return n->args.size() >= minA && n->args.size() <= k->params.size();
+                };
+                if (ctors.empty()) {
+                    if (!n->args.empty())
+                        error(n->location, "Class '" + n->typeName + "' has no constructor taking arguments: it is called with " +
+                                           std::to_string(n->args.size()) + " (write " + n->typeName + "() or add a constructor)");
+                } else if (std::none_of(ctors.begin(), ctors.end(), fits)) {
+                    std::string avail;
+                    for (auto* k : ctors) avail += (avail.empty() ? "" : ", ") + signatureOf(n->typeName, k->params);
+                    error(n->location, "No constructor of '" + n->typeName + "' takes " + std::to_string(n->args.size()) +
+                                       " argument" + (n->args.size() == 1 ? "" : "s") + " (available: " + avail + ")");
+                } else if (ctors.size() == 1) {
+                    checkArguments("constructor " + signatureOf(n->typeName, ctors[0]->params), ctors[0]->params, n->args, n->location);
+                }
+            }
             break;
         }
         case ExprKind::Ternary: {
             auto* t = static_cast<TernaryExpr*>(expr);
             analyzeExpr(t->cond.get());
+            checkCondition(t->cond.get(), "?:", t->location);
             analyzeExpr(t->thenExpr.get());
             analyzeExpr(t->elseExpr.get());
             break;
@@ -860,6 +1335,15 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::ArrayLiteral: {
             auto* a = static_cast<ArrayLiteralExpr*>(expr);
             for (auto& e : a->elements) analyzeExpr(e.get());
+            Type first;
+            for (size_t k = 0; k < a->elements.size(); ++k) {
+                Type et = typeOf(a->elements[k].get());
+                if (!isKnownPrimitive(et)) continue;
+                if (!isKnownPrimitive(first)) { first = et; continue; }
+                if (!(first.kind == et.kind || (isNumeric(first) && isNumeric(et))))
+                    error(a->elements[k]->location, "Array elements must all have the same type: this one is " +
+                          typeToString(et) + " but the array holds " + typeToString(first));
+            }
             break;
         }
         case ExprKind::MapLiteral: {
@@ -887,20 +1371,11 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     // (99999999999 -> 1215752191). Decimal literals must fit in int32;
                     // hex/binary/octal literals may use the full 32-bit pattern.
                     const std::string& v = l->value;
+                    unsigned long long n = 0;
                     int base = 10;
-                    std::string digits = v;
-                    if (v.size() >= 3 && ((v[0] == '0' && (v[1] == 'x' || v[1] == 'X')))) { base = 16; digits = v.substr(2); }
-                    else if (v.size() >= 3 && (v[0] == 'B' || v[0] == 'b') && (v[1] == 'x' || v[1] == 'X')) { base = 2; digits = v.substr(2); }
-                    else if (v.size() >= 3 && (v[0] == 'C' || v[0] == 'c') && (v[1] == 'x' || v[1] == 'X')) { base = 8; digits = v.substr(2); }
-                    unsigned long long limit = (base == 10) ? 2147483647ULL : 4294967295ULL;
-                    bool tooBig = false;
-                    try {
-                        size_t used = 0;
-                        unsigned long long n = std::stoull(digits, &used, base);
-                        tooBig = (used != digits.size()) || n > limit;
-                    } catch (...) { tooBig = true; }
+                    bool tooBig = !parseIntLiteral(v, n, base) || n > (base == 10 ? 2147483647ULL : 4294967295ULL);
                     if (tooBig) error(l->location, "Integer literal '" + v + "' is out of range for int (max " +
-                                      (base == 10 ? "2147483647" : "0xFFFFFFFF") + ")");
+                                      (base == 10 ? "2147483647" : "FFFFFFFFh") + ")");
                     return makeBuiltin(TypeKind::Int);
                 }
                 case LiteralExpr::LitKind::Double: return makeBuiltin(TypeKind::Double);
@@ -932,7 +1407,18 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 b->op == TokenType::AndAnd || b->op == TokenType::OrOr) {
                 return makeBuiltin(TypeKind::Bool);
             }
-            return lt; // simplistic
+            Type rt = typeOf(b->right.get());
+            if (b->op == TokenType::Plus && (lt.kind == TypeKind::String || rt.kind == TypeKind::String))
+                return makeBuiltin(TypeKind::String);                    // "a" + 1  /  1 + "a"
+            if (isNumeric(lt) && isNumeric(rt))
+                return makeBuiltin(lt.kind == TypeKind::Double || rt.kind == TypeKind::Double
+                                   ? TypeKind::Double : TypeKind::Int);  // 1 + 2.5 is a double
+            if (lt.kind == TypeKind::Unknown || rt.kind == TypeKind::Unknown) {
+                // one side unknown: only claim a type when the known side already decides it
+                if (lt.kind == TypeKind::Double || rt.kind == TypeKind::Double) return makeBuiltin(TypeKind::Double);
+                return makeBuiltin(TypeKind::Unknown);
+            }
+            return lt;
         }
         case ExprKind::Unary: {
             auto* u = static_cast<const UnaryExpr*>(expr);
@@ -941,11 +1427,41 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         }
         case ExprKind::Assign:
             return typeOf(static_cast<const AssignExpr*>(expr)->value.get());
-        case ExprKind::Call:
-            // unknown until we have return type of callee
+        case ExprKind::Call: {
+            auto* c = static_cast<const CallExpr*>(expr);
+            if (c->callee->kind == ExprKind::Ident) {
+                Symbol* s = symbols_.resolve(static_cast<const IdentExpr*>(c->callee.get())->name);
+                if (s && s->kind == SymbolKind::Function) return s->returnType;
+            } else if (c->callee->kind == ExprKind::Member) {
+                auto* m = static_cast<const MemberExpr*>(c->callee.get());
+                Type ot = typeOf(m->object.get());
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, m->member, mi);
+                    // only when every overload with this argument count agrees on the return type
+                    Type rt; bool have = false, conflict = false;
+                    for (FunctionDecl* fn : mi.methods) {
+                        size_t minA = 0;
+                        for (size_t i = 0; i < fn->params.size(); ++i) if (!fn->params[i].defaultValue) minA = i + 1;
+                        if (c->args.size() < minA || c->args.size() > fn->params.size()) continue;
+                        if (!have) { rt = fn->returnType; have = true; }
+                        else if (typeToString(rt) != typeToString(fn->returnType)) conflict = true;
+                    }
+                    if (have && !conflict && !mi.unknown) return rt;
+                }
+            }
             return makeBuiltin(TypeKind::Unknown);
-        case ExprKind::Member:
+        }
+        case ExprKind::Member: {
+            auto* m = static_cast<const MemberExpr*>(expr);
+            Type ot = typeOf(m->object.get());
+            if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                MemberInfo mi;
+                lookupMember(ot.name, m->member, mi);
+                if (mi.found && mi.methods.empty() && !mi.unknown) return mi.type;     // a field
+            }
             return makeBuiltin(TypeKind::Unknown);
+        }
         case ExprKind::Index: {
             auto* i = static_cast<const IndexExpr*>(expr);
             Type ot = typeOf(i->object.get());
@@ -958,11 +1474,26 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         }
         case ExprKind::Ternary: {
             auto* t = static_cast<const TernaryExpr*>(expr);
-            return typeOf(t->thenExpr.get()); // approximate
+            Type a = typeOf(t->thenExpr.get());
+            Type b = typeOf(t->elseExpr.get());
+            if (a.kind == TypeKind::Null) return b;
+            if (isNumeric(a) && isNumeric(b) && a.kind != b.kind) return makeBuiltin(TypeKind::Double);
+            return a;
         }
         case ExprKind::ArrayLiteral: {
+            auto* al = static_cast<const ArrayLiteralExpr*>(expr);
             Type t(TypeKind::Array);
-            t.element = std::make_shared<Type>(TypeKind::Unknown);
+            Type elem(TypeKind::Unknown);
+            for (auto& e : al->elements) {
+                Type et = typeOf(e.get());
+                if (!isKnownPrimitive(et)) { elem = Type(TypeKind::Unknown); break; }
+                if (elem.kind == TypeKind::Unknown) elem = et;
+                else if (elem.kind != et.kind) {
+                    if (isNumeric(elem) && isNumeric(et)) elem = Type(TypeKind::Double);
+                    else { elem = Type(TypeKind::Unknown); break; }          // mixed: reported elsewhere
+                }
+            }
+            t.element = std::make_shared<Type>(elem);
             return t;
         }
         case ExprKind::MapLiteral:

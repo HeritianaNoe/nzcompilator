@@ -97,23 +97,20 @@ nzc.exe examples\\security -o security.exe
 
 ### JSON
 
-`import nz.json;` provides a JavaScript-inspired dynamic JSON API. `JSON.parse(text)`
-returns `JsonValue`, which can represent any JSON value: object, array, string, number,
-boolean, or null. Use `get(key)` for object properties and `at(index)` for array items;
-these return another `JsonValue`, so nested objects and arrays can be traversed.
-
-```nz
-JsonValue data = JSON.parse("{\"user\":{\"name\":\"Aina\"},\"scores\":[10,20]}");
-string name = data.get("user").get("name").asString();
-int second = data.get("scores").at(1).asInt();
-string compact = JSON.stringify(data);
-```
-
-Typed accessors are `asString`, `asInt`, `asDouble`, and `asBool`. Type predicates are
-`isObject`, `isArray`, `isString`, `isNumber`, `isBool`, and `isNull`; `type()` returns
-the JSON kind. `length()` returns array item count or decoded string length. Missing
-properties, wrong types, and invalid array indices throw `JsonException` rather than
-silently returning zero/empty values.
+NZCompiler/
+│
+├── nzc-compiler-windows-x64/
+│
+├── nz-windows-x64/
+│   ├── bin/
+│   │   └── nzc.exe
+│   │
+│   └── toolchain/
+│       └── bin/
+│           ├── clang.exe
+│           └── ...
+│
+└── SHA256SUMS.txt
 
 The parser validates the RFC 8259 JSON grammar: exactly one top-level value, object and
 array separators, string escapes, four-hex-digit `\u` escapes, number grammar (no leading

@@ -79,7 +79,7 @@ class SecureToken {
 // Educational cipher (AES-inspired structure only — NOT real AES).
 class Cipher {
     static int mix(int a, int b) {
-        int x = (a * 33 + b * 17 + 0x9e) % 256;
+        int x = (a * 33 + b * 17 + 9eh) % 256;
         if (x < 0) x = 0 - x;
         return x % 256;
     }
@@ -95,7 +95,7 @@ class Cipher {
         int r = 0;
         while (r < length) {
             state = mix(state, r + 1);
-            int s = (state * state + 0x63) % 256;
+            int s = (state * state + 63h) % 256;
             if (s < 0) s = 0 - s;
             schedule.push(s % 256);
             r = r + 1;

@@ -8,7 +8,7 @@ namespace nz {
 
 class Lexer {
 public:
-    explicit Lexer(std::string_view source);
+    explicit Lexer(std::string_view source, int fileId = 0);
 
     // Returns the next token (advances).
     Token nextToken();
@@ -16,6 +16,8 @@ public:
     // Peek without consuming.
     Token peekToken();
     Token peekSecondToken();   // token after the next one (2-token lookahead)
+
+    int fileId() const { return fileId_; }
 
     // Useful for error reporting
     int currentLine() const { return line_; }
@@ -29,6 +31,7 @@ private:
     int tokenLine_ = 1;
     int tokenColumn_ = 1;
     bool unterminatedComment_ = false;
+    int fileId_ = 0;
 
     // Keyword lookup
     static const std::unordered_map<std::string_view, TokenType> keywords_;
@@ -43,7 +46,6 @@ private:
 
     Token scanIdentifierOrKeyword(size_t start);
     Token scanNumber(size_t start);
-    Token scanPrefixedInt(size_t start, int base);       // Bx... binary, Cx... octal
     Token scanString(size_t start, char quote);          // handles "..." and detects {...}
 };
 

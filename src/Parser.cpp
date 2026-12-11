@@ -1,4 +1,5 @@
 #include "Parser.hpp"
+#include "Diagnostics.hpp"
 #include <iostream>
 #include <cctype>
 
@@ -10,6 +11,10 @@ Parser::Parser(Lexer& lexer) : lexer_(lexer) {
 
 void Parser::advance() {
     previous_ = current_;
+    if (previous_.type == TokenType::LBrace) ++depth_;
+    else if (previous_.type == TokenType::RBrace && depth_ > 0) --depth_;
+    else if (previous_.type == TokenType::LParen) ++paren_;
+    else if (previous_.type == TokenType::RParen && paren_ > 0) --paren_;
     current_ = lexer_.nextToken();
     if (current_.type == TokenType::Error) {
         error(current_, current_.lexeme);
@@ -38,21 +43,72 @@ bool Parser::matchAny(std::initializer_list<TokenType> types) {
     return false;
 }
 
+bool Parser::isKeywordToken(TokenType t) {
+    return t >= TokenType::KwInt && t <= TokenType::KwProtected;
+}
+
+// "identifier 'x'", "keyword 'class'", "end of file", "';'" ... (used in "found ..." messages)
+std::string Parser::describe(const Token& t) {
+    switch (t.type) {
+        case TokenType::Eof:           return "end of file";
+        case TokenType::StringLiteral: return "a string literal";
+        case TokenType::IntLiteral:
+        case TokenType::DoubleLiteral: return "the number " + t.lexeme;
+        case TokenType::Ident:         return "identifier '" + t.lexeme + "'";
+        default: break;
+    }
+    if (isKeywordToken(t.type)) return "keyword '" + t.lexeme + "'";
+    return "'" + t.lexeme + "'";
+}
+
+// Position just after `t` (where a missing ';' or ')' really belongs).
+Token Parser::endOf(const Token& t) const {
+    Token e = t;
+    e.column = t.column + Diagnostics::tokenSpan(t);
+    return e;
+}
+
 Token Parser::consume(TokenType type, const std::string& message) {
     if (check(type)) {
         advance();
         return previous_;
     }
-    error(current_, message);
+    std::string msg = message;
+    if (type == TokenType::Ident && isKeywordToken(current_.type))
+        msg += ", found " + describe(current_) + " (keywords cannot be used as names)";
+    else
+        msg += ", found " + describe(current_);
+
+    // "missing ';'" is reported at the end of the previous line, not at the start of the next one
+    const bool closer = type == TokenType::Semicolon || type == TokenType::RParen ||
+                        type == TokenType::RBracket || type == TokenType::RBrace;
+    if (closer && previous_.type != TokenType::Eof && previous_.line < current_.line)
+        error(endOf(previous_), msg);
+    error(current_, msg);
+}
+
+// Like consume() for a closing ')' ']' '}' : names the opening token that is never closed.
+Token Parser::consumeClosing(TokenType type, const Token& open, const std::string& what) {
+    if (check(type)) {
+        advance();
+        return previous_;
+    }
+    const char* closeStr = type == TokenType::RParen ? ")" : type == TokenType::RBracket ? "]" : "}";
+    std::string msg = std::string("Missing '") + closeStr + "' " + what + ": the '" + open.lexeme +
+                      "' opened at line " + std::to_string(open.line) + ", column " +
+                      std::to_string(open.column) + " is never closed (found " + describe(current_) + ")";
+    if (previous_.type != TokenType::Eof && previous_.line < current_.line && !check(TokenType::Eof))
+        error(endOf(previous_), msg);
+    error(current_, msg);
 }
 
 void Parser::error(const Token& token, const std::string& message) {
     std::string msg = "Parse error at " + std::to_string(token.line) + ":" +
                       std::to_string(token.column) + " : " + message;
-    if (token.type != TokenType::Eof && !token.lexeme.empty()) {
+    if (token.type != TokenType::Eof && token.type != TokenType::Error && !token.lexeme.empty()) {
         msg += " (near '" + token.lexeme + "')";
     }
-    throw ParseError(token, msg);
+    throw ParseError(token, msg, message);
 }
 
 void Parser::synchronize() {
@@ -88,9 +144,101 @@ void Parser::synchronize() {
     }
 }
 
+// Words from other languages that do not exist in .nz: say what to write instead of
+// failing later with an unrelated "Expected ';'" message.
+void Parser::checkForeignKeyword(const Token& t) {
+    if (t.type != TokenType::Ident) return;
+    const std::string& w = t.lexeme;
+    if (w == "var")      error(t, "'var' does not exist in .nz: declare the variable with an explicit type (e.g. int x = 1;)");
+    if (w == "let")      error(t, "'let' does not exist in .nz: declare the variable with an explicit type (e.g. int x = 1;)");
+    if (w == "final")    error(t, "'final' does not exist in .nz: use 'const'");
+    if (w == "dynamic")  error(t, "'dynamic' does not exist in .nz: every variable has an explicit type");
+    if (w == "mixin")    error(t, "'mixin' does not exist in .nz: use an interface or a base class");
+    if (w == "new")      error(t, "'new' does not exist in .nz: call the constructor directly (write Dog(\"Rex\"), not new Dog(\"Rex\"))");
+    if (w == "async" || w == "await")
+        error(t, "'" + w + "' does not exist in .nz: use threads (Thread(function, argument), start(), wait())");
+    if (w == "elif" || w == "elsif" || w == "elseif")
+        error(t, "'" + w + "' does not exist in .nz: write 'else if (...)'");
+    if (w == "foreach")  error(t, "'foreach' does not exist in .nz: write for (Type item : collection) { ... }");
+    if (w == "function" || w == "def" || w == "fn" || w == "func")
+        error(t, "'" + w + "' does not exist in .nz: declare a function with its return type (e.g. int add(int a, int b) { ... })");
+    if (w == "True" || w == "False")
+        error(t, "'" + w + "' is not a boolean value in .nz: write " + (w == "True" ? "true" : "false") + " (lowercase)");
+}
+
+// ------------------------------------------------------------
+// Error reporting and recovery
+// ------------------------------------------------------------
+void Parser::reportError(const ParseError& e) {
+    const std::string key = std::to_string(e.token.file) + ":" + std::to_string(e.token.line) + ":" +
+                            std::to_string(e.token.column) + ":" + e.message;
+    if (!reported_.insert(key).second) return;           // same error already printed
+    ++errorCount_;
+    std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
+    if (errorCount_ >= 20 && !tooManyErrors_) {
+        tooManyErrors_ = true;
+        std::cerr << "error: too many syntax errors (20): stopping here, fix the first ones and compile again\n";
+    }
+}
+
+bool Parser::safeAdvance() {
+    try {
+        advance();
+        return true;
+    } catch (const ParseError& e) {            // a lexical error met while skipping: report it, go on
+        reportError(e);
+        return false;
+    }
+}
+
+// Skip the rest of a broken statement / member that lives inside a block whose depth is `depth`:
+// stop after its ';', after its own nested {...}, or before the '}' that closes the block.
+void Parser::recoverTo(int depth) {
+    size_t guard = 0;
+    while (!check(TokenType::Eof)) {
+        if (tooManyErrors_) { while (!check(TokenType::Eof)) safeAdvance(); return; }
+        if (depth_ <= depth) {
+            if (check(TokenType::RBrace) && depth_ == depth) { paren_ = 0; return; }   // end of the enclosing block
+            if (depth_ < depth) { paren_ = 0; return; }
+            if (previous_.type == TokenType::Semicolon && guard > 0 && paren_ == 0) return;   // statement finished
+            if (previous_.type == TokenType::RBrace && guard > 0 && paren_ == 0) {            // nested {...} finished
+                if (check(TokenType::Semicolon)) safeAdvance();                                // `= {};`
+                return;
+            }
+        }
+        safeAdvance();
+        ++guard;
+    }
+}
+
+// Top level: skip to the end of the broken declaration.
+void Parser::recoverTopLevel() {
+    size_t guard = 0;
+    while (!check(TokenType::Eof)) {
+        if (tooManyErrors_) { while (!check(TokenType::Eof)) safeAdvance(); return; }
+        if (depth_ == 0 && guard > 0) {
+            if ((previous_.type == TokenType::Semicolon || previous_.type == TokenType::RBrace) && paren_ == 0) {
+                if (previous_.type == TokenType::RBrace && check(TokenType::Semicolon)) safeAdvance();
+                return;
+            }
+            switch (current_.type) {
+                case TokenType::KwClass: case TokenType::KwInterface: case TokenType::KwStruct:
+                case TokenType::KwImport: case TokenType::KwPackage: case TokenType::KwAbstract:
+                    return;
+                default: break;
+            }
+        }
+        safeAdvance();
+        ++guard;
+    }
+}
+
 void Parser::expectUppercaseStart(const Token& nameTok, const std::string& what) {
     if (nameTok.lexeme.empty() || !std::isupper(static_cast<unsigned char>(nameTok.lexeme[0]))) {
-        error(nameTok, what + " name must start with an uppercase letter");
+        error(nameTok, what + " name '" + nameTok.lexeme + "' must start with an uppercase letter (e.g. " +
+                       (nameTok.lexeme.empty() ? std::string("Name") :
+                        std::string(1, char(std::toupper(static_cast<unsigned char>(nameTok.lexeme[0])))) +
+                        nameTok.lexeme.substr(1)) + ")");
     }
 }
 
@@ -101,18 +249,19 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
     auto unit = std::make_unique<CompilationUnit>();
     unit->filename = filename;
 
-    bool hadError = false;
+    recover_ = true;
     while (!check(TokenType::Eof)) {
         try {
             unit->declarations.push_back(parseDeclaration());
         } catch (const ParseError& e) {
-            std::cerr << e.what() << "\n";
-            hadError = true;
-            synchronize();
+            reportError(e);
+            recoverTopLevel();
         }
+        if (tooManyErrors_) break;
     }
+    recover_ = false;
     // Any syntax error (e.g. the forbidden `int[] a = {};`) stops the compilation.
-    if (hadError) return nullptr;
+    if (errorCount_ > 0) return nullptr;
     return unit;
 }
 
@@ -120,6 +269,21 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
 // Declarations
 // ------------------------------------------------------------
 DeclPtr Parser::parseDeclaration() {
+    if (check(TokenType::RBrace))
+        error(current_, "Unexpected '}': there is no matching '{' (one '}' too many?)");
+    if (check(TokenType::KwElse) || check(TokenType::KwCase) || check(TokenType::KwCatch) ||
+        check(TokenType::KwIf) || check(TokenType::KwFor) || check(TokenType::KwWhile) ||
+        check(TokenType::KwDo) || check(TokenType::KwSwitch) || check(TokenType::KwReturn) ||
+        check(TokenType::KwTry) || check(TokenType::KwThrow) || check(TokenType::KwBreak) ||
+        check(TokenType::KwContinue))
+        error(current_, "'" + current_.lexeme + "' is a statement: statements are only allowed inside a function body "
+                        "(e.g. void main() { ... })");
+    checkForeignKeyword(current_);
+    if (check(TokenType::Ident) && lexer_.peekToken().type == TokenType::LParen) {
+        // `Name(`: a function call at top level (a declaration would be `Type name(`)
+        error(current_, "'" + current_.lexeme + "(...)' looks like a statement: code must be inside a function body "
+                        "(e.g. void main() { ... })");
+    }
     if (match(TokenType::KwImport)) {
         return parseImport();
     }
@@ -143,7 +307,7 @@ DeclPtr Parser::parseDeclaration() {
     // Simplified: if we see a type keyword or Ident followed later by '(', treat as function
     if (isTypeKeyword(current_.type) || check(TokenType::Ident) || check(TokenType::KwVoid)) {
         Type retType = parseType();
-        Token nameTok = consume(TokenType::Ident, "Expected function or variable name");
+        Token nameTok = consume(TokenType::Ident, "Expected a function or variable name after the type");
 
         if (check(TokenType::LParen)) {
             // Function
@@ -179,7 +343,7 @@ DeclPtr Parser::parseDeclaration() {
         }
     }
 
-    error(current_, "Expected declaration (import, class, interface, struct or function)");
+    error(current_, "Expected declaration (import, class, interface, struct or function), found " + describe(current_));
 }
 
 DeclPtr Parser::parseImport() {
@@ -235,9 +399,11 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
             } while (match(TokenType::Comma));
         }
 
-        consume(TokenType::LBrace, "Expected '{' before class body");
+        Token classOpen = consume(TokenType::LBrace, "Expected '{' before class body");
+        const int classDepth = depth_;
 
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
+          try {
             // Access modifiers (optional, default Protected). Only meaningful inside class.
             AccessLevel access = AccessLevel::Protected;
             if (match(TokenType::KwPublic)) access = AccessLevel::Public;
@@ -261,7 +427,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
 
             // Method or field
             Type t = parseType();
-            Token nameTok = consume(TokenType::Ident, "Expected member name");
+            Token nameTok = consume(TokenType::Ident, "Expected a member name (field or method) after the type");
 
             if (check(TokenType::LParen) || check(TokenType::Arrow)) {
                 // Method
@@ -308,9 +474,16 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 field->access = access;
                 cls->members.push_back(std::move(field));
             }
+          } catch (const ParseError& e) {
+              if (!recover_) throw;
+              reportError(e);
+              recoverTo(classDepth);
+              if (tooManyErrors_) break;
+          }
         }
 
-        consume(TokenType::RBrace, "Expected '}' after class body");
+        if (check(TokenType::Eof) && tooManyErrors_) return cls;
+        consumeClosing(TokenType::RBrace, classOpen, "to end the class body");
         return cls;
     }
 
@@ -382,6 +555,18 @@ Param Parser::parseParameter() {
 // Statements
 // ------------------------------------------------------------
 StmtPtr Parser::parseStatement() {
+    if (check(TokenType::KwElse))
+        error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
+    if (check(TokenType::KwCase))
+        error(current_, "'case' is only allowed inside a switch statement");
+    if (check(TokenType::KwCatch))
+        error(current_, "'catch' without a matching 'try' block");
+    if (check(TokenType::Semicolon))
+        error(current_, "Unexpected ';': empty statement (for an empty body write {})");
+    if (check(TokenType::RParen) || check(TokenType::RBracket))
+        error(current_, "Unexpected '" + current_.lexeme + "': there is no matching '" +
+                        (check(TokenType::RParen) ? "(" : "[") + "'");
+    if (check(TokenType::Ident)) checkForeignKeyword(current_);
     if (match(TokenType::KwIf))      return parseIf();
     if (match(TokenType::KwWhile))   return parseWhile();
     if (match(TokenType::KwDo))      return parseDoWhile();
@@ -426,12 +611,25 @@ StmtPtr Parser::parseStatement() {
 }
 
 StmtPtr Parser::parseBlock() {
-    Token lbrace = consume(TokenType::LBrace, "Expected '{'");
+    Token lbrace = consume(TokenType::LBrace, "Expected '{' to start a block");
+    const int myDepth = depth_;
     std::vector<StmtPtr> stmts;
     while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
-        stmts.push_back(parseStatement());
+        if (!recover_) {
+            stmts.push_back(parseStatement());
+            continue;
+        }
+        try {
+            stmts.push_back(parseStatement());
+        } catch (const ParseError& e) {
+            reportError(e);
+            recoverTo(myDepth);
+            if (tooManyErrors_) break;
+        }
     }
-    consume(TokenType::RBrace, "Expected '}' after block");
+    if (check(TokenType::Eof) && recover_ && errorCount_ > 0 && tooManyErrors_)
+        return std::make_unique<BlockStmt>(lbrace, std::move(stmts));
+    consumeClosing(TokenType::RBrace, lbrace, "to end the block");
     return std::make_unique<BlockStmt>(lbrace, std::move(stmts));
 }
 
@@ -695,6 +893,9 @@ ExprPtr Parser::parseAssignment() {
         match(TokenType::BitOrEq) || match(TokenType::BitAndEq) || match(TokenType::BitXorEq) ||
         match(TokenType::ShlEq) || match(TokenType::ShrEq)) {
         Token op = previous_;
+        if (expr->kind != ExprKind::Ident && expr->kind != ExprKind::Member && expr->kind != ExprKind::Index)
+            error(op, "Invalid assignment target: the left side of '" + op.lexeme +
+                      "' must be a variable, a field or an array element (e.g. x = 1, p.age = 1, a[0] = 1)");
         auto value = parseAssignment();
         // Compound assigns are desugared in SemanticAnalyzer / Codegen
         return std::make_unique<AssignExpr>(op, std::move(expr), std::move(value));
@@ -830,20 +1031,22 @@ ExprPtr Parser::parsePostfix() {
     while (true) {
         if (match(TokenType::LParen)) {
             // Call
+            Token lparen = previous_;
             std::vector<ExprPtr> args;
             if (!check(TokenType::RParen)) {
                 do {
                     args.push_back(parseExpr());
                 } while (match(TokenType::Comma));
             }
-            Token rparen = consume(TokenType::RParen, "Expected ')' after arguments");
+            Token rparen = consumeClosing(TokenType::RParen, lparen, "after the arguments");
             expr = std::make_unique<CallExpr>(rparen, std::move(expr), std::move(args));
         } else if (match(TokenType::Dot)) {
             Token name = consume(TokenType::Ident, "Expected member name after '.'");
             expr = std::make_unique<MemberExpr>(name, std::move(expr), name.lexeme);
         } else if (match(TokenType::LBracket)) {
+            Token lbr = previous_;
             auto index = parseExpr();
-            Token rb = consume(TokenType::RBracket, "Expected ']' after index");
+            Token rb = consumeClosing(TokenType::RBracket, lbr, "after the index");
             expr = std::make_unique<IndexExpr>(rb, std::move(expr), std::move(index));
         } else if (match(TokenType::PlusPlus) || match(TokenType::MinusMinus)) {
             // postfix ++/--
@@ -903,6 +1106,7 @@ ExprPtr Parser::parsePrimary() {
         }
     }
 
+    if (check(TokenType::Ident)) checkForeignKeyword(current_);
     if (match(TokenType::Ident)) {
         return std::make_unique<IdentExpr>(previous_, previous_.lexeme);
     }
@@ -917,7 +1121,7 @@ ExprPtr Parser::parsePrimary() {
                 elems.push_back(parseExpr());
             } while (match(TokenType::Comma));
         }
-        consume(TokenType::RBracket, "Expected ']' after array literal");
+        consumeClosing(TokenType::RBracket, lbracket, "to end the array literal");
         return std::make_unique<ArrayLiteralExpr>(lbracket, std::move(elems));
     }
 
@@ -950,12 +1154,20 @@ ExprPtr Parser::parsePrimary() {
     }
 
     if (match(TokenType::LParen)) {
+        Token lp = previous_;
         auto expr = parseExpr();
-        consume(TokenType::RParen, "Expected ')' after expression");
+        consumeClosing(TokenType::RParen, lp, "after the expression");
         return expr;
     }
 
-    error(current_, "Expected expression");
+    if (check(TokenType::RBrace) || check(TokenType::Semicolon) || check(TokenType::RParen) ||
+        check(TokenType::RBracket) || check(TokenType::Comma) || check(TokenType::Eof)) {
+        Token at = (previous_.type != TokenType::Eof && previous_.line < current_.line) ? endOf(previous_) : current_;
+        error(at, "Expected expression, found " + describe(current_) + " (a value is missing before it)");
+    }
+    if (isKeywordToken(current_.type))
+        error(current_, "Expected expression, found " + describe(current_) + " (keywords cannot be used as values)");
+    error(current_, "Expected expression, found " + describe(current_));
 }
 
 // ------------------------------------------------------------
@@ -968,16 +1180,23 @@ Type Parser::parseType() {
     else if (match(TokenType::KwDouble)) t.kind = TypeKind::Double;
     else if (match(TokenType::KwString)) t.kind = TypeKind::String;
     else if (match(TokenType::KwVoid))   t.kind = TypeKind::Void;
-    else if (match(TokenType::Ident)) {
+    else if (check(TokenType::Ident)) {
+        checkForeignKeyword(current_);
+        advance();
         t.kind = TypeKind::Class;   // or Struct / Interface – resolved later
         t.name = previous_.lexeme;
     } else {
-        error(current_, "Expected type");
+        error(current_, "Expected a type (int, double, bool, string, void or a class name), found " + describe(current_));
     }
 
     // Array: Type[]
     if (match(TokenType::LBracket)) {
+        if (!check(TokenType::RBracket))
+            error(current_, "Expected ']' to complete the array type: array sizes are not part of the type "
+                            "(write int[] a; a = [1, 2, 3];)");
         consume(TokenType::RBracket, "Expected ']' after array type");
+        if (check(TokenType::LBracket) && lexer_.peekToken().type == TokenType::RBracket)
+            error(current_, "Multi-dimensional array types (e.g. int[][]) are not supported: use a single '[]'");
         Type arr;
         arr.kind = TypeKind::Array;
         arr.element = std::make_shared<Type>(std::move(t));

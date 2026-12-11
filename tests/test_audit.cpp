@@ -35,8 +35,8 @@ int main() {
     expect(errorsMatching("void main() { int a = 2147483648; }", "out of range") == 1, "A1 2147483648 rejected");
     expect(errorsMatching("void main() { int a = 2147483647; }", "out of range") == 0, "A1 INT32_MAX accepted");
     // hex keeps the full 32-bit pattern for bitwise code
-    expect(errorsMatching("void main() { int a = 0xFFFFFFFF; }", "out of range") == 0, "A1 0xFFFFFFFF accepted");
-    expect(errorsMatching("void main() { int a = 0xFFFFFFFFF; }", "out of range") == 1, "A1 0xFFFFFFFFF rejected");
+    expect(errorsMatching("void main() { int a = 0FFFFFFFFh; }", "out of range") == 0, "A1 0FFFFFFFFh accepted");
+    expect(errorsMatching("void main() { int a = 0FFFFFFFFFh; }", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
     // A2: assignment to const stays an error
     expect(errorsMatching("void main() { const int x = 5; x = 6; }", "const") == 1, "A2 const assignment rejected");
 
@@ -45,6 +45,18 @@ int main() {
            "A3 break accepted inside switch");
     expect(errorsMatching("void main() { break; }", "break") == 1,
            "A3 break rejected outside loop/switch");
+
+    // B: diagnostics pass
+    expect(errorsMatching("void main() { int a = \"1\"; }", "Type mismatch") == 1, "B1 int a = \"1\" rejected");
+    expect(errorsMatching("void main() { int a = 1.5; }", "Type mismatch") == 1, "B2 double -> int rejected");
+    expect(errorsMatching("void main() { int cx = 5; int bx = cx; }", "") == 0, "B3 cx / bx are identifiers");
+    expect(errorsMatching("void main() { write(); }", "write()") == 1, "B4 write() without argument rejected");
+    expect(errorsMatching("void main() { String s = \"a\"; }", "Unknown type") == 1, "B5 unknown type String");
+    expect(errorsMatching("void main() { bool b = \"a\" - 1 > 0; }", "Operator '-'") == 1, "B6 string - int rejected");
+
+    expect(errorsMatching("void main() { int a = 1010b + 1234o + FA21h + 0FFh; }", "") == 0, "C1 b/o/h literals accepted");
+    expect(errorsMatching("void main() { int beach = 1; int ah = beach; }", "") == 0, "C2 beach / ah stay identifiers");
+    expect(errorsMatching("void main() { int a = 2; int Bx1 = a; }", "") == 0, "C3 Bx1 is an identifier now");
 
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";

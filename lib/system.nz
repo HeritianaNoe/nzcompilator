@@ -1,0 +1,2 @@
+// Compatibility shim. Canonical implementation: lib/nz/system.nz
+import nz.system;
