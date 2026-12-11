@@ -1,4 +1,5 @@
 #include "SemanticAnalyzer.hpp"
+#include <map>
 #include "Diagnostics.hpp"
 #include "IntLiteral.hpp"
 #include <algorithm>
@@ -1477,6 +1478,61 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
     }
 }
 
+// ------------------------------------------------------------
+// Generic free functions: the type of  identity(42)  is int, not T.
+// T is inferred from the arguments (T, T[], List<T>, nested...). If a type parameter
+// cannot be inferred the result is Unknown (codegen reports the real diagnostic).
+// ------------------------------------------------------------
+namespace {
+bool isTypeParamRef(const Type& t, const std::vector<std::string>& tps) {
+    if (t.kind != TypeKind::TypeParam && t.kind != TypeKind::Class) return false;
+    if (!t.typeArgs.empty()) return false;
+    return std::find(tps.begin(), tps.end(), t.name) != tps.end();
+}
+
+void unifyGeneric(const Type& param, const Type& arg, const std::vector<std::string>& tps,
+                  std::map<std::string, Type>& out) {
+    if (arg.kind == TypeKind::Unknown || arg.kind == TypeKind::Null) return;
+    if (isTypeParamRef(param, tps)) {
+        out.emplace(param.name, arg);            // first binding wins
+        return;
+    }
+    if (param.kind == TypeKind::Array && param.element) {
+        if (arg.kind == TypeKind::Array && arg.element) unifyGeneric(*param.element, *arg.element, tps, out);
+        return;
+    }
+    if (!param.typeArgs.empty() && param.name == arg.name && param.typeArgs.size() == arg.typeArgs.size()) {
+        for (size_t i = 0; i < param.typeArgs.size(); ++i)
+            unifyGeneric(param.typeArgs[i], arg.typeArgs[i], tps, out);
+    }
+}
+
+Type substituteGeneric(const Type& t, const std::vector<std::string>& tps,
+                       const std::map<std::string, Type>& map, bool& unresolved) {
+    if (isTypeParamRef(t, tps)) {
+        auto it = map.find(t.name);
+        if (it == map.end()) { unresolved = true; return Type(TypeKind::Unknown); }
+        return it->second;
+    }
+    Type r = t;
+    if (t.kind == TypeKind::Array && t.element)
+        r.element = std::make_shared<Type>(substituteGeneric(*t.element, tps, map, unresolved));
+    for (size_t i = 0; i < t.typeArgs.size(); ++i)
+        r.typeArgs[i] = substituteGeneric(t.typeArgs[i], tps, map, unresolved);
+    return r;
+}
+} // namespace
+
+Type SemanticAnalyzer::inferGenericCallType(const FunctionDecl* fn, const CallExpr* call) {
+    std::map<std::string, Type> bound;
+    const size_t n = std::min(fn->params.size(), call->args.size());
+    for (size_t i = 0; i < n; ++i)
+        unifyGeneric(fn->params[i].type, typeOf(call->args[i].get()), fn->typeParams, bound);
+    bool unresolved = false;
+    Type r = substituteGeneric(fn->returnType, fn->typeParams, bound, unresolved);
+    return unresolved ? Type(TypeKind::Unknown) : r;
+}
+
 Type SemanticAnalyzer::typeOf(const Expr* expr) {
     if (!expr) return makeBuiltin(TypeKind::Unknown);
 
@@ -1549,7 +1605,13 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             auto* c = static_cast<const CallExpr*>(expr);
             if (c->callee->kind == ExprKind::Ident) {
                 Symbol* s = symbols_.resolve(static_cast<const IdentExpr*>(c->callee.get())->name);
-                if (s && s->kind == SymbolKind::Function) return s->returnType;
+                if (s && s->kind == SymbolKind::Function) {
+                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<const FunctionDecl*>(s->declNode);
+                        if (!fn->typeParams.empty()) return inferGenericCallType(fn, c);
+                    }
+                    return s->returnType;
+                }
             } else if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<const MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());

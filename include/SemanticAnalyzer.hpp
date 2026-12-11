@@ -80,6 +80,7 @@ private:
     bool typesCompatible(const Type& a, const Type& b) const;
     bool isAssignable(const Type& target, const Type& value) const;
     Type typeOf(const Expr* expr);
+    Type inferGenericCallType(const FunctionDecl* fn, const CallExpr* call);   // identity(42) -> int
     std::string typeToString(const Type& t) const;
     Type makeBuiltin(TypeKind k) const;
     Type resolveTypeName(const std::string& name);

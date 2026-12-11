@@ -56,6 +56,7 @@ private:
     bool match(TokenType type);
     bool matchAny(std::initializer_list<TokenType> types);
     Token consume(TokenType type, const std::string& message);
+    Token consumeTypeArgsClose(const std::string& message);   // '>' or the first half of '>>'
     [[noreturn]] void error(const Token& token, const std::string& message);
     void synchronize();
     Token consumeClosing(TokenType type, const Token& open, const std::string& what);

@@ -88,6 +88,22 @@ Token Parser::consume(TokenType type, const std::string& message) {
 }
 
 // Like consume() for a closing ')' ']' '}' : names the opening token that is never closed.
+// Closes a type-argument list. A '>>' token (List<List<int>>) is split in two: the first '>'
+// is consumed here and the second one stays as the current token for the enclosing list.
+Token Parser::consumeTypeArgsClose(const std::string& message) {
+    if (check(TokenType::Shr)) {
+        Token first = current_;
+        first.type = TokenType::Gt;
+        first.lexeme = ">";
+        current_.type = TokenType::Gt;
+        current_.lexeme = ">";
+        current_.column += 1;
+        previous_ = first;
+        return first;
+    }
+    return consume(TokenType::Gt, message);
+}
+
 Token Parser::consumeClosing(TokenType type, const Token& open, const std::string& what) {
     if (check(type)) {
         advance();
@@ -612,9 +628,10 @@ StmtPtr Parser::parseStatement() {
             for (; k < 64; ++k) {
                 Token t = lexer_.peekAhead(k);
                 if (t.type == TokenType::Lt) ++angleDepth;
-                else if (t.type == TokenType::Gt) {
-                    --angleDepth;
-                    if (angleDepth == 0) { ++k; closed = true; break; }
+                else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
+                    // '>>' closes two levels (List<List<int>> x)
+                    angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
+                    if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
                 } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
                            t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
                     break;
@@ -1114,7 +1131,7 @@ ExprPtr Parser::parsePrimary() {
                 do {
                     targs.push_back(parseType());
                 } while (match(TokenType::Comma));
-                consume(TokenType::Gt, "Expected '>' after type arguments");
+                consumeTypeArgsClose("Expected '>' after type arguments");
             }
             if (check(TokenType::LParen)) {
                 std::vector<ExprPtr> args;
@@ -1231,7 +1248,7 @@ Type Parser::parseType() {
             do {
                 t.typeArgs.push_back(parseType());
             } while (match(TokenType::Comma));
-            consume(TokenType::Gt, "Expected '>' after type arguments");
+            consumeTypeArgsClose("Expected '>' after type arguments");
             t.kind = TypeKind::Generic;
         }
     } else {
