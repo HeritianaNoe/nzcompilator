@@ -108,6 +108,7 @@ private:
 
     // Type parsing
     Type parseType();
+    std::vector<std::string> parseTypeParamList();
 
     // Utilities
     bool isTypeKeyword(TokenType t) const;

@@ -93,6 +93,16 @@ std::string SemanticAnalyzer::mismatchHint(const Type& target, const Type& value
 void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
     const Type* b = &t;
     while (b->kind == TypeKind::Array && b->element) b = b->element.get();
+    // Type parameters are valid inside generic scopes
+    if (b->kind == TypeKind::TypeParam) return;
+    if (b->kind == TypeKind::Generic) {
+        // Base name must exist; check each type argument
+        if (!b->name.empty() && !symbols_.resolveType(b->name)) {
+            error(loc, "Unknown generic type '" + b->name + "' (is the class declared, or is its 'import' missing?)");
+        }
+        for (const auto& arg : b->typeArgs) checkTypeExists(arg, loc);
+        return;
+    }
     if (b->kind != TypeKind::Class || b->name.empty() || symbols_.resolveType(b->name)) return;
     const std::string& n = b->name;
     std::string hint;
@@ -103,7 +113,7 @@ void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
     else if (n == "object" || n == "Object" || n == "any" || n == "Any")
         hint = " (there is no universal type: declare an interface or a base class)";
     else if (n == "List" || n == "ArrayList" || n == "Array")
-        hint = " (arrays are written Type[], e.g. int[] values; values = [1, 2];)";
+        hint = " (use List<T> from nz.collections, or arrays Type[] e.g. int[] values)";
     else hint = " (is the class declared, or is its 'import' missing?)";
     error(loc, "Unknown type '" + n + "'" + hint);
 }
@@ -270,7 +280,20 @@ std::string SemanticAnalyzer::typeToString(const Type& t) const {
         case TypeKind::Class:
         case TypeKind::Struct:
         case TypeKind::Interface:
+        case TypeKind::TypeParam:
             return t.name.empty() ? "<named>" : t.name;
+        case TypeKind::Generic: {
+            std::string s = t.name.empty() ? "<generic>" : t.name;
+            if (!t.typeArgs.empty()) {
+                s += "<";
+                for (size_t i = 0; i < t.typeArgs.size(); ++i) {
+                    if (i) s += ", ";
+                    s += typeToString(t.typeArgs[i]);
+                }
+                s += ">";
+            }
+            return s;
+        }
         case TypeKind::Map:     return "map";
         default:                return "unknown";
     }
@@ -301,10 +324,17 @@ bool SemanticAnalyzer::typesCompatible(const Type& a, const Type& b) const {
     // Class / Struct / Interface are all "named" types: a constructor call may be typed as Class
     // while the declaration resolved to Struct or Interface, so compare by name, not by kind.
     auto isNamed = [](TypeKind k) {
-        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface;
+        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface
+            || k == TypeKind::TypeParam || k == TypeKind::Generic;
     };
     if (isNamed(a.kind) && isNamed(b.kind)) {
-        return a.name == b.name || a.name.empty() || b.name.empty();
+        if (a.name != b.name && !a.name.empty() && !b.name.empty()) return false;
+        // Compare type arguments for Generic
+        if (a.typeArgs.size() != b.typeArgs.size()) return a.typeArgs.empty() || b.typeArgs.empty();
+        for (size_t i = 0; i < a.typeArgs.size(); ++i) {
+            if (!typesCompatible(a.typeArgs[i], b.typeArgs[i])) return false;
+        }
+        return true;
     }
 
     if (a.kind != b.kind) {
@@ -527,6 +557,15 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
 
 void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
     currentClass_ = cls;
+    // Register type parameters (T, K, V...) as TypeParam symbols in a scope
+    symbols_.pushScope();
+    for (const auto& tp : cls->typeParams) {
+        Type t(TypeKind::TypeParam, tp);
+        Symbol sym(SymbolKind::Class, tp, t, cls->location); // reuse Class kind or add TypeParam kind later
+        symbols_.define(tp, std::move(sym));
+        // also as type
+        symbols_.registerType(tp, Symbol(SymbolKind::Class, tp, t, cls->location));
+    }
     // Outer scope: every method (own and inherited) and inherited fields, so that
     // they can be used without `this.` and before their declaration.
     symbols_.pushScope();
@@ -587,6 +626,7 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
 
     symbols_.popScope();
     symbols_.popScope();
+    symbols_.popScope(); // type params scope
     currentClass_ = nullptr;
 }
 

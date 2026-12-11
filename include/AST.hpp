@@ -25,17 +25,26 @@ enum class TypeKind {
     Array,          // e.g. int[]
     Class, Struct, Interface,
     Map,            // anonymous map / dictionary
+    TypeParam,      // T, K, V inside generic scope
+    Generic,        // List<int>, Map<string,int>  (name + typeArgs)
     Unknown
 };
 
 struct Type {
     TypeKind kind = TypeKind::Unknown;
-    std::string name;               // for class/struct/interface names
-    std::shared_ptr<Type> element;  // shared so Type is copyable  // for arrays
+    std::string name;               // class/struct/interface name or type-param name
+    std::shared_ptr<Type> element;  // for arrays
+    std::vector<Type> typeArgs;     // for Generic: List<int> → name=List, typeArgs=[int]
+                                    // also used on Class types that are instantiations
 
     Type() = default;
     explicit Type(TypeKind k) : kind(k) {}
     Type(TypeKind k, std::string n) : kind(k), name(std::move(n)) {}
+
+    // Convenience: is this a generic instantiation?
+    bool isGenericInst() const {
+        return (kind == TypeKind::Generic || kind == TypeKind::Class) && !typeArgs.empty();
+    }
 };
 
 // ------------------------------------------------------------
@@ -127,6 +136,7 @@ struct IndexExpr : Expr {
 
 struct ConstructExpr : Expr {
     std::string typeName;
+    std::vector<Type> typeArgs;     // List<int>() → typeArgs = [int]
     std::vector<ExprPtr> args;
     ConstructExpr(Token loc, std::string name, std::vector<ExprPtr> a)
         : Expr(ExprKind::Construct, std::move(loc)), typeName(std::move(name)), args(std::move(a)) {}
@@ -302,6 +312,7 @@ struct Param {
 struct FunctionDecl : Decl {
     Type returnType;
     std::string name;
+    std::vector<std::string> typeParams;   // <T, U>  (empty = non-generic)
     std::vector<Param> params;
     StmtPtr body;                   // null for abstract / interface
     bool isStatic = false;
@@ -347,6 +358,7 @@ struct ConstructorDecl : Decl {
 
 struct ClassDecl : Decl {
     std::string name;
+    std::vector<std::string> typeParams;        // <T> or <K, V>
     std::string baseClass;                      // extends
     std::vector<std::string> interfaces;        // implements
     bool isAbstract = false;
@@ -358,6 +370,7 @@ struct ClassDecl : Decl {
 
 struct InterfaceDecl : Decl {
     std::string name;
+    std::vector<std::string> typeParams;
     std::vector<DeclPtr> members;               // method signatures only
 
     InterfaceDecl(Token loc, std::string n)
@@ -366,6 +379,7 @@ struct InterfaceDecl : Decl {
 
 struct StructDecl : Decl {
     std::string name;
+    std::vector<std::string> typeParams;
     std::vector<DeclPtr> members;               // fields mainly
 
     StructDecl(Token loc, std::string n)

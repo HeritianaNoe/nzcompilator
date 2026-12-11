@@ -255,3 +255,39 @@ Import: `import nz.collections;`
 - `Regex(pattern)` with `matches`, `find`, `replace` (supports `*`, `?`, `.`)
 
 Full `List<T>` / `Map<K,V>` and function generics remain on the roadmap (parser + semantic + codegen work).
+
+## 12. Generics (type parameters) — MVP
+
+### Class / struct / interface
+```nz
+class List<T> {
+    T[] data;
+    void add(T value) { this.data.push(value); }
+    T get(int i) => this.data[i];
+}
+
+class Map<K, V> {
+    void put(K key, V value) { ... }
+    V get(K key) { ... }
+}
+```
+
+### Function type parameters
+```nz
+T identity<T>(T value) => value;
+```
+
+### Instantiation
+```nz
+List<int> nums = List<int>();
+Map<string, int> ages = Map<string, int>();
+int x = identity(42);          // type inference for function type args (basic)
+string s = identity("NZ");
+```
+
+### Notes
+- Type parameters are registered in the class/function scope during semantic analysis.
+- `List<int>`, `Map<string, int>` are represented as `TypeKind::Generic` with `typeArgs`.
+- Codegen monomorphization (generating specialized `List_int`, …) is the next backend step;
+  the frontend + stdlib surface is ready.
+- Constraints (`T extends Comparable`) are not yet supported.

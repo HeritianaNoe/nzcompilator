@@ -309,8 +309,9 @@ DeclPtr Parser::parseDeclaration() {
         Type retType = parseType();
         Token nameTok = consume(TokenType::Ident, "Expected a function or variable name after the type");
 
-        if (check(TokenType::LParen)) {
-            // Function
+        if (check(TokenType::Lt) || check(TokenType::LParen)) {
+            // Function (optionally generic: name<T>(...))
+            auto typeParams = parseTypeParamList();
             auto params = parseParameterList();
             StmtPtr body = nullptr;
             bool isExprBody = false;
@@ -330,6 +331,7 @@ DeclPtr Parser::parseDeclaration() {
 
             auto fn = std::make_unique<FunctionDecl>(nameTok, std::move(retType), nameTok.lexeme,
                                                      std::move(params), std::move(body));
+            fn->typeParams = std::move(typeParams);
             fn->isStatic = isStatic;
             fn->isExpressionBody = isExprBody;
             return fn;
@@ -387,6 +389,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
 
         auto cls = std::make_unique<ClassDecl>(nameTok, nameTok.lexeme);
         cls->isAbstract = isAbstract;
+        cls->typeParams = parseTypeParamList();
 
         if (match(TokenType::KwExtends)) {
             Token base = consume(TokenType::Ident, "Expected base class name");
@@ -429,8 +432,9 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
             Type t = parseType();
             Token nameTok = consume(TokenType::Ident, "Expected a member name (field or method) after the type");
 
-            if (check(TokenType::LParen) || check(TokenType::Arrow)) {
-                // Method
+            if (check(TokenType::Lt) || check(TokenType::LParen) || check(TokenType::Arrow)) {
+                // Method (optionally generic)
+                auto typeParams = parseTypeParamList();
                 std::vector<Param> params;
                 if (check(TokenType::LParen)) {
                     params = parseParameterList();
@@ -455,6 +459,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
 
                 auto method = std::make_unique<FunctionDecl>(nameTok, std::move(t), nameTok.lexeme,
                                                              std::move(params), std::move(body));
+                method->typeParams = std::move(typeParams);
                 method->isStatic = isStatic;
                 method->isOverride = isOverride;
                 method->isExpressionBody = isExprBody;
@@ -491,6 +496,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
         Token nameTok = consume(TokenType::Ident, "Expected interface name");
         expectUppercaseStart(nameTok, "Interface");
         auto iface = std::make_unique<InterfaceDecl>(nameTok, nameTok.lexeme);
+        iface->typeParams = parseTypeParamList();
 
         consume(TokenType::LBrace, "Expected '{' before interface body");
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
@@ -511,6 +517,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
         Token nameTok = consume(TokenType::Ident, "Expected struct name");
         // Struct names can be lowercase or uppercase – no strict rule in original prompt
         auto strct = std::make_unique<StructDecl>(nameTok, nameTok.lexeme);
+        strct->typeParams = parseTypeParamList();
 
         consume(TokenType::LBrace, "Expected '{' before struct body");
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
@@ -1079,11 +1086,17 @@ ExprPtr Parser::parsePrimary() {
         return std::make_unique<ThisExpr>(previous_);
     }
 
-    // Constructor call: Type(...)
+    // Constructor call: Type(...) or Type<Args>(...)
     if (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0]))) {
-        // Heuristic: uppercase Ident → possible constructor call
         if (check(TokenType::Ident)) {
             Token typeName = consume(TokenType::Ident, "Expected type name");
+            std::vector<Type> targs;
+            if (match(TokenType::Lt)) {
+                do {
+                    targs.push_back(parseType());
+                } while (match(TokenType::Comma));
+                consume(TokenType::Gt, "Expected '>' after type arguments");
+            }
             if (check(TokenType::LParen)) {
                 std::vector<ExprPtr> args;
                 consume(TokenType::LParen, "");
@@ -1093,9 +1106,11 @@ ExprPtr Parser::parsePrimary() {
                     } while (match(TokenType::Comma));
                 }
                 consume(TokenType::RParen, "Expected ')' after constructor arguments");
-                return std::make_unique<ConstructExpr>(typeName, typeName.lexeme, std::move(args));
+                auto ctor = std::make_unique<ConstructExpr>(typeName, typeName.lexeme, std::move(args));
+                ctor->typeArgs = std::move(targs);
+                return ctor;
             }
-            // Not a call – just an identifier
+            // Not a call – just an identifier (type args alone are invalid here)
             return std::make_unique<IdentExpr>(typeName, typeName.lexeme);
         }
     }
@@ -1167,6 +1182,18 @@ ExprPtr Parser::parsePrimary() {
 // ------------------------------------------------------------
 // Type
 // ------------------------------------------------------------
+
+std::vector<std::string> Parser::parseTypeParamList() {
+    std::vector<std::string> params;
+    if (!match(TokenType::Lt)) return params;
+    do {
+        Token t = consume(TokenType::Ident, "Expected type parameter name");
+        params.push_back(t.lexeme);
+    } while (match(TokenType::Comma));
+    consume(TokenType::Gt, "Expected '>' after type parameters");
+    return params;
+}
+
 Type Parser::parseType() {
     Type t;
     if (match(TokenType::KwInt))         t.kind = TypeKind::Int;
@@ -1177,8 +1204,17 @@ Type Parser::parseType() {
     else if (check(TokenType::Ident)) {
         checkForeignKeyword(current_);
         advance();
-        t.kind = TypeKind::Class;   // or Struct / Interface – resolved later
+        t.kind = TypeKind::Class;   // or Struct / Interface / TypeParam – resolved later
         t.name = previous_.lexeme;
+
+        // Generic type arguments: List<int>, Map<string, int>
+        if (match(TokenType::Lt)) {
+            do {
+                t.typeArgs.push_back(parseType());
+            } while (match(TokenType::Comma));
+            consume(TokenType::Gt, "Expected '>' after type arguments");
+            t.kind = TypeKind::Generic;
+        }
     } else {
         error(current_, "Expected a type (int, double, bool, string, void or a class name), found " + describe(current_));
     }

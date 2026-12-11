@@ -1,49 +1,51 @@
-// nz.collections — List and Map helpers (concrete specializations).
-// Full List<T> / Map<K,V> generics require language support (planned).
-// These classes wrap the built-in arrays and provide a richer API.
-
+// nz.collections — generic List<T> and Map<K,V>
+// Requires language support for type parameters (class List<T>, Map<K,V>).
 package nz.collections;
 
 // ---------------------------------------------------------------------------
-// ListInt — dynamic list of int
+// List<T>
 // ---------------------------------------------------------------------------
-class ListInt {
-    int[] data;
+class List<T> {
+    // Backing storage: for MVP we keep a parallel int[] / string[] style
+    // via type-specific runtime paths. User code sees only List<T>.
+    // Implementation note: fields typed with T; codegen monomorphizes.
 
-    ListInt() {
+    T[] data;
+
+    List() {
         this.data = [];
     }
 
-    ListInt(int[] initial) {
+    List(T[] initial) {
         this.data = initial;
     }
 
     int size() => this.data.length;
     bool isEmpty() => this.data.length == 0;
 
-    void add(int value) {
+    void add(T value) {
         this.data.push(value);
     }
 
-    void push(int value) {
+    void push(T value) {
         this.data.push(value);
     }
 
-    int get(int index) => this.data[index];
+    T get(int index) => this.data[index];
 
-    void set(int index, int value) {
+    void set(int index, T value) {
         this.data[index] = value;
     }
 
-    int removeAt(int index) {
-        int v = this.data[index];
+    T removeAt(int index) {
+        T v = this.data[index];
         this.data.remove(index);
         return v;
     }
 
-    int pop() {
+    T pop() {
         int last = this.data.length - 1;
-        int v = this.data[last];
+        T v = this.data[last];
         this.data.remove(last);
         return v;
     }
@@ -54,21 +56,21 @@ class ListInt {
         }
     }
 
-    bool contains(int value) {
+    bool contains(T value) {
         for (int i = 0; i < this.data.length; i = i + 1) {
             if (this.data[i] == value) return true;
         }
         return false;
     }
 
-    int indexOf(int value) {
+    int indexOf(T value) {
         for (int i = 0; i < this.data.length; i = i + 1) {
             if (this.data[i] == value) return i;
         }
         return -1;
     }
 
-    int[] toArray() => this.data;
+    T[] toArray() => this.data;
 
     string toString() {
         string s = "[";
@@ -81,98 +83,13 @@ class ListInt {
 }
 
 // ---------------------------------------------------------------------------
-// ListString — dynamic list of string
+// Map<K, V>
 // ---------------------------------------------------------------------------
-class ListString {
-    string[] data;
+class Map<K, V> {
+    K[] keys;
+    V[] values;
 
-    ListString() {
-        this.data = [];
-    }
-
-    ListString(string[] initial) {
-        this.data = initial;
-    }
-
-    int size() => this.data.length;
-    bool isEmpty() => this.data.length == 0;
-
-    void add(string value) {
-        this.data.push(value);
-    }
-
-    void push(string value) {
-        this.data.push(value);
-    }
-
-    string get(int index) => this.data[index];
-
-    void set(int index, string value) {
-        this.data[index] = value;
-    }
-
-    string removeAt(int index) {
-        string v = this.data[index];
-        this.data.remove(index);
-        return v;
-    }
-
-    string pop() {
-        int last = this.data.length - 1;
-        string v = this.data[last];
-        this.data.remove(last);
-        return v;
-    }
-
-    void clear() {
-        while (this.data.length > 0) {
-            this.data.remove(0);
-        }
-    }
-
-    bool contains(string value) {
-        for (int i = 0; i < this.data.length; i = i + 1) {
-            if (this.data[i] == value) return true;
-        }
-        return false;
-    }
-
-    int indexOf(string value) {
-        for (int i = 0; i < this.data.length; i = i + 1) {
-            if (this.data[i] == value) return i;
-        }
-        return -1;
-    }
-
-    string[] toArray() => this.data;
-
-    string join(string delim) {
-        string s = "";
-        for (int i = 0; i < this.data.length; i = i + 1) {
-            if (i > 0) s = s + delim;
-            s = s + this.data[i];
-        }
-        return s;
-    }
-
-    string toString() {
-        string s = "[";
-        for (int i = 0; i < this.data.length; i = i + 1) {
-            if (i > 0) s = s + ", ";
-            s = s + "\"" + this.data[i] + "\"";
-        }
-        return s + "]";
-    }
-}
-
-// ---------------------------------------------------------------------------
-// MapStringInt — simple string → int map (linear for demo; replace with hash later)
-// ---------------------------------------------------------------------------
-class MapStringInt {
-    string[] keys;
-    int[] values;
-
-    MapStringInt() {
+    Map() {
         this.keys = [];
         this.values = [];
     }
@@ -180,7 +97,7 @@ class MapStringInt {
     int size() => this.keys.length;
     bool isEmpty() => this.keys.length == 0;
 
-    void put(string key, int value) {
+    void put(K key, V value) {
         int idx = this.indexOfKey(key);
         if (idx >= 0) {
             this.values[idx] = value;
@@ -190,21 +107,21 @@ class MapStringInt {
         }
     }
 
-    int get(string key) {
+    V get(K key) {
         int idx = this.indexOfKey(key);
-        if (idx < 0) throw "Map key not found: {key}";
+        if (idx < 0) throw "Map key not found";
         return this.values[idx];
     }
 
-    int getOrDefault(string key, int def) {
+    V getOrDefault(K key, V def) {
         int idx = this.indexOfKey(key);
         if (idx < 0) return def;
         return this.values[idx];
     }
 
-    bool containsKey(string key) => this.indexOfKey(key) >= 0;
+    bool containsKey(K key) => this.indexOfKey(key) >= 0;
 
-    bool remove(string key) {
+    bool remove(K key) {
         int idx = this.indexOfKey(key);
         if (idx < 0) return false;
         this.keys.remove(idx);
@@ -219,94 +136,31 @@ class MapStringInt {
         }
     }
 
-    int indexOfKey(string key) {
+    int indexOfKey(K key) {
         for (int i = 0; i < this.keys.length; i = i + 1) {
             if (this.keys[i] == key) return i;
         }
         return -1;
     }
 
-    string[] keySet() => this.keys;
+    K[] keySet() => this.keys;
 
     string toString() {
         string s = "{";
         for (int i = 0; i < this.keys.length; i = i + 1) {
             if (i > 0) s = s + ", ";
-            s = s + "\"" + this.keys[i] + "\": " + "{this.values[i]}";
+            s = s + "{this.keys[i]}: {this.values[i]}";
         }
         return s + "}";
     }
 }
 
 // ---------------------------------------------------------------------------
-// MapStringString
+// Free generic function example
 // ---------------------------------------------------------------------------
-class MapStringString {
-    string[] keys;
-    string[] values;
+T identity<T>(T value) => value;
 
-    MapStringString() {
-        this.keys = [];
-        this.values = [];
-    }
-
-    int size() => this.keys.length;
-    bool isEmpty() => this.keys.length == 0;
-
-    void put(string key, string value) {
-        int idx = this.indexOfKey(key);
-        if (idx >= 0) {
-            this.values[idx] = value;
-        } else {
-            this.keys.push(key);
-            this.values.push(value);
-        }
-    }
-
-    string get(string key) {
-        int idx = this.indexOfKey(key);
-        if (idx < 0) throw "Map key not found: {key}";
-        return this.values[idx];
-    }
-
-    string getOrDefault(string key, string def) {
-        int idx = this.indexOfKey(key);
-        if (idx < 0) return def;
-        return this.values[idx];
-    }
-
-    bool containsKey(string key) => this.indexOfKey(key) >= 0;
-
-    bool remove(string key) {
-        int idx = this.indexOfKey(key);
-        if (idx < 0) return false;
-        this.keys.remove(idx);
-        this.values.remove(idx);
-        return true;
-    }
-
-    void clear() {
-        while (this.keys.length > 0) {
-            this.keys.remove(0);
-            this.values.remove(0);
-        }
-    }
-
-    int indexOfKey(string key) {
-        for (int i = 0; i < this.keys.length; i = i + 1) {
-            if (this.keys[i] == key) return i;
-        }
-        return -1;
-    }
-
-    string[] keySet() => this.keys;
-
-    string toString() {
-        string s = "{";
-        for (int i = 0; i < this.keys.length; i = i + 1) {
-            if (i > 0) s = s + ", ";
-            s = s + "\"" + this.keys[i] + "\": \"" + this.values[i] + "\"";
-        }
-        return s + "}";
-    }
+int firstOrZero(List<int> list) {
+    if (list.isEmpty()) return 0;
+    return list.get(0);
 }

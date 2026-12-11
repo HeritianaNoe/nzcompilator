@@ -1,9 +1,9 @@
-// collections/main.nz — ListInt, ListString, MapStringInt, MapStringString
+// collections/main.nz — real generics: List<T>, Map<K,V>, function type params
 import nz.collections;
 
 void main() {
-    write("=== ListInt ===");
-    ListInt nums = ListInt();
+    write("=== List<int> ===");
+    List<int> nums = List<int>();
     nums.add(10);
     nums.add(20);
     nums.push(30);
@@ -15,34 +15,34 @@ void main() {
     write("after set = {nums.toString()}");
     write("pop = {nums.pop()}");
     write("after pop = {nums.toString()}");
+    write("firstOrZero = {firstOrZero(nums)}");
 
     write("");
-    write("=== ListString ===");
-    ListString names = ListString();
+    write("=== List<string> ===");
+    List<string> names = List<string>();
     names.add("Aina");
     names.add("Heritiana");
     names.add("Noé");
     write(names.toString());
-    write("join = {names.join(\" | \")}");
     write("contains Aina? {names.contains(\"Aina\")}");
 
     write("");
-    write("=== MapStringInt ===");
-    MapStringInt ages = MapStringInt();
+    write("=== Map<string, int> ===");
+    Map<string, int> ages = Map<string, int>();
     ages.put("Aina", 18);
     ages.put("Heritiana", 25);
     ages.put("Noé", 22);
     write(ages.toString());
     write("Aina age = {ages.get(\"Aina\")}");
     write("getOrDefault missing = {ages.getOrDefault(\"X\", -1)}");
-    ages.put("Aina", 19); // update
+    ages.put("Aina", 19);
     write("after update = {ages.toString()}");
     ages.remove("Noé");
     write("after remove = {ages.toString()}");
 
     write("");
-    write("=== MapStringString ===");
-    MapStringString cfg = MapStringString();
+    write("=== Map<string, string> ===");
+    Map<string, string> cfg = Map<string, string>();
     cfg.put("host", "localhost");
     cfg.put("port", "8080");
     cfg.put("lang", "mg");
@@ -50,5 +50,10 @@ void main() {
     write("host = {cfg.get(\"host\")}");
 
     write("");
-    write("collections example done");
+    write("=== identity<T> ===");
+    write("identity(42) = {identity(42)}");
+    write("identity(\"NZ\") = {identity(\"NZ\")}");
+
+    write("");
+    write("generics example done");
 }
