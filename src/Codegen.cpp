@@ -377,10 +377,22 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
     // Generate body if present (simple expression-body or block)
     if (fn->body) {
         llvm::BasicBlock* entry = llvm::BasicBlock::Create(*context_, "entry", llvmFn);
+        // Specialization emits a separate function while the caller may be in
+        // the middle of a basic block. Preserve the exact insertion point:
+        // restoring only to the caller's entry block corrupts control flow
+        // whenever the call site is inside a non-entry block.
+        auto savedIP = builder_->saveIP();
         auto* savedFn = currentFn_;
+        auto* savedInfo = currentInfo_;
         auto savedNamed = namedValues_;
         auto savedTypes = localTypes_;
+        auto savedSubst = currentSubst_;
+        const bool savedInInit = inInit_;
+
         currentFn_ = llvmFn;
+        currentInfo_ = nullptr;
+        currentSubst_ = subst;
+        inInit_ = false;
         namedValues_.clear();
         localTypes_.clear();
         builder_->SetInsertPoint(entry);
@@ -408,9 +420,12 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
         }
 
         currentFn_ = savedFn;
+        currentInfo_ = savedInfo;
+        currentSubst_ = std::move(savedSubst);
+        inInit_ = savedInInit;
         namedValues_ = std::move(savedNamed);
         localTypes_ = std::move(savedTypes);
-        if (savedFn) builder_->SetInsertPoint(&savedFn->getEntryBlock());
+        builder_->restoreIP(savedIP);
     }
     return llvmFn;
 }
@@ -544,8 +559,16 @@ void Codegen::specializeClassBodies(ClassInfo& ci) {
     ci.bodiesDone = true;
 
     auto subst = buildSubst(ci.typeParams, ci.typeArgs);
+    // Generating specialized methods temporarily redirects the shared
+    // IRBuilder. Keep the caller's exact insertion point and codegen scope.
+    auto savedIP = builder_->saveIP();
+    auto* savedFn = currentFn_;
     auto* savedInfo = currentInfo_;
+    auto savedNamed = namedValues_;
+    auto savedTypes = localTypes_;
     auto savedSubst = currentSubst_;
+    const bool savedInInit = inInit_;
+
     currentInfo_ = &ci;
     currentSubst_ = subst;
 
@@ -569,8 +592,13 @@ void Codegen::specializeClassBodies(ClassInfo& ci) {
     genInit(ci);
     genCtorWrapper(ci);
 
+    currentFn_ = savedFn;
     currentInfo_ = savedInfo;
     currentSubst_ = std::move(savedSubst);
+    inInit_ = savedInInit;
+    namedValues_ = std::move(savedNamed);
+    localTypes_ = std::move(savedTypes);
+    builder_->restoreIP(savedIP);
 }
 
 // 0 = 32-bit slot (int, bool), 1 = string, 2 = 64-bit slot (double, objects, arrays)

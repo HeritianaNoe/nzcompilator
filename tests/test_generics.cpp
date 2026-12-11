@@ -50,6 +50,21 @@ void main() {
 }
 )", "identity.nz");
 
+    // Specialization from a nested basic block must restore the caller's
+    // exact IRBuilder insertion point (not merely the entry block).
+    ok &= run(R"(
+T identity<T>(T value) => value;
+void main() {
+    int before = 1;
+    if (before == 1) {
+        int inside = identity(9);
+        write(inside);
+    }
+    int after = identity(10);
+    write(after);
+}
+)", "identity_inside_branch.nz");
+
     ok &= run(R"(
 class List<T> {
     T[] data;
