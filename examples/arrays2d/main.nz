@@ -1,0 +1,33 @@
+// arrays2d/main.nz - multi-dimensional arrays (arrays of arrays)
+// Same methods as every array: push / add / pop / remove / length / isEmpty
+
+void main() {
+    int[][] grid = [[1, 2, 3], [4, 5, 6]];
+    write(grid.length);        // 2 rows
+    write(grid[1][2]);         // 6
+
+    grid[0][1] = 20;
+    grid[1].push(7);           // a row is an ordinary array
+    grid.push([8, 9]);         // add a row
+    grid.add([]);              // add an empty row
+    grid[3].push(10);
+
+    int[] last = grid.pop();   // remove and return the last row
+    grid.remove(0);            // remove the first row (by index)
+    write(grid.length);
+
+    for (int[] row : grid) {
+        for (int v : row) {
+            write("value: {v}");
+        }
+    }
+
+    string[][] names;
+    names = [];
+    names.push(["Rakoto", "Rabe"]);
+    names[0].add("Soa");
+    write(names[0].length);
+
+    // binary / octal / hexadecimal literals use a lowercase suffix
+    write(1010b + 1234o + 0FFh);
+}

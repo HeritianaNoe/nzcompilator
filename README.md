@@ -143,6 +143,19 @@ sample utility, not a secure random-token generator. NZ currently needs a
 cryptographic runtime backend (for example SHA-256/HMAC and an operating-system
 CSPRNG) before this package can offer production cryptography.
 
+## Language notes (recent changes)
+
+- **Number literals**: the base is a lowercase suffix after the digits: `1010b` (binary), `1234o` (octal),
+  `FA21h` (hexadecimal, `0ABCh` when it would start with a letter and contain no digit). `0x2A`, `Bx0101`,
+  `Cx52`, `1010B` and `FA21H` are errors.
+- **Arrays** may have several dimensions (`int[][] grid = [[1, 2], [3, 4]];`) and all of them (rows included)
+  support `length`, `isEmpty`, `push`/`add`, `pop`, `remove(index)`.
+- **Package `nz.system`** (Date, Time, DateTime) replaces `nz.datetime`: `import nz.system;`
+  (it is also imported automatically when `Date`, `Time` or `DateTime` is used).
+- **Diagnostics**: `file:line:col: error: message` with the source line and a caret, plus warnings
+  (constant index out of bounds, division by a literal 0, unreachable code, missing return).
+  `nzc --check main.nz` only checks the program, without building it.
+
 ## Learning examples
 
 Three guided, comprehensive projects are included:
@@ -151,6 +164,9 @@ Three guided, comprehensive projects are included:
 |---------|-------------|
 | `examples/01_language_fundamentals` | Types, literals, operators, conditions, switch, loops, arrays, functions |
 | `examples/02_object_oriented` | Interfaces, abstract classes, inheritance, constructors, methods, structs, polymorphism |
+| `examples/arrays2d` | Multi-dimensional arrays, push / add / pop / remove, nested for-each, lowercase base suffixes |
+| `examples/numbers` | Binary `1010b`, octal `1234o` and hexadecimal `FA21h` literals |
+| `examples/datetime` | `import nz.system;` Date, Time, DateTime |
 | `examples/03_real_world_project` | Package imports, JSON, files, exceptions, strings, date/time, application workflow |
 
 Compile and run them from the repository root:

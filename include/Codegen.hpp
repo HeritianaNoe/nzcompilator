@@ -226,7 +226,7 @@ private:
     llvm::Value* genMember(MemberExpr* m);
     llvm::Value* genConstruct(ConstructExpr* n);
     llvm::Value* genTernary(TernaryExpr* t);
-    llvm::Value* genArrayLiteral(ArrayLiteralExpr* lit, int forceStr);
+    llvm::Value* genArrayLiteral(ArrayLiteralExpr* lit, int forceStr, const Type* declElem = nullptr);
 
     // Helpers
     void declareRuntimeHelpers();

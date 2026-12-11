@@ -101,3 +101,13 @@ Diagnostics: `file:line:col: error: message` + source line + caret; warnings (co
 The base is now a suffix letter written after the digits: `1010b` (binary), `1234o` (octal), `FA21h` / `0FFh` (hexadecimal).
 The old forms `0x2A`, `Bx0101`, `Cx52` are gone (`0x..` gives an error with the new spelling; `Bx0101` is now an ordinary identifier).
 A hex literal that starts with a letter must contain at least one decimal digit (`FA21h`); otherwise write a leading 0 (`0ABCh`), because `beach` or `ah` are identifiers.
+
+## Lowercase suffixes, multi-dimensional arrays
+- Base suffixes must be lowercase: `1010b`, `1234o`, `FA21h`. `1010B` / `FA21H` / `1234O` are errors that show the corrected spelling.
+- `int[][]` (any depth) is now a type: nested literals, `grid[i][j]`, `grid[i].push(x)`, `grid.push([..])`, `for (int[] row : grid)`.
+- Array members are checked at compile time: `length`, `isEmpty`, `push`, `add`, `pop`, `remove` (argument count and element type); unknown members are errors with a suggestion.
+- Codegen: `genArrayLiteral` takes the declared element type so empty/nested literals get the right storage kind.
+
+## Libraries and examples brought in line
+`lib/nz/*.nz` and every example use the new literal syntax and `nz.system`; `examples/datetime` imports `nz.system` explicitly;
+`examples/arrays2d` and the README describe the new array and literal rules. All std libs and examples pass `nzc --check`.

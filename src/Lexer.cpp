@@ -127,7 +127,12 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
             if (!std::isxdigit(static_cast<unsigned char>(ch))) { allHex = false; break; }
             if (std::isdigit(static_cast<unsigned char>(ch))) hasDigit = true;
         }
-        if (allHex && hasDigit) return makeToken(TokenType::IntLiteral, start, pos_);
+        if (allHex && hasDigit) {
+            if (text.back() == 'H')
+                return errorToken("Invalid literal '" + std::string(text) + "': the base suffix must be a lowercase 'h': write " +
+                                  std::string(text.substr(0, text.size() - 1)) + "h", start);
+            return makeToken(TokenType::IntLiteral, start, pos_);
+        }
     }
     auto it = keywords_.find(text);
     if (it != keywords_.end()) {
@@ -149,6 +154,17 @@ Token Lexer::scanNumber(size_t start) {
             return true;
         };
         const std::string body = run.substr(0, run.size() - 1);
+        if ((last == 'H' || last == 'B' || last == 'O') && run.size() >= 2) {
+            auto okBody = [&](const char* set) { return allOf(body, set); };
+            const bool valid = last == 'H' ? okBody("0123456789abcdefABCDEF")
+                             : last == 'B' ? okBody("01") : okBody("01234567");
+            if (valid && !(last == 'B' && allOf(body, "0123456789") && false)) {
+                while (pos_ < j) advance();
+                std::string fixed = body + char(std::tolower(static_cast<unsigned char>(last)));
+                return errorToken("Invalid literal '" + run + "': the base suffix must be a lowercase letter "
+                                  "(b = binary, o = octal, h = hexadecimal): write " + fixed, start);
+            }
+        }
         const char* dec = "0123456789";
         const char* hex = "0123456789abcdefABCDEF";
         const bool allDigits = allOf(run, dec);
@@ -377,6 +393,20 @@ Token Lexer::peekToken() {
     column_ = savedCol;
     tokenLine_ = savedTokenLine; tokenColumn_ = savedTokenCol;
     unterminatedComment_ = savedCommentError;
+    return t;
+}
+
+Token Lexer::peekAhead(size_t n) {
+    size_t savedPos = pos_;
+    int savedLine = line_, savedCol = column_, savedTL = tokenLine_, savedTC = tokenColumn_;
+    bool savedComment = unterminatedComment_;
+    Token t;
+    for (size_t i = 0; i <= n; ++i) {
+        t = nextToken();
+        if (t.type == TokenType::Eof || t.type == TokenType::Error) break;
+    }
+    pos_ = savedPos; line_ = savedLine; column_ = savedCol;
+    tokenLine_ = savedTL; tokenColumn_ = savedTC; unterminatedComment_ = savedComment;
     return t;
 }
 

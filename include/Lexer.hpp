@@ -15,6 +15,7 @@ public:
 
     // Peek without consuming.
     Token peekToken();
+    Token peekAhead(size_t n);   // n = 0: next token, 1: the one after, ...
     Token peekSecondToken();   // token after the next one (2-token lookahead)
 
     int fileId() const { return fileId_; }

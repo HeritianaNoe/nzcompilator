@@ -620,7 +620,7 @@ void Codegen::genMain(FunctionDecl* mainFn) {
         llvm::GlobalVariable* gv = globalValues_[g->name];
         llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
             ? genArrayLiteral(static_cast<ArrayLiteralExpr*>(g->initializer.get()),
-                              g->type.element ? elemKindOf(*g->type.element) : -1)
+                              g->type.element ? elemKindOf(*g->type.element) : -1, g->type.element.get())
             : genExpr(g->initializer.get());
         if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
     }
@@ -761,7 +761,7 @@ void Codegen::genVarDecl(VarDeclStmt* v) {
             type.element = std::make_shared<Type>(
                 lit->elements.empty() ? Type(TypeKind::Int) : typeOf(lit->elements[0].get()));
         }
-        init = genArrayLiteral(lit, type.element ? elemKindOf(*type.element) : -1);
+        init = genArrayLiteral(lit, type.element ? elemKindOf(*type.element) : -1, type.element.get());
     } else if (v->initializer) {
         if (type.kind == TypeKind::Unknown) type = typeOf(v->initializer.get());
         init = genExpr(v->initializer.get());
@@ -1156,6 +1156,12 @@ Type Codegen::typeOf(Expr* e) {
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
             return Type();
         }
+        case ExprKind::ArrayLiteral: {
+            auto* al = static_cast<ArrayLiteralExpr*>(e);
+            Type arr(TypeKind::Array);
+            arr.element = std::make_shared<Type>(al->elements.empty() ? Type(TypeKind::Int) : typeOf(al->elements[0].get()));
+            return arr;
+        }
         case ExprKind::Assign:
             return typeOf(static_cast<AssignExpr*>(e)->target.get());
         case ExprKind::Ternary:
@@ -1201,12 +1207,23 @@ llvm::Value* Codegen::arrayPush(llvm::Value* arr, llvm::Value* v, const Type& el
 }
 
 // kind: elemKindOf() of the declared type, -1 when unknown (deduced from the elements)
-llvm::Value* Codegen::genArrayLiteral(ArrayLiteralExpr* lit, int kind) {
+// declElem: declared element type (int[][] -> int[]), so nested literals such as [[1, 2], []] get the
+// right storage kind even when empty.
+llvm::Value* Codegen::genArrayLiteral(ArrayLiteralExpr* lit, int kind, const Type* declElem) {
     std::vector<llvm::Value*> elems;
     Type elem;
-    if (!lit->elements.empty()) elem = typeOf(lit->elements[0].get());
-    for (auto& el : lit->elements)
-        if (llvm::Value* v = genExpr(el.get())) elems.push_back(v);
+    if (declElem) elem = *declElem;
+    else if (!lit->elements.empty()) elem = typeOf(lit->elements[0].get());
+    for (auto& el : lit->elements) {
+        llvm::Value* v = nullptr;
+        if (el->kind == ExprKind::ArrayLiteral) {
+            const Type* inner = (declElem && declElem->kind == TypeKind::Array) ? declElem->element.get() : nullptr;
+            v = genArrayLiteral(static_cast<ArrayLiteralExpr*>(el.get()), inner ? elemKindOf(*inner) : -1, inner);
+        } else {
+            v = genExpr(el.get());
+        }
+        if (v) elems.push_back(v);
+    }
     if (kind < 0) {
         kind = elemKindOf(elem);
         if (elem.kind == TypeKind::Unknown && !elems.empty() && elems[0]->getType()->isPointerTy()) kind = 1;
@@ -1689,7 +1706,7 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
     {
         Type tt = typeOf(a->target.get());
         rhs = genArrayLiteral(static_cast<ArrayLiteralExpr*>(a->value.get()),
-                              tt.element ? elemKindOf(*tt.element) : -1);
+                              tt.element ? elemKindOf(*tt.element) : -1, tt.element.get());
     }
     else
         rhs = genExpr(a->value.get());
@@ -2011,7 +2028,12 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
         (void)strArr;
         if ((method == "add" || method == "push") && c->args.size() == 1 && obj) {
-            llvm::Value* val = genExpr(c->args[0].get());
+            llvm::Value* val;
+            if (c->args[0]->kind == ExprKind::ArrayLiteral && elem.kind == TypeKind::Array && elem.element)
+                val = genArrayLiteral(static_cast<ArrayLiteralExpr*>(c->args[0].get()),
+                                      elemKindOf(*elem.element), elem.element.get());
+            else
+                val = genExpr(c->args[0].get());
             if (val) return arrayPush(obj, val, elem);
         }
         if (method == "pop" && c->args.empty() && obj) {

@@ -687,20 +687,14 @@ StmtPtr Parser::parseFor() {
     // Detected when a type + identifier is followed by ':' (not ';').
     bool looksLikeForEach = false;
     if (isTypeKeyword(current_.type) || check(TokenType::Ident)) {
-        Token t1 = current_;
-        Token t2 = lexer_.peekToken();
-        Token t3 = lexer_.peekSecondToken();
-        // Type name :
-        if (isTypeKeyword(t1.type) && t2.type == TokenType::Ident && t3.type == TokenType::Colon)
-            looksLikeForEach = true;
-        // Type[] name :
-        if (isTypeKeyword(t1.type) && t2.type == TokenType::LBracket &&
-            lexer_.peekSecondToken().type == TokenType::RBracket) {
-            // Need 3-token lookahead beyond; approximate via later check after partial parse is hard.
-            // Fall through to classic path unless simple Type name :
+        // Type name :     Type[] name :     Type[][] name :
+        size_t k = 0;
+        Token t = lexer_.peekAhead(k);
+        while (t.type == TokenType::LBracket && lexer_.peekAhead(k + 1).type == TokenType::RBracket) {
+            k += 2;
+            t = lexer_.peekAhead(k);
         }
-        // ClassName name :
-        if (t1.type == TokenType::Ident && t2.type == TokenType::Ident && t3.type == TokenType::Colon)
+        if (t.type == TokenType::Ident && lexer_.peekAhead(k + 1).type == TokenType::Colon)
             looksLikeForEach = true;
     }
 
@@ -1189,18 +1183,17 @@ Type Parser::parseType() {
         error(current_, "Expected a type (int, double, bool, string, void or a class name), found " + describe(current_));
     }
 
-    // Array: Type[]
-    if (match(TokenType::LBracket)) {
+    // Array: Type[]  Type[][]  Type[][][] ... (an array of arrays)
+    while (check(TokenType::LBracket)) {
+        advance();
         if (!check(TokenType::RBracket))
             error(current_, "Expected ']' to complete the array type: array sizes are not part of the type "
-                            "(write int[] a; a = [1, 2, 3];)");
+                            "(write int[] a; a = [1, 2, 3]; or int[][] grid; grid = [[1, 2], [3, 4]];)");
         consume(TokenType::RBracket, "Expected ']' after array type");
-        if (check(TokenType::LBracket) && lexer_.peekToken().type == TokenType::RBracket)
-            error(current_, "Multi-dimensional array types (e.g. int[][]) are not supported: use a single '[]'");
         Type arr;
         arr.kind = TypeKind::Array;
         arr.element = std::make_shared<Type>(std::move(t));
-        return arr;
+        t = std::move(arr);
     }
     return t;
 }

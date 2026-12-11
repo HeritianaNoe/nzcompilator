@@ -109,6 +109,14 @@ automatically unless it contains a terminating statement.
 
 ## 6. Arrays and map literals
 
+Integer literals: the base is a **lowercase** suffix after the digits: `1010b` (binary), `1234o` (octal),
+`FA21h` (hexadecimal; start with `0` when it would begin with a letter and have no digit, e.g. `0ABCh`).
+`1010B`, `FA21H` and `1234O` are errors.
+
+Arrays may have several dimensions: `int[][] grid = [[1, 2], [3, 4]];`, `grid[1][0]`, `for (int[] row : grid)`.
+Every array (and every row) supports the same members: `length`, `isEmpty`, `push(x)` / `add(x)`, `pop()`,
+`remove(index)`. Any other member is a compile error.
+
 Array literals use square brackets; an empty array is `[]`. Arrays support indexed
 access and are used by the standard library examples with `.length`, `.push(...)`,
 and `.remove(index)`.

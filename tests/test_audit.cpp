@@ -23,6 +23,13 @@ static int errorsMatching(const std::string& src, const std::string& needle) {
     return n;
 }
 
+// true when the source does NOT parse (syntax / lexical error)
+static bool parseFails(const std::string& src) {
+    Lexer lexer(src);
+    Parser parser(lexer);
+    return parser.parseCompilationUnit("audit.nz") == nullptr;
+}
+
 static void expect(bool cond, const char* name) {
     std::cout << (cond ? "  ok   " : "  FAIL ") << name << "\n";
     if (!cond) ++g_fail;
@@ -57,6 +64,17 @@ int main() {
     expect(errorsMatching("void main() { int a = 1010b + 1234o + FA21h + 0FFh; }", "") == 0, "C1 b/o/h literals accepted");
     expect(errorsMatching("void main() { int beach = 1; int ah = beach; }", "") == 0, "C2 beach / ah stay identifiers");
     expect(errorsMatching("void main() { int a = 2; int Bx1 = a; }", "") == 0, "C3 Bx1 is an identifier now");
+
+    // D: suffixes are lowercase only
+    expect(parseFails("void main() { int a = 1010B; }"), "D1 1010B rejected");
+    expect(parseFails("void main() { int a = FA21H; }"), "D2 FA21H rejected");
+    expect(parseFails("void main() { int a = 1234O; }"), "D3 1234O rejected");
+    // E: multi-dimensional arrays
+    expect(errorsMatching("void main() { int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]); }", "") == 0, "E1 int[][] with push/pop/remove");
+    expect(errorsMatching("void main() { int[][] g = [[1]]; g.push(5); }", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
+    expect(errorsMatching("void main() { int[] a = [1]; a.insert(1); }", "no member") == 1, "E3 unknown array method rejected");
+    expect(errorsMatching("void main() { int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } } }", "") == 0, "E4 nested for-each");
+    expect(errorsMatching("void main() { string[][] g = [[1]]; }", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
 
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";

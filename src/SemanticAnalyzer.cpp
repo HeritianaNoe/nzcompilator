@@ -848,9 +848,8 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             if (!v->type.name.empty() || v->type.kind == TypeKind::Class) {
                 v->type = resolveTypeName(v->type.name.empty() ? typeToString(v->type) : v->type.name);
             }
-            if (v->type.kind == TypeKind::Array && v->type.element &&
-                !v->type.element->name.empty()) {
-                *v->type.element = resolveTypeName(v->type.element->name);
+            for (Type* t = &v->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
+                if (!t->element->name.empty()) *t->element = resolveTypeName(t->element->name);
             }
 
             checkTypeExists(v->type, v->location);
@@ -1193,6 +1192,37 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             }
             if (c->callee->kind == ExprKind::Member)
                 markMutated(static_cast<MemberExpr*>(c->callee.get())->object.get());   // a.push(...), a.pop()
+            if (c->callee->kind == ExprKind::Member) {
+                auto* cm = static_cast<MemberExpr*>(c->callee.get());
+                Type at = typeOf(cm->object.get());
+                if (at.kind == TypeKind::Array) {
+                    const std::string& f = cm->member;
+                    const size_t n = c->args.size();
+                    const std::string arrName = typeToString(at);
+                    if (f == "push" || f == "add") {
+                        if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument (the element to append) but " +
+                                                       std::to_string(n) + " were given");
+                        else if (at.element) {
+                            Type vt = typeOf(c->args[0].get());
+                            if (vt.kind != TypeKind::Unknown && at.element->kind != TypeKind::Unknown && !isAssignable(*at.element, vt))
+                                error(c->args[0]->location, "Cannot " + f + " " + typeToString(vt) + " to " + arrName +
+                                      ": the elements are " + typeToString(*at.element) + mismatchHint(*at.element, vt));
+                        }
+                    } else if (f == "pop") {
+                        if (n != 0) error(c->location, arrName + ".pop() takes no argument (it removes and returns the last element)");
+                    } else if (f == "remove") {
+                        if (n != 1) error(c->location, arrName + ".remove() takes exactly one argument (the index) but " +
+                                                       std::to_string(n) + " were given");
+                        else {
+                            Type it = typeOf(c->args[0].get());
+                            if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown)
+                                error(c->args[0]->location, arrName + ".remove() needs an int index, got " + typeToString(it));
+                        }
+                    } else if (f == "length" || f == "isEmpty") {
+                        if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
+                    }
+                }
+            }
 
             if (c->callee->kind == ExprKind::Ident) {
                 auto* id = static_cast<IdentExpr*>(c->callee.get());
@@ -1235,6 +1265,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 !symbols_.resolve("Base") && m->member != "Bin" && m->member != "Oct" &&
                 m->member != "Dec" && m->member != "Hex") {
                 error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
+            }
+            {   // arrays: length, isEmpty, push, add, pop, remove
+                Type at = typeOf(m->object.get());
+                if (at.kind == TypeKind::Array) {
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "push", "add", "pop", "remove"};
+                    if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
+                        std::string s = closest(m->member, arrayMembers);
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, push, add, pop, remove)" +
+                                           (s.empty() ? "" : " - did you mean '" + s + "'?"));
+                    }
+                }
             }
             {   // field / method existence on user-defined classes and structs
                 Type ot = typeOf(m->object.get());
@@ -1435,6 +1476,13 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             } else if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<const MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());
+                if (ot.kind == TypeKind::Array) {
+                    if (m->member == "pop" && ot.element) return *ot.element;
+                    if (m->member == "push" || m->member == "add" || m->member == "remove") return makeBuiltin(TypeKind::Void);
+                    if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                    if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+                    return makeBuiltin(TypeKind::Unknown);
+                }
                 if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);
@@ -1455,6 +1503,10 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         case ExprKind::Member: {
             auto* m = static_cast<const MemberExpr*>(expr);
             Type ot = typeOf(m->object.get());
+            if (ot.kind == TypeKind::Array) {
+                if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+            }
             if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                 MemberInfo mi;
                 lookupMember(ot.name, m->member, mi);
@@ -1486,6 +1538,10 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             Type elem(TypeKind::Unknown);
             for (auto& e : al->elements) {
                 Type et = typeOf(e.get());
+                if (et.kind == TypeKind::Array) {                  // [[1, 2], [3]] : array of arrays
+                    if (elem.kind == TypeKind::Unknown) elem = et;
+                    continue;
+                }
                 if (!isKnownPrimitive(et)) { elem = Type(TypeKind::Unknown); break; }
                 if (elem.kind == TypeKind::Unknown) elem = et;
                 else if (elem.kind != et.kind) {
