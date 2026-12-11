@@ -1,0 +1,21 @@
+void asa_faha_iray(int isa) {
+    for (int i = 1; i <= 3; ++i) {
+        write("[Thread {isa}] Dingana faha-{i}");
+        Thread.sleep(300); // millisecondes
+    }
+}
+
+void main() {
+    Thread t1 = Thread(asa_faha_iray, 1);
+    Thread t2 = Thread(asa_faha_iray, 2);
+
+    t1.start();
+    t2.start();
+    write("t1 mbola mandeha: {t1.isAlive()}");
+
+    t1.wait();
+    t2.wait();
+
+    write("t1 mbola mandeha: {t1.isAlive()}");
+    write("Vita daholo ny asa rehetra!");
+}

@@ -1,0 +1,26 @@
+// regex/main.nz — basic Regex (* ? .)
+import nz.system;
+
+void main() {
+    write("=== Regex basic ===");
+
+    Regex re1 = Regex("hello");
+    write("matches 'hello'? {re1.matches(\"hello\")}");
+    write("matches 'hello world'? {re1.matches(\"hello world\")}");
+
+    Regex re2 = Regex("a*b");
+    write("a*b matches 'aaab'? {re2.matches(\"aaab\")}");
+    write("a*b matches 'b'? {re2.matches(\"b\")}");
+    write("a*b matches 'acb'? {re2.matches(\"acb\")}");
+
+    Regex re3 = Regex("file.?.txt");
+    write("file.?.txt matches 'file1.txt'? {re3.matches(\"file1.txt\")}");
+    write("file.?.txt matches 'file12.txt'? {re3.matches(\"file12.txt\")}");
+
+    Regex re4 = Regex("*.nz");
+    write("*.nz find in 'main.nz'? {re4.find(\"main.nz\")}");
+    write("*.nz matches 'main.nz'? {re4.matches(\"main.nz\")}");
+
+    write("");
+    write("regex example done");
+}

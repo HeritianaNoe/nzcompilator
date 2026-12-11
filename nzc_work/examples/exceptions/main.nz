@@ -1,0 +1,72 @@
+// exceptions/main.nz – try / catch / throw
+
+void mayFail(int x) {
+    if (x < 0) {
+        throw "x must be >= 0";
+    }
+    if (x == 0) {
+        throw "division by zero";
+    }
+    write("100 / {x} = {100 / x}");
+}
+
+void main() {
+    write("=== try / catch / throw ===");
+    write("");
+
+    // 1. catch d'une erreur
+    try {
+        write("essai 1: mayFail(-3)");
+        mayFail(-3);
+        write("ne s'affiche pas");
+    } catch (string e) {
+        write("attrapé: {e}");
+    }
+
+    write("");
+
+    // 2. catch avec nom seul (type string implicite)
+    try {
+        write("essai 2: mayFail(0)");
+        mayFail(0);
+    } catch (err) {
+        write("attrapé: {err}");
+    }
+
+    write("");
+
+    // 3. chemin normal (pas d'exception)
+    try {
+        write("essai 3: mayFail(5)");
+        mayFail(5);
+        write("OK, pas d'exception");
+    } catch (string e) {
+        write("ne devrait pas passer ici: {e}");
+    }
+
+    write("");
+
+    // 4. throw d'un entier (converti en string)
+    try {
+        throw 42;
+    } catch (string e) {
+        write("throw int → {e}");
+    }
+
+    write("");
+
+    // 5. imbriqué
+    try {
+        try {
+            throw "inner";
+        } catch (string e) {
+            write("inner catch: {e}");
+            throw "rethrow-outer";
+        }
+    } catch (string e) {
+        write("outer catch: {e}");
+    }
+
+    write("");
+    write("Fin exceptions.");
+}

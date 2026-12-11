@@ -600,10 +600,29 @@ StmtPtr Parser::parseStatement() {
         return parseVarDecl(false);
     }
     if (check(TokenType::Ident)) {
-        // Look ahead: Ident Ident  or  Ident [ ] Ident  → declaration
-        // (`nums[0] = 1;` is an index expression, not a declaration: only `Ident [ ]` is a type)
+        // Look ahead: Ident Ident, Ident[] Ident, or Generic<T,...> Ident.
+        // The generic case must be recognized before parsing an expression,
+        // otherwise `List<int> items = ...` is misread as `List < int`.
         Token next = lexer_.peekToken();
-        if (next.type == TokenType::Ident ||
+        bool genericDeclaration = false;
+        if (next.type == TokenType::Lt) {
+            size_t k = 0;
+            int angleDepth = 0;
+            bool closed = false;
+            for (; k < 64; ++k) {
+                Token t = lexer_.peekAhead(k);
+                if (t.type == TokenType::Lt) ++angleDepth;
+                else if (t.type == TokenType::Gt) {
+                    --angleDepth;
+                    if (angleDepth == 0) { ++k; closed = true; break; }
+                } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
+                           t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
+                    break;
+                }
+            }
+            genericDeclaration = closed && lexer_.peekAhead(k).type == TokenType::Ident;
+        }
+        if (next.type == TokenType::Ident || genericDeclaration ||
             (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket)) {
             return parseVarDecl(false);
         }

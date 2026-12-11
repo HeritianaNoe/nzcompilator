@@ -1,0 +1,222 @@
+// nz.collections — generic List<T> and Map<K,V>
+// Requires language support for type parameters (class List<T>, Map<K,V>).
+package nz.collections;
+
+// ---------------------------------------------------------------------------
+// List<T>
+// ---------------------------------------------------------------------------
+class List<T> {
+    // Backing storage: for MVP we keep a parallel int[] / string[] style
+    // via type-specific runtime paths. User code sees only List<T>.
+    // Implementation note: fields typed with T; codegen monomorphizes.
+
+    T[] data;
+
+    List() {
+        this.data = [];
+    }
+
+    List(T[] initial) {
+        this.data = initial;
+    }
+
+    int size() => this.data.length;
+    bool isEmpty() => this.data.length == 0;
+
+    void add(T value) {
+        this.data.push(value);
+    }
+
+    void push(T value) {
+        this.data.push(value);
+    }
+
+    // Add every item from another list without exposing the backing array.
+    void addAll(List<T> other) {
+        for (int i = 0; i < other.size(); i = i + 1) {
+            this.data.push(other.get(i));
+        }
+    }
+
+    T get(int index) => this.data[index];
+
+    T first() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[0];
+    }
+
+    T last() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[this.data.length - 1];
+    }
+
+    void insert(int index, T value) {
+        if (index < 0 || index > this.data.length) throw "List index out of bounds";
+        this.data.push(value);
+        int i = this.data.length - 1;
+        while (i > index) {
+            this.data[i] = this.data[i - 1];
+            i = i - 1;
+        }
+        this.data[index] = value;
+    }
+
+    void set(int index, T value) {
+        this.data[index] = value;
+    }
+
+    T removeAt(int index) {
+        T v = this.data[index];
+        this.data.remove(index);
+        return v;
+    }
+
+    T pop() {
+        if (this.isEmpty()) throw "Cannot pop an empty List";
+        int lastIndex = this.data.length - 1;
+        T v = this.data[lastIndex];
+        this.data.remove(lastIndex);
+        return v;
+    }
+
+    bool removeValue(T value) {
+        int index = this.indexOf(value);
+        if (index < 0) return false;
+        this.data.remove(index);
+        return true;
+    }
+
+    void clear() {
+        while (this.data.length > 0) {
+            this.data.remove(0);
+        }
+    }
+
+    bool contains(T value) {
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (this.data[i] == value) return true;
+        }
+        return false;
+    }
+
+    int indexOf(T value) {
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (this.data[i] == value) return i;
+        }
+        return -1;
+    }
+
+    T[] toArray() => this.data;
+
+    string toString() {
+        string s = "[";
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "]";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Map<K, V>
+// ---------------------------------------------------------------------------
+class Map<K, V> {
+    K[] keys;
+    V[] values;
+
+    Map() {
+        this.keys = [];
+        this.values = [];
+    }
+
+    int size() => this.keys.length;
+    bool isEmpty() => this.keys.length == 0;
+
+    void put(K key, V value) {
+        int idx = this.indexOfKey(key);
+        if (idx >= 0) {
+            this.values[idx] = value;
+        } else {
+            this.keys.push(key);
+            this.values.push(value);
+        }
+    }
+
+    V get(K key) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) throw "Map key not found";
+        return this.values[idx];
+    }
+
+    bool tryRemove(K key) {
+        return this.remove(key);
+    }
+
+    V getOrDefault(K key, V fallbackValue) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) return fallbackValue;
+        return this.values[idx];
+    }
+
+    bool containsKey(K key) => this.indexOfKey(key) >= 0;
+
+    bool containsValue(V value) {
+        for (int i = 0; i < this.values.length; i = i + 1) {
+            if (this.values[i] == value) return true;
+        }
+        return false;
+    }
+
+    K keyAt(int index) => this.keys[index];
+    V valueAt(int index) => this.values[index];
+
+    void putAll(Map<K, V> other) {
+        for (int i = 0; i < other.size(); i = i + 1) {
+            this.put(other.keyAt(i), other.valueAt(i));
+        }
+    }
+
+    bool remove(K key) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) return false;
+        this.keys.remove(idx);
+        this.values.remove(idx);
+        return true;
+    }
+
+    void clear() {
+        while (this.keys.length > 0) {
+            this.keys.remove(0);
+            this.values.remove(0);
+        }
+    }
+
+    int indexOfKey(K key) {
+        for (int i = 0; i < this.keys.length; i = i + 1) {
+            if (this.keys[i] == key) return i;
+        }
+        return -1;
+    }
+
+    K[] keySet() => this.keys;
+
+    string toString() {
+        string s = "{";
+        for (int i = 0; i < this.keys.length; i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.keys[i]}: {this.values[i]}";
+        }
+        return s + "}";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Free generic function example
+// ---------------------------------------------------------------------------
+T identity<T>(T value) => value;
+
+int firstOrZero(List<int> list) {
+    if (list.isEmpty()) return 0;
+    return list.get(0);
+}

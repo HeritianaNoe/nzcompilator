@@ -1,0 +1,50 @@
+// strings/main.nz – méthodes string / parseInt / parseDouble / toHexString …
+
+void main() {
+    write("=== String methods ===");
+    string s = "Hello World";
+
+    write("s = {s}");
+    write("length = {s.length}");
+    write("startsWith Hello? {s.startsWith(\"Hello\")}");
+    write("endsWith World? {s.endsWith(\"World\")}");
+    write("substring(6) = {s.substring(6)}");
+    write("substring(0,5) = {s.substring(0, 5)}");
+    write("indexOf World = {s.indexOf(\"World\")}");
+    write("indexOf xyz = {s.indexOf(\"xyz\")}");
+    write("lastIndexOf l = {s.lastIndexOf(\"l\")}");
+    write("toLowerCase = {s.toLowerCase()}");
+    write("toUpperCase = {s.toUpperCase()}");
+
+    write("");
+    write("=== toString / parse ===");
+    write(toString(42));
+    write(toString(3.14));
+    write(toString(true));
+
+    write("");
+    write("=== toString(int, Base) ===");
+    write(toString(9873));              // 9873 (base 10 par défaut)
+    write(toString(10, Base.Bin));      // 1010
+    write(toString(742, Base.Oct));     // 1346
+    write(toString(61562, Base.Hex));   // F07A
+    write(toString(9873, Base.Dec));    // 9873
+    write(toString(-10, Base.Bin));     // -1010
+
+    int n = parseInt("12345");
+    write("parseInt = {n}");
+    write("Int.parseInt = {Int.parseInt(\"99\")}");
+
+    double d = parseDouble("3.14159");
+    write("parseDouble = {d}");
+    write("Double.parseDouble = {Double.parseDouble(\"2.5\")}");
+
+    write("");
+    write("=== radix strings ===");
+    write("toBinaryString(42) = {Int.toBinaryString(42)}");
+    write("toHexString(255)   = {Int.toHexString(255)}");
+    write("toOctalString(64)  = {Int.toOctalString(64)}");
+
+    write("");
+    write("Done.");
+}

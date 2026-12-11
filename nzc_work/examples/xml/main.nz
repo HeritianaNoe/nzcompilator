@@ -1,0 +1,35 @@
+// XML usage: nested elements, escape, parse, save/load (UTF-8).
+import nz.xml;
+import nz.io;
+
+void main() {
+    // Build a nested document
+    XmlNode root = XmlNode("library");
+    root.addTextChild("title", "Boky NZ");
+
+    XmlNode book1 = XmlNode("book");
+    book1.addTextChild("author", "Rakoto");
+    book1.addTextChild("year", "2026");
+    book1.text = "Intro <NZ> & friends";
+    root.addChild(book1);
+
+    XmlNode book2 = XmlNode("book");
+    book2.addTextChild("author", "Rasoa");
+    book2.addTextChild("year", "2025");
+    root.addChild(book2);
+
+    XmlDocument document = XmlDocument(root);
+    string xmlText = document.toString();
+    write(xmlText);
+
+    document.save("sample_nested.xml");
+
+    XmlDocument loaded = Xml.load("sample_nested.xml");
+    write("root = " + loaded.root.name);
+    write("child count = " + toString(loaded.root.childCount()));
+    write("title = " + loaded.root.findChild("title").text);
+
+    XmlNode firstBook = loaded.root.childAt(1);
+    write("first book author = " + firstBook.findChild("author").text);
+    write("first book text = " + firstBook.text);
+}

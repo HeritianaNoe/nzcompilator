@@ -31,7 +31,35 @@ class List<T> {
         this.data.push(value);
     }
 
+    // Add every item from another list without exposing the backing array.
+    void addAll(List<T> other) {
+        for (int i = 0; i < other.size(); i = i + 1) {
+            this.data.push(other.get(i));
+        }
+    }
+
     T get(int index) => this.data[index];
+
+    T first() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[0];
+    }
+
+    T last() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[this.data.length - 1];
+    }
+
+    void insert(int index, T value) {
+        if (index < 0 || index > this.data.length) throw "List index out of bounds";
+        this.data.push(value);
+        int i = this.data.length - 1;
+        while (i > index) {
+            this.data[i] = this.data[i - 1];
+            i = i - 1;
+        }
+        this.data[index] = value;
+    }
 
     void set(int index, T value) {
         this.data[index] = value;
@@ -44,10 +72,18 @@ class List<T> {
     }
 
     T pop() {
-        int last = this.data.length - 1;
-        T v = this.data[last];
-        this.data.remove(last);
+        if (this.isEmpty()) throw "Cannot pop an empty List";
+        int lastIndex = this.data.length - 1;
+        T v = this.data[lastIndex];
+        this.data.remove(lastIndex);
         return v;
+    }
+
+    bool removeValue(T value) {
+        int index = this.indexOf(value);
+        if (index < 0) return false;
+        this.data.remove(index);
+        return true;
     }
 
     void clear() {
@@ -113,13 +149,33 @@ class Map<K, V> {
         return this.values[idx];
     }
 
-    V getOrDefault(K key, V def) {
+    bool tryRemove(K key) {
+        return this.remove(key);
+    }
+
+    V getOrDefault(K key, V fallbackValue) {
         int idx = this.indexOfKey(key);
-        if (idx < 0) return def;
+        if (idx < 0) return fallbackValue;
         return this.values[idx];
     }
 
     bool containsKey(K key) => this.indexOfKey(key) >= 0;
+
+    bool containsValue(V value) {
+        for (int i = 0; i < this.values.length; i = i + 1) {
+            if (this.values[i] == value) return true;
+        }
+        return false;
+    }
+
+    K keyAt(int index) => this.keys[index];
+    V valueAt(int index) => this.values[index];
+
+    void putAll(Map<K, V> other) {
+        for (int i = 0; i < other.size(); i = i + 1) {
+            this.put(other.keyAt(i), other.valueAt(i));
+        }
+    }
 
     bool remove(K key) {
         int idx = this.indexOfKey(key);

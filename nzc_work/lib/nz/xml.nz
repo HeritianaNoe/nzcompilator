@@ -1,0 +1,217 @@
+// NZ XML standard library with nested element support.
+// Encoding: UTF-8 (declaration always emitted as UTF-8).
+package nz.xml;
+
+import nz.io;
+
+class XmlNode {
+    string name;
+    string text = "";
+    XmlNode[] children;
+
+    XmlNode(string nodeName) {
+        name = nodeName;
+        children = [];
+    }
+
+    void addChild(XmlNode child) {
+        children.push(child);
+    }
+
+    void addTextChild(string childName, string childText) {
+        XmlNode n = XmlNode(childName);
+        n.text = childText;
+        children.push(n);
+    }
+
+    bool hasChildren() {
+        return children.length > 0;
+    }
+
+    XmlNode childAt(int index) {
+        return children[index];
+    }
+
+    int childCount() {
+        return children.length;
+    }
+
+    // Find first direct child by name (null-like empty name if missing).
+    XmlNode findChild(string childName) {
+        int i = 0;
+        while (i < children.length) {
+            if (children[i].name == childName) return children[i];
+            i = i + 1;
+        }
+        return XmlNode("");
+    }
+
+    string toString() {
+        if (children.length == 0) {
+            return "<" + name + ">" + Xml.escape(text) + "</" + name + ">";
+        }
+        string body = "";
+        if (text.length > 0) body = body + Xml.escape(text);
+        int i = 0;
+        while (i < children.length) {
+            body = body + children[i].toString();
+            i = i + 1;
+        }
+        return "<" + name + ">" + body + "</" + name + ">";
+    }
+}
+
+class XmlDocument {
+    XmlNode root;
+
+    XmlDocument(XmlNode node) {
+        root = node;
+    }
+
+    string toString() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + root.toString();
+    }
+
+    void save(string path) {
+        File file = File(path);
+        file.writeAsString(toString());
+    }
+}
+
+class Xml {
+    static string escape(string value) {
+        string result = "";
+        int i = 0;
+        while (i < value.length) {
+            string c = value.substring(i, i + 1);
+            if (c == "&") result = result + "&amp;";
+            else if (c == "<") result = result + "&lt;";
+            else if (c == ">") result = result + "&gt;";
+            else if (c == "\"") result = result + "&quot;";
+            else if (c == "'") result = result + "&apos;";
+            else result = result + c;
+            i = i + 1;
+        }
+        return result;
+    }
+
+    static string unescape(string value) {
+        string result = "";
+        int i = 0;
+        while (i < value.length) {
+            if (value.substring(i, i + 5) == "&amp;") {
+                result = result + "&";
+                i = i + 5;
+            } else if (value.substring(i, i + 4) == "&lt;") {
+                result = result + "<";
+                i = i + 4;
+            } else if (value.substring(i, i + 4) == "&gt;") {
+                result = result + ">";
+                i = i + 4;
+            } else if (value.substring(i, i + 6) == "&quot;") {
+                result = result + "\"";
+                i = i + 6;
+            } else if (value.substring(i, i + 6) == "&apos;") {
+                result = result + "'";
+                i = i + 6;
+            } else {
+                result = result + value.substring(i, i + 1);
+                i = i + 1;
+            }
+        }
+        return result;
+    }
+
+    // Parse a simple nested XML fragment (no attributes, no mixed complex CDATA).
+    // Returns the root node with children filled recursively.
+    static XmlNode parseNode(string source) {
+        string content = source.trim();
+        if (content.length == 0) throw "XmlException: empty content";
+
+        int open = content.indexOf("<");
+        if (open < 0) throw "XmlException: missing opening tag";
+        int close = content.indexOf(">");
+        if (close < 0 || close <= open) throw "XmlException: invalid opening tag";
+
+        string tagPart = content.substring(open + 1, close).trim();
+        // Self-closing: <tag/>
+        bool selfClosing = false;
+        if (tagPart.endsWith("/")) {
+            selfClosing = true;
+            tagPart = tagPart.substring(0, tagPart.length - 1).trim();
+        }
+        if (tagPart.length == 0 || tagPart.startsWith("/"))
+            throw "XmlException: invalid element name";
+        // No attributes in this simplified grammar: name must be a single token.
+        if (tagPart.indexOf(" ") >= 0) tagPart = tagPart.substring(0, tagPart.indexOf(" "));
+
+        XmlNode node = XmlNode(tagPart);
+        if (selfClosing) return node;
+
+        string endTag = "</" + tagPart + ">";
+        int endPos = content.lastIndexOf(endTag);
+        if (endPos < 0 || endPos < close) throw "XmlException: missing closing tag for " + tagPart;
+
+        string inner = content.substring(close + 1, endPos);
+        // Parse child elements; leftover text becomes node.text
+        string textAcc = "";
+        int pos = 0;
+        while (pos < inner.length) {
+            int nextOpen = inner.indexOf("<", pos);
+            if (nextOpen < 0) {
+                textAcc = textAcc + inner.substring(pos, inner.length);
+                break;
+            }
+            if (nextOpen > pos) {
+                textAcc = textAcc + inner.substring(pos, nextOpen);
+            }
+            // Find matching end for this child by scanning tag name
+            int childClose = inner.indexOf(">", nextOpen);
+            if (childClose < 0) throw "XmlException: unclosed child tag";
+            string childTagPart = inner.substring(nextOpen + 1, childClose).trim();
+            if (childTagPart.startsWith("/")) {
+                // stray close – stop
+                break;
+            }
+            bool childSelf = false;
+            if (childTagPart.endsWith("/")) {
+                childSelf = true;
+                childTagPart = childTagPart.substring(0, childTagPart.length - 1).trim();
+            }
+            if (childTagPart.indexOf(" ") >= 0)
+                childTagPart = childTagPart.substring(0, childTagPart.indexOf(" "));
+
+            if (childSelf) {
+                node.addChild(XmlNode(childTagPart));
+                pos = childClose + 1;
+                continue;
+            }
+
+            string childEnd = "</" + childTagPart + ">";
+            int childEndPos = inner.indexOf(childEnd, childClose);
+            if (childEndPos < 0) throw "XmlException: missing closing tag for " + childTagPart;
+            string childSource = inner.substring(nextOpen, childEndPos + childEnd.length);
+            node.addChild(parseNode(childSource));
+            pos = childEndPos + childEnd.length;
+        }
+        node.text = unescape(textAcc.trim());
+        return node;
+    }
+
+    static XmlDocument parse(string source) {
+        string content = source.trim();
+        int declarationEnd = content.indexOf("?>");
+        if (content.startsWith("<?xml") && declarationEnd >= 0) {
+            content = content.substring(declarationEnd + 2, content.length).trim();
+        }
+        XmlNode root = parseNode(content);
+        if (root.name.length == 0) throw "XmlException: invalid root";
+        return XmlDocument(root);
+    }
+
+    static XmlDocument load(string path) {
+        File file = File(path);
+        if (!file.isExists()) throw "XmlException: file not found: " + path;
+        return parse(file.readAsString());
+    }
+}

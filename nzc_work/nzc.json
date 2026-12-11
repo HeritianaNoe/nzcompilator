@@ -1,0 +1,18 @@
+{
+  "version": "0.1.0.0",
+  "packageRoots": [
+    "lib"
+  ],
+  "defaultPackage": "nz",
+  "stdLibs": {
+    "math": "lib/nz/math.nz",
+    "json": "lib/nz/json.nz",
+    "xml": "lib/nz/xml.nz",
+    "security": "lib/nz/security.nz",
+    "io": "lib/nz/io.nz",
+    "system": "lib/nz/system.nz",
+    "exception": "lib/nz/exception.nz",
+    "collections": "lib/nz/collections.nz"
+  },
+  "importStyle": "java"
+}

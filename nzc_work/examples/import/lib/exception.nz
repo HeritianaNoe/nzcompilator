@@ -1,0 +1,24 @@
+// lib/exception.nz – helpers autour de throw / messages d'erreur
+//
+// Usage :
+//   import "lib/exception.nz";
+//   ensure(n > 0, "n must be positive");
+
+class Err {
+    // Lance une exception si cond est faux
+    static void ensure(bool cond, string message) {
+        if (!cond) {
+            throw message;
+        }
+    }
+
+    static void fail(string message) {
+        throw message;
+    }
+
+    static void ensureRange(int x, int lo, int hi, string message) {
+        if (x < lo || x > hi) {
+            throw message;
+        }
+    }
+}

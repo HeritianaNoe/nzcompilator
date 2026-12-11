@@ -222,3 +222,30 @@ tests/
 ## License
 
 MIT
+
+### Generic types and collections (current status)
+
+`nz.collections` provides `List<T>` and `Map<K,V>` source-level APIs. The frontend now
+preserves generic type arguments and checks generic function signatures, including nested
+array types such as `T[]`. The collections API includes indexed access, insertion/removal,
+bulk operations, and key/value lookup helpers. Example declaration syntax:
+
+```nz
+import nz.collections;
+
+void main() {
+    List<int> scores = List<int>();
+    scores.add(10);
+    scores.insert(0, 5);
+
+    Map<string, int> ages = Map<string, int>();
+    ages.put("Aina", 18);
+}
+```
+
+**Backend limitation:** LLVM generic monomorphization is not implemented yet. Generic class
+instantiations currently share an erased backend representation, so mixed element types and
+fully type-safe generic function calls are not guaranteed at runtime. Use concrete typed
+arrays (`int[]`, `string[]`, etc.) for production-critical storage until specialization is
+implemented and verified end-to-end. See `docs/CHANGELOG_AUDIT.md` for the exact scope and
+verification performed.

@@ -1,0 +1,27 @@
+// math_demo – utilise la bibliothèque Math via package
+//   import nz.math;
+
+import nz.math;
+
+void main() {
+    write("=== Math lib (import nz.math) ===");
+
+    write("--- constantes ---");
+    write("pi = {Math.pi()}");
+    write("e  = {Math.e()}");
+
+    write("--- sin / cos / tan ---");
+    write("sin(pi/2)  = {Math.sin(Math.pi() / 2.0)}");
+    write("cos(0)     = {Math.cos(0.0)}");
+    write("tan(pi/4)  = {Math.tan(Math.pi() / 4.0)}");
+
+    write("--- sqrt / pow ---");
+    write("sqrt(2)    = {Math.sqrt(2.0)}");
+    write("pow(2,10)  = {Math.pow(2.0, 10.0)}");
+
+    write("--- exp / ln ---");
+    write("exp(1)     = {Math.exp(1.0)}");
+    write("ln(e)      = {Math.ln(Math.e())}");
+
+    write("Demo Math terminée.");
+}

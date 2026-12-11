@@ -1,0 +1,33 @@
+// examples/visibility – public / private / protected
+// Default for members = protected. Constructors default public.
+
+class BankAccount {
+    private string owner;
+    private double balance = 0.0;
+
+    public BankAccount(string ownerName) {
+        owner = ownerName;
+    }
+
+    public void deposit(double amount) {
+        if (amount > 0.0) {
+            balance = balance + amount;
+        }
+    }
+
+    public double getBalance() => balance;
+
+    protected void log(string msg) {
+        write("[Bank] {msg}");
+    }
+
+    void internalNote() {
+        log("internal note for " + owner);
+    }
+}
+
+void main() {
+    BankAccount a = BankAccount("Heritiana");
+    a.deposit(100.5);
+    write("balance = {a.getBalance()}");
+}

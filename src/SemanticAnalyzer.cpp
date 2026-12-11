@@ -2,6 +2,7 @@
 #include "Diagnostics.hpp"
 #include "IntLiteral.hpp"
 #include <algorithm>
+#include <functional>
 #include <sstream>
 
 namespace nz {
@@ -733,23 +734,59 @@ void SemanticAnalyzer::analyzeConstructor(ConstructorDecl* ctor) {
 void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
     currentFunction_ = fn;
     inStaticContext_ = fn->isStatic;
-
-    // Resolve return type
-    if (fn->returnType.kind == TypeKind::Class || !fn->returnType.name.empty()) {
-        fn->returnType = resolveTypeName(fn->returnType.name.empty() ?
-                                         typeToString(fn->returnType) : fn->returnType.name);
-    }
-
-    checkTypeExists(fn->returnType, fn->location);
     resetFunctionFacts();
     symbols_.pushScope();
 
+    // Generic function parameters belong to this function only. Register them
+    // before resolving the signature so T/K/V remain type parameters rather
+    // than being mistaken for ordinary class names.
+    for (const auto& name : fn->typeParams) {
+        Type type(TypeKind::TypeParam, name);
+        Symbol symbol(SymbolKind::Class, name, type, fn->location);
+        if (!symbols_.define(name, symbol))
+            error(fn->location, "Duplicate generic type parameter '" + name + "'");
+    }
+
+    // Resolve a declared type without discarding generic arguments or array
+    // element types. The previous name-only resolution turned List<int> into
+    // an unparameterized List and also erased nested types such as T[].
+    std::function<Type(const Type&)> resolveDeclaredType = [&](const Type& input) -> Type {
+        Type result = input;
+        if (input.kind == TypeKind::Array && input.element) {
+            result.element = std::make_shared<Type>(resolveDeclaredType(*input.element));
+            return result;
+        }
+        if (input.kind == TypeKind::Generic) {
+            result.typeArgs.clear();
+            for (const auto& arg : input.typeArgs)
+                result.typeArgs.push_back(resolveDeclaredType(arg));
+            if (Symbol* declared = symbols_.resolve(input.name)) {
+                // Keep the generic spelling and its arguments; only type
+                // parameters need their semantic kind substituted here.
+                if (declared->type.kind == TypeKind::TypeParam)
+                    result.kind = TypeKind::TypeParam;
+            }
+            return result;
+        }
+        if (input.kind == TypeKind::TypeParam) return result;
+        if (!input.name.empty() || input.kind == TypeKind::Class) {
+            if (Symbol* local = symbols_.resolve(input.name);
+                local && local->type.kind == TypeKind::TypeParam) {
+                return local->type;
+            }
+            Type resolved = resolveTypeName(input.name.empty() ? typeToString(input) : input.name);
+            if (!input.typeArgs.empty()) resolved.typeArgs = input.typeArgs;
+            return resolved;
+        }
+        return result;
+    };
+
+    fn->returnType = resolveDeclaredType(fn->returnType);
+    checkTypeExists(fn->returnType, fn->location);
+
     // Parameters
     for (auto& p : fn->params) {
-        Type pt = p.type;
-        if (!pt.name.empty() || pt.kind == TypeKind::Class) {
-            pt = resolveTypeName(pt.name.empty() ? typeToString(pt) : pt.name);
-        }
+        Type pt = resolveDeclaredType(p.type);
         checkTypeExists(pt, fn->location);
         arrDecls_[p.name]++;
         Symbol sym(SymbolKind::Parameter, p.name, pt, fn->location);

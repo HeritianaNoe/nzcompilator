@@ -76,6 +76,18 @@ int main() {
     expect(errorsMatching("void main() { int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } } }", "") == 0, "E4 nested for-each");
     expect(errorsMatching("void main() { string[][] g = [[1]]; }", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
 
+    // F: generic function type parameters must be scoped and preserved in signatures.
+    expect(errorsMatching("T identity<T>(T value) => value; void main() { }", "") == 0,
+           "F1 generic function parameter and return type resolve to T");
+    expect(errorsMatching("T invalid<T>(int value) => value; void main() { }", "Return type mismatch") == 1,
+           "F2 generic return type rejects an unrelated concrete type");
+    expect(errorsMatching("T[] echo<T>(T[] values) => values; void main() { }", "") == 0,
+           "F3 generic type parameter is preserved inside array types");
+    expect(errorsMatching("class Box<T> { } void main() { Box<int> box = Box<int>(); }", "") == 0,
+           "F4 generic variable declarations and constructor calls parse");
+    expect(errorsMatching("T identity<T>(T value) => value; int use(int x) => x; void main() { }", "") == 0,
+           "F5 generic type parameter does not leak into later declarations");
+
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";
     return 0;

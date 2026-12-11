@@ -111,3 +111,34 @@ A hex literal that starts with a letter must contain at least one decimal digit 
 ## Libraries and examples brought in line
 `lib/nz/*.nz` and every example use the new literal syntax and `nz.system`; `examples/datetime` imports `nz.system` explicitly;
 `examples/arrays2d` and the README describe the new array and literal rules. All std libs and examples pass `nzc --check`.
+
+## Generic type-checking and collections API — 2026-12-11
+
+### Generic function semantic analysis
+- Generic function type parameters (`<T, K, V>`) are now registered in the function's
+  local scope before resolving the return and parameter types.
+- Type resolution now preserves generic arguments and nested array element types instead
+  of reducing declarations such as `T[]` or `List<int>` to a name-only type.
+- Generic function type parameters do not leak into later declarations.
+- Local declarations such as `List<int> items = List<int>();` are now recognized by
+  the parser instead of being misread as comparison expressions.
+- Added regression tests for valid generic identity/array signatures and invalid concrete
+  return values from a generic function.
+
+### `nz.collections`
+- `List<T>`: added `addAll`, `first`, `last`, `insert`, and `removeValue`;
+  `pop` now explicitly rejects an empty list and `insert` validates its index.
+- `Map<K,V>`: added `containsValue`, `keyAt`, `valueAt`, `putAll`, and `tryRemove`.
+
+### Verification and important limitation
+- The audit regression executable built directly from the frontend sources and passed.
+- The complete `nz.collections` library merged with its usage example parsed and passed
+  semantic analysis (`errors=0`).
+- The C runtime test executable passed when compiled with `_GNU_SOURCE`.
+- A full CMake/LLVM build and executable-level collections run could not be performed:
+  LLVM 18.1 development files (`LLVMConfig.cmake`) are not installed in this environment.
+- Generic declarations now receive better frontend type checking, but this change does NOT
+  implement LLVM monomorphization/specialization for generic classes and functions. The
+  existing backend still erases generic type parameters to opaque pointers; mixed-type
+  collection storage and fully type-safe generic calls therefore require a separate backend
+  implementation and must not yet be treated as production-ready.

@@ -1,0 +1,39 @@
+// conditions/main.nz – if / else, switch, ternaire, && || !
+
+void main() {
+    int age = 20;
+
+    if (age >= 18) {
+        write("majeur");
+    } else {
+        write("mineur");
+    }
+
+    if (age < 13) {
+        write("enfant");
+    } else if (age < 18) {
+        write("ado");
+    } else {
+        write("adulte");
+    }
+
+    if (age > 10 && age < 30) {
+        write("entre 10 et 30");
+    }
+    if (age < 5 || age > 60) {
+        write("extrême");
+    }
+    if (!(age == 0)) {
+        write("age non nul");
+    }
+
+    string label = age >= 18 ? "OK" : "KO";
+    write(label);
+
+    switch (age) {
+        case 18:
+            write("dix-huit");
+        default:
+            write("autre");
+    }
+}

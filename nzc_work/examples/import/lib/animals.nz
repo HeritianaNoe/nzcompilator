@@ -1,0 +1,41 @@
+// lib/animals.nz – classes importées ; il importe lui-même mathx.nz
+// (le chemin est relatif au fichier qui contient l'import)
+
+import "mathx.nz";
+
+abstract class Animal {
+    string name;
+
+    Animal(string name) {
+        this.name = name;
+    }
+
+    void speak();                       // méthode abstraite
+
+    string getName() => this.name;
+}
+
+class Dog extends Animal {
+    Dog(string name) {
+        Animal(name);                   // appel du constructeur parent
+    }
+
+    override void speak() {
+        write("{name}: Woof!");
+    }
+}
+
+class Cat extends Animal {
+    int lives = 9;
+
+    Cat(string name) {
+        Animal(name);
+    }
+
+    override void speak() {
+        write("{name}: Meow!");
+    }
+
+    // utilise square() importé depuis mathx.nz
+    int power() => square(this.lives);
+}

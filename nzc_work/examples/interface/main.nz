@@ -1,0 +1,40 @@
+// interfaceTest.nz – interface + implements
+
+interface Shape {
+    double area();
+    string name();
+}
+
+class Rect implements Shape {
+    double w;
+    double h;
+
+    Rect(double w, double h) {
+        this.w = w;
+        this.h = h;
+    }
+
+    override double area() => this.w * this.h;
+    override string name() => "Rect";
+}
+
+class Square implements Shape {
+    double side;
+
+    Square(double side) {
+        this.side = side;
+    }
+
+    override double area() => this.side * this.side;
+    override string name() => "Square";
+}
+
+void main() {
+    Shape r = Rect(3.0, 4.0);
+    Shape s = Square(5.0);
+
+    write(r.name());
+    write(r.area());
+    write(s.name());
+    write(s.area());
+}

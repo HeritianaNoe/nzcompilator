@@ -1,0 +1,138 @@
+// NZ COMPLETE EXAMPLE 02 — Object-oriented programming
+// Covers: interface, abstract class, extends, implements, constructors,
+// fields, methods, public/private/protected, static, override, this,
+// object construction, object references, arrays of primitive values,
+// expression-body methods (=>), structs and method calls.
+
+interface Describable {
+    string describe();
+}
+
+abstract class Person {
+    protected string name;
+    private int age;
+
+    Person(string name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    string getName() => this.name;
+    int getAge() => this.age;
+
+    void introduce() {
+        write("I am {this.name}, age {this.age}");
+    }
+
+    void speak(); // abstract method signature
+}
+
+class Student extends Person implements Describable {
+    private string school;
+    int[] marks;
+
+    Student(string name, int age, string school) {
+        // Parent constructor call
+        Person(name, age);
+        this.school = school;
+        this.marks = [];
+    }
+
+    void addMark(int mark) {
+        this.marks.push(mark);
+    }
+
+    double average() {
+        if (this.marks.length == 0) return 0.0;
+        int total = 0;
+        for (int mark : this.marks) {
+            total += mark;
+        }
+        return total / this.marks.length;
+    }
+
+    override void speak() {
+        write("{this.name} studies at {this.school}");
+    }
+
+    override string describe() => "Student: {this.name}";
+
+    static int passingMark() {
+        return 10;
+    }
+}
+
+class Teacher extends Person implements Describable {
+    private string subject;
+
+    Teacher(string name, int age, string subject) {
+        Person(name, age);
+        this.subject = subject;
+    }
+
+    override void speak() {
+        write("{this.name} teaches {this.subject}");
+    }
+
+    override string describe() => "Teacher: {this.name}";
+}
+
+class Counter {
+    private int value = 0;
+
+    void increment() {
+        this.value++;
+    }
+
+    int getValue() => this.value;
+}
+
+struct Coordinate {
+    int x = 0;
+    int y = 0;
+}
+
+void printPerson(Person person) {
+    person.introduce();
+    person.speak();
+}
+
+void main() {
+    write("========== NZ / EXAMPLE 02 ==========");
+
+    Student student = Student("Soa", 19, "Lycée");
+    student.addMark(15);
+    student.addMark(17);
+    student.addMark(13);
+
+    Teacher teacher = Teacher("Hery", 35, "Computer Science");
+
+    // Polymorphism: variables typed as the parent class
+    Person first = student;
+    Person second = teacher;
+    printPerson(first);
+    printPerson(second);
+
+    // Interface references
+    Describable item = student;
+    write(item.describe());
+    write(teacher.describe());
+
+    write("student={student.getName()}");
+    write("age={student.getAge()}");
+    write("average={student.average()}");
+    write("pass mark={Student.passingMark()}");
+
+    Counter counter = Counter();
+    counter.increment();
+    counter.increment();
+    counter.increment();
+    write("counter={counter.getValue()}");
+
+    Coordinate point = Coordinate();
+    point.x = 12;
+    point.y = 8;
+    write("point=({point.x}, {point.y})");
+
+    write("========== END EXAMPLE 02 ==========");
+}
