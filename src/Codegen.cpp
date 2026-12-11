@@ -14,6 +14,7 @@
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #include <iostream>
+#include <functional>
 #include <system_error>
 
 namespace nz {
@@ -358,12 +359,7 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
     }
     // Infer or use provided concrete types for type params
     std::vector<Type> args = concreteArgs;
-    if (args.size() < fn->typeParams.size()) {
-        // Infer from first param types when possible (identity(T) from arg)
-        // For now require exact match or single-param inference later at call site
-        while (args.size() < fn->typeParams.size())
-            args.push_back(Type(TypeKind::Int)); // fallback, should be overridden
-    }
+    if (args.size() != fn->typeParams.size()) return nullptr;
     std::string mangled = fn->name;
     for (const auto& a : args) mangled += "_" + mangleType(a);
     auto it = specializedFns_.find(mangled);
@@ -2479,36 +2475,46 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         auto fit = freeFns_.find(id->name);
         if (fit != freeFns_.end() && !fit->second->typeParams.empty()) {
             FunctionDecl* gfn = fit->second;
-            std::vector<Type> concrete;
-            // Infer type arguments from the concrete argument types (and return if needed)
-            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
-                Type at = typeOf(c->args[i].get());
-                // Map the parameter's TypeParam name to this concrete type
-                if (gfn->params[i].type.kind == TypeKind::TypeParam) {
-                    // Ensure we have one entry per type param in order
-                    // Simple strategy: collect unique type-param order from signature
-                }
-                concrete.push_back(at.kind == TypeKind::Unknown ? Type(TypeKind::Int) : at);
-            }
-            // Build concrete list aligned with typeParams order
-            std::vector<Type> typeArgsForParams;
-            for (const auto& tpName : gfn->typeParams) {
-                Type found(TypeKind::Int);
-                bool got = false;
-                for (size_t i = 0; i < gfn->params.size(); ++i) {
-                    if (gfn->params[i].type.kind == TypeKind::TypeParam &&
-                        gfn->params[i].type.name == tpName && i < c->args.size()) {
-                        found = typeOf(c->args[i].get());
-                        if (found.kind == TypeKind::Unknown) found = Type(TypeKind::Int);
-                        got = true;
-                        break;
+            // Infer type parameters recursively. This supports signatures such as
+            // identity<T>(T), first<T>(List<T>), and array/nested generic parameters.
+            std::unordered_map<std::string, Type> inferred;
+            std::function<bool(const Type&, const Type&)> infer =
+                [&](const Type& formal, const Type& actual) -> bool {
+                    if (formal.kind == TypeKind::TypeParam) {
+                        auto it = inferred.find(formal.name);
+                        if (it == inferred.end()) {
+                            inferred.emplace(formal.name, actual);
+                            return actual.kind != TypeKind::Unknown;
+                        }
+                        return mangleType(it->second) == mangleType(actual);
                     }
-                }
-                if (!got && gfn->returnType.kind == TypeKind::TypeParam &&
-                    gfn->returnType.name == tpName) {
-                    // cannot infer from return alone
-                }
-                typeArgsForParams.push_back(found);
+                    if (formal.kind == TypeKind::Array) {
+                        if (actual.kind != TypeKind::Array || !formal.element || !actual.element) return false;
+                        return infer(*formal.element, *actual.element);
+                    }
+                    if ((formal.kind == TypeKind::Generic || formal.isGenericInst()) &&
+                        !formal.typeArgs.empty()) {
+                        if (formal.name != actual.name || formal.typeArgs.size() != actual.typeArgs.size()) return false;
+                        for (size_t j = 0; j < formal.typeArgs.size(); ++j)
+                            if (!infer(formal.typeArgs[j], actual.typeArgs[j])) return false;
+                    }
+                    return true;
+                };
+            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                Type actual = typeOf(c->args[i].get());
+                if (!infer(gfn->params[i].type, actual))
+                    return codegenError(c->args[i]->location,
+                        "cannot infer consistent generic type arguments for function '" + gfn->name + "'");
+            }
+
+            std::vector<Type> typeArgsForParams;
+            typeArgsForParams.reserve(gfn->typeParams.size());
+            for (const auto& tpName : gfn->typeParams) {
+                auto it = inferred.find(tpName);
+                if (it == inferred.end())
+                    return codegenError(c->location,
+                        "cannot infer generic type parameter '" + tpName + "' for function '" + gfn->name + "'");
+                typeArgsForParams.push_back(it->second);
             }
             llvm::Function* spec = getOrSpecializeFreeFn(gfn, typeArgsForParams);
             if (!spec) return nullptr;

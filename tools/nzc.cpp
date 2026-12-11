@@ -549,10 +549,16 @@ int main(int argc, char** argv) {
             fs::path abs = fs::absolute(exePath, ec);
             int status = runCmd(quote(abs));
 #ifndef _WIN32
-            // std::system returns a wait status: exit(1) would otherwise become 0
-            status = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-#endif
+            // std::system returns an encoded wait status, not the child exit code.
+            // Guard each wait macro: WTERMSIG is only valid for a signalled child,
+            // and system() may return -1 when the shell could not be started.
+            if (status == -1) return 127;
+            if (WIFEXITED(status)) return WEXITSTATUS(status);
+            if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+            return 128;
+#else
             return status;
+#endif
         }
         return 0;
 #endif // NZC_CHECK_ONLY

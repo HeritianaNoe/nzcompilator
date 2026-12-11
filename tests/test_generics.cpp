@@ -101,6 +101,23 @@ void main() {
 }
 )", "map_si.nz");
 
+    // Generic function inference through a nested generic parameter.
+    ok &= run(R"(
+class List<T> {
+    T[] data;
+    List() { this.data = []; }
+    void add(T value) { this.data.push(value); }
+    T get(int index) => this.data[index];
+}
+T first<T>(List<T> values) => values.get(0);
+void main() {
+    List<string> names = List<string>();
+    names.add("NZ");
+    string result = first(names);
+    write(result);
+}
+)", "generic_function_nested_parameter.nz");
+
     // Nested generics: List<List<int>>
     ok &= run(R"(
 class List<T> {
