@@ -72,11 +72,15 @@ private:
         llvm::Function* fn = nullptr;   // null when the method has no body (abstract)
     };
     struct ClassInfo {
-        std::string name;
+        std::string name;                       // "List" (template) or "List_int" (specialized)
+        std::string templateName;               // original generic name when specialized
+        std::vector<std::string> typeParams;    // <T> or <K,V> for templates
+        std::vector<Type> typeArgs;             // concrete args for specialized instances
         std::string base;
         std::vector<std::string> interfaces;
         bool isStruct = false;
         bool isAbstract = false;
+        bool isTemplate = false;                // true = generic template, bodies not emitted
         std::vector<DeclPtr>* members = nullptr;
         llvm::StructType* st = nullptr;
         std::vector<llvm::Type*> elems;                  // struct layout (base first)
@@ -89,8 +93,11 @@ private:
         llvm::Function* init = nullptr;        // void(ptr this, ctor params...)
         llvm::Function* ctorFn = nullptr;      // ptr(ctor params...)  allocate + init
         bool layoutDone = false;
+        bool bodiesDone = false;
     };
     std::map<std::string, ClassInfo> classes_;
+    // Active type-parameter substitution while generating a specialized method body
+    std::unordered_map<std::string, Type> currentSubst_;
     // interface name → (method name → signature)
     std::map<std::string, std::map<std::string, FunctionDecl*>> ifaces_;
     // One vtable slot per distinct method name (shared by all classes & interfaces)
@@ -245,8 +252,10 @@ private:
     std::unordered_map<std::string, Type> buildSubst(const std::vector<std::string>& typeParams,
                                                       const std::vector<Type>& typeArgs);
     llvm::Function* getOrSpecializeFreeFn(FunctionDecl* fn, const std::vector<Type>& concreteArgs);
-    llvm::Function* getOrSpecializeMethod(ClassInfo* ci, FunctionDecl* method,
-                                          const std::vector<Type>& typeArgs);
+    ClassInfo* getOrSpecializeClass(const std::string& templateName, const std::vector<Type>& typeArgs);
+    void specializeClassBodies(ClassInfo& ci);
+    llvm::FunctionType* methodTypeSubst(FunctionDecl* fd, const std::unordered_map<std::string, Type>& subst);
+    Type resolveType(const Type& t);  // apply currentSubst_ if active
 };
 
 } // namespace nz

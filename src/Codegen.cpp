@@ -33,8 +33,14 @@ llvm::Type* Codegen::voidTy()   { return llvm::Type::getVoidTy(*context_); }
 llvm::Type* Codegen::ptrTy()    { return llvm::PointerType::getUnqual(*context_); }  // opaque ptr (LLVM 15+)
 llvm::Type* Codegen::i8PtrTy()  { return llvm::PointerType::getUnqual(*context_); }
 
+Type Codegen::resolveType(const Type& t) {
+    if (currentSubst_.empty()) return t;
+    return substituteType(t, currentSubst_);
+}
+
 llvm::Type* Codegen::toLLVMType(const Type& t) {
-    switch (t.kind) {
+    Type rt = resolveType(t);
+    switch (rt.kind) {
         case TypeKind::Int:     return intTy();
         case TypeKind::Bool:    return llvm::Type::getInt8Ty(*context_);   // 0, 1, 2 = null
         case TypeKind::Double:  return doubleTy();
@@ -45,8 +51,10 @@ llvm::Type* Codegen::toLLVMType(const Type& t) {
         case TypeKind::Class:
         case TypeKind::Struct:
         case TypeKind::Interface:
-            // Opaque pointer for class/interface instances so values & parameters stay uniform `ptr`
+        case TypeKind::Generic:
             return ptrTy();
+        case TypeKind::TypeParam:
+            return ptrTy();  // unresolved → ptr (should be substituted already)
         default:
             return ptrTy();
     }
@@ -411,61 +419,162 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
     return llvmFn;
 }
 
-llvm::Function* Codegen::getOrSpecializeMethod(ClassInfo* ci, FunctionDecl* method,
-                                               const std::vector<Type>& typeArgs) {
-    if (!ci || !method) return nullptr;
-    // If the class has no type params, use the already-declared method
-    // (we do not have ClassDecl* here easily; check via typeArgs empty and existing fn)
-    if (typeArgs.empty() && method->typeParams.empty()) {
-        auto mit = ci->methods.find(method->name);
-        return (mit != ci->methods.end()) ? mit->second.fn : nullptr;
+llvm::FunctionType* Codegen::methodTypeSubst(FunctionDecl* fd,
+                                             const std::unordered_map<std::string, Type>& subst) {
+    std::vector<llvm::Type*> tys;
+    if (!fd->isStatic) tys.push_back(ptrTy());
+    for (auto& p : fd->params)
+        tys.push_back(toLLVMType(substituteType(p.type, subst)));
+    return llvm::FunctionType::get(toLLVMType(substituteType(fd->returnType, subst)), tys, false);
+}
+
+// Create (or return existing) specialized ClassInfo for Template<typeArgs...>.
+// Recursively specializes nested generics (List<List<int>>, T[] via substituteType).
+Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateName,
+                                                   const std::vector<Type>& typeArgs) {
+    ClassInfo* tmpl = findClass(templateName);
+    if (!tmpl) return nullptr;
+    if (typeArgs.empty() || tmpl->typeParams.empty()) return tmpl;
+
+    // Recursively specialize nested type arguments first
+    std::vector<Type> concreteArgs;
+    for (const auto& a : typeArgs) {
+        if (a.isGenericInst() || (a.kind == TypeKind::Generic && !a.typeArgs.empty())) {
+            ClassInfo* nested = getOrSpecializeClass(a.name, a.typeArgs);
+            Type ct(TypeKind::Class, nested ? nested->name : a.name);
+            // Keep original typeArgs on the Type for further resolution
+            ct.typeArgs = a.typeArgs;
+            concreteArgs.push_back(ct);
+        } else if (a.kind == TypeKind::Array && a.element &&
+                   (a.element->isGenericInst() || a.element->kind == TypeKind::TypeParam)) {
+            Type arr(TypeKind::Array);
+            Type elem = *a.element;
+            if (elem.isGenericInst()) {
+                ClassInfo* nested = getOrSpecializeClass(elem.name, elem.typeArgs);
+                elem = Type(TypeKind::Class, nested ? nested->name : elem.name);
+                elem.typeArgs = a.element->typeArgs;
+            } else if (elem.kind == TypeKind::TypeParam && !currentSubst_.empty()) {
+                elem = substituteType(elem, currentSubst_);
+            }
+            arr.element = std::make_shared<Type>(elem);
+            concreteArgs.push_back(arr);
+        } else {
+            concreteArgs.push_back(a);
+        }
     }
 
-    std::string mangled = ci->name;
-    for (const auto& a : typeArgs) mangled += "_" + mangleType(a);
-    mangled += "_" + method->name;
-    auto it = specializedMethods_.find(mangled);
-    if (it != specializedMethods_.end()) return it->second;
+    std::string mangled = templateName;
+    for (const auto& a : concreteArgs) mangled += "_" + mangleType(a);
 
-    // Build subst from class type params. We need the original ClassDecl typeParams.
-    // For MVP we assume the ClassInfo name is the base and typeArgs match the order of
-    // the generic declaration. Look up a representative ClassDecl if needed.
-    // Since ClassInfo does not store typeParams, we recover from the first free or
-    // from semantic; for now use a simple convention for List / Map.
-    std::vector<std::string> tparams;
-    if (ci->name == "List") tparams = {"T"};
-    else if (ci->name == "Map") tparams = {"K", "V"};
-    else {
-        // Generic methods on non-generic class
-        tparams = method->typeParams;
+    if (ClassInfo* existing = findClass(mangled)) return existing;
+
+    // Clone template into specialized ClassInfo
+    ClassInfo ci;
+    ci.name = mangled;
+    ci.templateName = templateName;
+    ci.typeParams = tmpl->typeParams;
+    ci.typeArgs = concreteArgs;
+    ci.base = tmpl->base;
+    ci.interfaces = tmpl->interfaces;
+    ci.isStruct = tmpl->isStruct;
+    ci.isAbstract = tmpl->isAbstract;
+    ci.isTemplate = false;
+    ci.members = tmpl->members;
+    ci.ctor = tmpl->ctor;
+
+    auto subst = buildSubst(tmpl->typeParams, concreteArgs);
+
+    // Methods: declare specialized LLVM functions with substituted signatures
+    for (auto& [mname, mi] : tmpl->methods) {
+        MethodInfo smi;
+        smi.decl = mi.decl;
+        if (mi.decl && mi.decl->body) {
+            auto* fty = methodTypeSubst(mi.decl, subst);
+            smi.fn = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
+                                            mangled + "_" + mname, *module_);
+            specializedMethods_[mangled + "_" + mname] = smi.fn;
+        }
+        ci.methods[mname] = smi;
+        if (mi.decl && !mi.decl->isStatic) registerSlot(mname);
     }
-    auto subst = buildSubst(tparams, typeArgs);
-    // Also apply method's own type params if any (rare)
-    if (!method->typeParams.empty() && typeArgs.size() >= tparams.size()) {
-        std::vector<Type> margs(typeArgs.begin() + tparams.size(), typeArgs.end());
-        auto msubst = buildSubst(method->typeParams, margs);
-        subst.insert(msubst.begin(), msubst.end());
+
+    classes_[mangled] = std::move(ci);
+    ClassInfo& specialized = classes_[mangled];
+
+    // Layout under substitution so T / T[] / nested generics become concrete LLVM types
+    auto savedSubst = currentSubst_;
+    currentSubst_ = subst;
+    buildLayout(specialized);
+    for (auto& [fname, fi] : specialized.fields) {
+        fi.type = substituteType(fi.type, subst);
+        if (fi.index < specialized.elems.size())
+            specialized.elems[fi.index] = toLLVMType(fi.type);
+    }
+    // Recreate struct type with concrete field types
+    if (!specialized.elems.empty())
+        specialized.st = llvm::StructType::create(*context_, specialized.elems, mangled);
+    currentSubst_ = std::move(savedSubst);
+
+    // Declare ctor / init / fieldInit with substituted param types
+    auto mk = [&](const std::string& n, llvm::FunctionType* ty) {
+        return llvm::Function::Create(ty, llvm::Function::InternalLinkage, n, *module_);
+    };
+    specialized.fieldInit = mk(mangled + "_fieldinit",
+        llvm::FunctionType::get(voidTy(), {ptrTy()}, false));
+    {
+        std::vector<llvm::Type*> initTys{ptrTy()};
+        if (specialized.ctor) {
+            for (auto& p : specialized.ctor->params)
+                initTys.push_back(toLLVMType(substituteType(p.type, subst)));
+        }
+        specialized.init = mk(mangled + "_init",
+            llvm::FunctionType::get(voidTy(), initTys, false));
+        std::vector<llvm::Type*> ctorTys;
+        if (specialized.ctor) {
+            for (auto& p : specialized.ctor->params)
+                ctorTys.push_back(toLLVMType(substituteType(p.type, subst)));
+        }
+        specialized.ctorFn = mk(mangled + "_ctor",
+            llvm::FunctionType::get(ptrTy(), ctorTys, false));
     }
 
-    Type retTy = substituteType(method->returnType, subst);
-    std::vector<llvm::Type*> paramTys;
-    if (!method->isStatic) paramTys.push_back(ptrTy()); // this
-    for (auto& p : method->params)
-        paramTys.push_back(toLLVMType(substituteType(p.type, subst)));
-    auto* fty = llvm::FunctionType::get(toLLVMType(retTy), paramTys, false);
-    llvm::Function* llvmFn = llvm::Function::Create(fty, llvm::Function::InternalLinkage, mangled, *module_);
-    specializedMethods_[mangled] = llvmFn;
+    // Generate specialized bodies under substitution
+    specializeClassBodies(specialized);
+    return &specialized;
+}
 
-    // Body generation is complex (needs this, fields with substituted types).
-    // For the collections MVP we rely on the generic (erased) methods still being
-    // present and only fix the call-site FunctionType / coerce. Full body
-    // specialization can be added later; the important verifier fix is the
-    // matching signature at the call.
-    // If the original method has a body and we want full mono, we would clone it
-    // here with substituted localTypes_. For now leave the specialized function
-    // as a declaration that we will not call if we fall back; the call path
-    // below will use it when available.
-    return llvmFn;
+void Codegen::specializeClassBodies(ClassInfo& ci) {
+    if (ci.bodiesDone || ci.isTemplate) return;
+    ci.bodiesDone = true;
+
+    auto subst = buildSubst(ci.typeParams, ci.typeArgs);
+    auto* savedInfo = currentInfo_;
+    auto savedSubst = currentSubst_;
+    currentInfo_ = &ci;
+    currentSubst_ = subst;
+
+    for (auto& [mname, mi] : ci.methods) {
+        if (!mi.fn || !mi.decl || !mi.decl->body) continue;
+        // Parameter types for beginFunction must match specialized signature
+        std::vector<Param> substParams;
+        for (auto& p : mi.decl->params) {
+            Param sp = p;
+            sp.type = substituteType(p.type, subst);
+            substParams.push_back(sp);
+        }
+        beginFunction(mi.fn, substParams, !mi.decl->isStatic);
+        // localTypes_ for params already set by beginFunction from substParams
+        genStmt(mi.decl->body.get());
+        endFunction(mi.fn);
+    }
+
+    // fieldInit / init / ctor with substitution active
+    genFieldInit(ci);
+    genInit(ci);
+    genCtorWrapper(ci);
+
+    currentInfo_ = savedInfo;
+    currentSubst_ = std::move(savedSubst);
 }
 
 // 0 = 32-bit slot (int, bool), 1 = string, 2 = 64-bit slot (double, objects, arrays)
@@ -490,6 +599,11 @@ Codegen::ClassInfo* Codegen::findClass(const std::string& name) {
 
 Codegen::ClassInfo* Codegen::classOfType(const Type& t) {
     if (t.name.empty()) return nullptr;
+    // Prefer specialized instance when typeArgs present
+    if (!t.typeArgs.empty()) {
+        if (ClassInfo* spec = getOrSpecializeClass(t.name, t.typeArgs))
+            return spec;
+    }
     return findClass(t.name);
 }
 
@@ -630,9 +744,12 @@ bool Codegen::generate(CompilationUnit& unit) {
                 auto* c = static_cast<ClassDecl*>(d.get());
                 ClassInfo ci;
                 ci.name = c->name;
+                ci.templateName = c->name;
+                ci.typeParams = c->typeParams;
                 ci.base = c->baseClass;
                 ci.interfaces = c->interfaces;
                 ci.isAbstract = c->isAbstract;
+                ci.isTemplate = !c->typeParams.empty();
                 ci.members = &c->members;
                 classes_[c->name] = std::move(ci);
                 break;
@@ -641,7 +758,10 @@ bool Codegen::generate(CompilationUnit& unit) {
                 auto* s = static_cast<StructDecl*>(d.get());
                 ClassInfo ci;
                 ci.name = s->name;
+                ci.templateName = s->name;
+                ci.typeParams = s->typeParams;
                 ci.isStruct = true;
+                ci.isTemplate = !s->typeParams.empty();
                 ci.members = &s->members;
                 classes_[s->name] = std::move(ci);
                 break;
@@ -680,11 +800,17 @@ bool Codegen::generate(CompilationUnit& unit) {
         }
     }
 
-    // 3. Layouts (base class first)
-    for (auto& [name, ci] : classes_) buildLayout(ci);
+    // 3. Layouts (base class first) — skip generic templates (specialized on demand)
+    for (auto& [name, ci] : classes_) {
+        if (ci.isTemplate) continue;
+        buildLayout(ci);
+    }
 
     // 4. Declare every function before generating any body
-    for (auto& [name, ci] : classes_) declareClassFunctions(ci);
+    for (auto& [name, ci] : classes_) {
+        if (ci.isTemplate) continue;
+        declareClassFunctions(ci);
+    }
     for (auto& [name, fn] : freeFns_) {
         if (name == "main") continue;
         // Do not emit a single unspecialized LLVM function for generic free functions.
@@ -715,7 +841,7 @@ bool Codegen::generate(CompilationUnit& unit) {
     const unsigned nSlots = static_cast<unsigned>(slotNames_.size());
     auto* vtTy = llvm::ArrayType::get(ptrTy(), nSlots ? nSlots : 1);
     for (auto& [name, ci] : classes_) {
-        if (ci.isStruct) continue;
+        if (ci.isStruct || ci.isTemplate) continue;
         std::vector<llvm::Constant*> entries(nSlots ? nSlots : 1,
             llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy())));
         for (unsigned i = 0; i < nSlots; ++i) {
@@ -725,8 +851,11 @@ bool Codegen::generate(CompilationUnit& unit) {
                                              llvm::ConstantArray::get(vtTy, entries), name + "_vtable");
     }
 
-    // 6. Bodies
-    for (auto& [name, ci] : classes_) genClassBodies(ci);
+    // 6. Bodies (templates specialized on first use via getOrSpecializeClass)
+    for (auto& [name, ci] : classes_) {
+        if (ci.isTemplate) continue;
+        genClassBodies(ci);
+    }
     for (auto& d : unit.declarations) genDecl(d.get());
 
     if (failed_) return false;
@@ -2176,13 +2305,38 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         }
 
         Type ot = typeOf(mem->object.get());
-        const bool userType = !ot.name.empty() && (findClass(ot.name) || ifaces_.count(ot.name));
+        // Prefer specialized class (List_int) when typeArgs present
+        ClassInfo* otCi = classOfType(ot);
+        const bool userType = otCi || (!ot.name.empty() && ifaces_.count(ot.name));
 
         if (ot.kind != TypeKind::Array) {
-            FunctionDecl* sig = userType ? findSig(ot.name, method) : findSigAnywhere(method);
+            FunctionDecl* sig = nullptr;
+            if (otCi) sig = findSig(otCi->name, method);
+            if (!sig && userType) sig = findSig(ot.name, method);
+            if (!sig) sig = findSigAnywhere(method);
             if (sig && !sig->isStatic) {
                 llvm::Value* obj = genExpr(mem->object.get());
                 if (obj) {
+                    // Direct call into specialized method when available
+                    if (otCi && !otCi->isTemplate) {
+                        auto mit = otCi->methods.find(method);
+                        if (mit != otCi->methods.end() && mit->second.fn) {
+                            std::vector<llvm::Value*> args{obj};
+                            auto& ps = sig->params;
+                            for (size_t i = 0; i < ps.size(); ++i) {
+                                llvm::Value* v = nullptr;
+                                if (i < c->args.size()) v = genExpr(c->args[i].get());
+                                else if (ps[i].defaultValue) v = genExpr(ps[i].defaultValue.get());
+                                Type pt = ps[i].type;
+                                if (!otCi->typeArgs.empty() && !otCi->typeParams.empty()) {
+                                    auto subst = buildSubst(otCi->typeParams, otCi->typeArgs);
+                                    pt = substituteType(pt, subst);
+                                }
+                                args.push_back(v ? coerceValue(v, toLLVMType(pt)) : nullOf(toLLVMType(pt)));
+                            }
+                            return builder_->CreateCall(mit->second.fn, args);
+                        }
+                    }
                     std::vector<Expr*> as;
                     for (auto& a : c->args) as.push_back(a.get());
                     return emitVirtualCall(obj, sig, method, as);
@@ -2433,9 +2587,23 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
 
 llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
     ClassInfo* ci = findClass(n->typeName);
+    // Monomorphize generic class: List<int>() → List_int
+    if (ci && (!n->typeArgs.empty() || (ci->isTemplate && !ci->typeParams.empty()))) {
+        std::vector<Type> args = n->typeArgs;
+        if (args.empty() && !ci->typeParams.empty()) {
+            // No explicit args — leave as template (should not happen for valid code)
+        } else {
+            ci = getOrSpecializeClass(n->typeName, args);
+        }
+    }
     if (!ci && n->typeName == "Thread") return genThread(n);
     if (!ci && n->typeName == "Lock") return rt("nz_lock_new", {});
     if (!ci) {
+        llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
+        return builder_->CreateCall(mallocFn_, {size}, "newobj");
+    }
+    if (!ci->ctorFn) {
+        // Template without specialization yet
         llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
         return builder_->CreateCall(mallocFn_, {size}, "newobj");
     }

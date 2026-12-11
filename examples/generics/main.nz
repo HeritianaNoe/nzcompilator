@@ -1,0 +1,76 @@
+// generics/main.nz — List<T>, Map<K,V>, nested List<List<int>>, identity<T>
+// Requires monomorphization: specialized methods match concrete T / K / V.
+import nz.collections;
+
+void main() {
+    write("========== List<int> ==========");
+    List<int> scores = List<int>();
+    scores.add(15);
+    scores.add(18);
+    scores.add(12);
+    scores.push(20);
+    write("size = {scores.size()}");
+    write("list = {scores.toString()}");
+    write("contains 18? {scores.contains(18)}");
+    write("indexOf 12 = {scores.indexOf(12)}");
+    scores.set(0, 16);
+    write("after set(0,16) = {scores.toString()}");
+    write("pop = {scores.pop()}");
+    write("firstOrZero = {firstOrZero(scores)}");
+
+    write("");
+    write("========== List<string> ==========");
+    List<string> team = List<string>();
+    team.add("Aina");
+    team.add("Heritiana");
+    team.add("Noé");
+    write(team.toString());
+    write("contains Noé? {team.contains(\"Noé\")}");
+
+    write("");
+    write("========== Map<string, int> ==========");
+    Map<string, int> ages = Map<string, int>();
+    ages.put("Aina", 18);
+    ages.put("Heritiana", 25);
+    ages.put("Noé", 22);
+    write(ages.toString());
+    write("Aina = {ages.get(\"Aina\")}");
+    write("missing = {ages.getOrDefault(\"X\", -1)}");
+    ages.put("Aina", 19);
+    ages.remove("Noé");
+    write("after update/remove = {ages.toString()}");
+
+    write("");
+    write("========== Map<string, string> ==========");
+    Map<string, string> cfg = Map<string, string>();
+    cfg.put("host", "localhost");
+    cfg.put("port", "8080");
+    cfg.put("lang", "mg");
+    write(cfg.toString());
+    write("lang = {cfg.get(\"lang\")}");
+
+    write("");
+    write("========== Nested List<List<int>> ==========");
+    List<List<int>> matrix = List<List<int>>();
+    List<int> row0 = List<int>();
+    row0.add(1);
+    row0.add(2);
+    row0.add(3);
+    List<int> row1 = List<int>();
+    row1.add(4);
+    row1.add(5);
+    matrix.add(row0);
+    matrix.add(row1);
+    write("rows = {matrix.size()}");
+    write("row0 = {matrix.get(0).toString()}");
+    write("row1 size = {matrix.get(1).size()}");
+    write("matrix[1][0] = {matrix.get(1).get(0)}");
+
+    write("");
+    write("========== identity<T> ==========");
+    write("identity(42) = {identity(42)}");
+    write("identity(\"NZ\") = {identity(\"NZ\")}");
+
+    write("");
+    write("generics example done");
+}

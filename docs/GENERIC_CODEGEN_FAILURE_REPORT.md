@@ -1,53 +1,47 @@
-# NZ Compiler — Generic code-generation failure report
+# NZ Compiler — Generic code-generation
 
-Status: **partially repaired (monomorphization for free functions + typeArgs preservation)**.
+Status: **monomorphization implemented for free functions and generic classes**.
 
-## Original failure
+## What was fixed
 
-The `collections` example failed LLVM module verification: calls whose function-pointer
-signature used `ptr` for generic `TypeParam` parameters while the generated call
-passed `i32` / concrete values (e.g. `List<int>.add(10)`, `identity(42)`).
+### Free generic functions (`identity<T>`)
+- No unspecialized LLVM declaration.
+- On call, type args inferred from arguments → specialized functions
+  (`identity_int`, `identity_string`, …) with matching `FunctionType`.
 
-## Changes made
+### Generic classes (`List<T>`, `Map<K,V>`, …)
+- Templates (`isTemplate`) are registered but do not emit bodies/vtables.
+- First use with concrete type args (`List<int>()`, `Map<string,int>()`)
+  triggers `getOrSpecializeClass`:
+  - Mangled name: `List_int`, `Map_string_int`, `List_List_int`, …
+  - Field types substituted recursively (`T[]` → `int[]`, nested generics)
+  - Method LLVM functions with specialized signatures
+  - Bodies generated under `currentSubst_` (TypeParam → concrete)
+  - ctor / init / fieldInit specialized similarly
+- Method calls on specialized receivers use **direct calls** into the
+  specialized methods (no vtable mismatch).
 
-1. **Free generic functions** (`identity<T>` etc.):
-   - Unspecialized declaration is no longer emitted.
-   - On call, type arguments are inferred from argument types and a specialized
-     LLVM function is created on demand (`identity_int`, `identity_string`, …)
-     with a matching `FunctionType`, parameter types and return type.
-   - Body is generated under the specialized signature.
+### Nested generics
+- `List<List<int>>` → specializes inner `List_int` then outer `List_List_int`.
+- `T[]` fields resolve to concrete array element types via recursive
+  `substituteType` / `mangleType`.
 
-2. **ConstructExpr / typeOf**:
-   - `List<int>()` now yields a `Type` that keeps `typeArgs = [int]` so later
-     method lookup and substitution can see the concrete instantiation.
+### Helpers
+- `mangleType`, `substituteType`, `buildSubst`, `resolveType`
+- `getOrSpecializeFreeFn`, `getOrSpecializeClass`, `specializeClassBodies`
+- `methodTypeSubst`
 
-3. **Helpers** (in `Codegen`):
-   - `mangleType`, `substituteType`, `buildSubst`
-   - `getOrSpecializeFreeFn`, `getOrSpecializeMethod` (method body specialization
-     still incomplete; call-site signature matching for methods relies on the
-     existing erased ABI + improved coercion paths where applicable).
+### Tests
+`tests/test_generics.cpp` covers:
+- `identity<T>`
+- `List<int>` / `List<string>`
+- `Map<string,int>`
+- `List<List<int>>` (nested)
+- `Box<T>` with `T[]` field
 
-4. **Tests**:
-   - `tests/test_generics.cpp` — regression tests that run the frontend + codegen
-     and call `llvm::verifyModule` so signature mismatches cannot regress silently.
+Each test runs parse → semantic → codegen → `llvm::verifyModule`.
 
-## Remaining work
-
-- Full monomorphization of generic class methods (clone body under substituted
-  `localTypes_` / field types) so `List_int_add` etc. exist as real specialized
-  functions rather than relying on the type-erased vtable slots.
-- Nested generics and arrays of type parameters (`T[]`, `List<List<int>>`).
-- Correct boxing/unboxing if a hybrid erased ABI is kept for some cases.
-
-## Verification
-
-Run the new test (requires LLVM development headers matching the build):
-
-```bash
-# after normal project build
-./tests/test_generics   # or via CTest once wired
-```
-
-The original `examples/collections/main.nz` should now pass verification for the
-`identity` calls; List/Map method calls still need the remaining method
-monomorphization for a complete fix on all platforms.
+## Remaining / known limits
+- Generic inheritance (`class Foo<T> extends Bar<T>`) not fully exercised.
+- Interface methods on generic types still use the shared vtable path.
+- Very deep nesting or mutual recursive generics untested.

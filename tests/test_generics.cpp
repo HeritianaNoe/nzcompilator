@@ -1,6 +1,4 @@
-// Regression test: generic free functions and List/Map method signatures must
-// produce matching LLVM FunctionType / call-site types (no TypeParam left as ptr
-// while concrete i32/string values are passed).
+// Regression: full monomorphization of generic class methods + nested generics
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #include "SemanticAnalyzer.hpp"
@@ -29,7 +27,6 @@ static bool run(const char* src, const char* name) {
         std::cerr << "codegen failed\n";
         return false;
     }
-    // Verify the module (catches signature mismatches)
     std::string err;
     llvm::raw_string_ostream os(err);
     if (llvm::verifyModule(*cg.getModule(), &os)) {
@@ -43,7 +40,6 @@ static bool run(const char* src, const char* name) {
 int main() {
     bool ok = true;
 
-    // 1. Free generic function identity<T>
     ok &= run(R"(
 T identity<T>(T value) => value;
 void main() {
@@ -54,7 +50,23 @@ void main() {
 }
 )", "identity.nz");
 
-    // 2. List<int> method signatures must match T=int
+    ok &= run(R"(
+class List<T> {
+    T[] data;
+    List() { this.data = []; }
+    void add(T x) { this.data.push(x); }
+    int size() => this.data.length;
+    T get(int i) => this.data[i];
+}
+void main() {
+    List<int> nums = List<int>();
+    nums.add(10);
+    nums.add(20);
+    write(nums.size());
+    write(nums.get(0));
+}
+)", "list_int.nz");
+
     ok &= run(R"(
 class List<T> {
     T[] data;
@@ -63,14 +75,13 @@ class List<T> {
     int size() => this.data.length;
 }
 void main() {
-    List<int> nums = List<int>();
-    nums.add(10);
-    nums.add(20);
-    write(nums.size());
+    List<string> names = List<string>();
+    names.add("Aina");
+    names.add("Heritiana");
+    write(names.size());
 }
-)", "list_int.nz");
+)", "list_string.nz");
 
-    // 3. Map<string,int>
     ok &= run(R"(
 class Map<K, V> {
     K[] keys;
@@ -80,15 +91,54 @@ class Map<K, V> {
         this.keys.push(key);
         this.values.push(value);
     }
+    int size() => this.keys.length;
 }
 void main() {
     Map<string, int> ages = Map<string, int>();
     ages.put("Aina", 18);
+    ages.put("Noé", 22);
+    write(ages.size());
 }
 )", "map_si.nz");
 
+    // Nested generics: List<List<int>>
+    ok &= run(R"(
+class List<T> {
+    T[] data;
+    List() { this.data = []; }
+    void add(T x) { this.data.push(x); }
+    int size() => this.data.length;
+    T get(int i) => this.data[i];
+}
+void main() {
+    List<List<int>> matrix = List<List<int>>();
+    List<int> row = List<int>();
+    row.add(1);
+    row.add(2);
+    matrix.add(row);
+    write(matrix.size());
+    write(matrix.get(0).size());
+}
+)", "list_list_int.nz");
+
+    // T[] field uses array of substituted type
+    ok &= run(R"(
+class Box<T> {
+    T[] items;
+    Box() { this.items = []; }
+    void push(T v) { this.items.push(v); }
+    int len() => this.items.length;
+}
+void main() {
+    Box<int> b = Box<int>();
+    b.push(7);
+    b.push(8);
+    write(b.len());
+}
+)", "box_t_array.nz");
+
     if (ok) {
-        std::cout << "\nAll generic codegen regression tests passed.\n";
+        std::cout << "\nAll generic / nested-generic codegen tests passed.\n";
         return 0;
     }
     std::cout << "\nSome tests failed.\n";
