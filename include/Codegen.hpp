@@ -55,6 +55,10 @@ private:
     std::unordered_map<std::string, llvm::Function*> functions_;
     // Free function name → declaration (signature lookup)
     std::unordered_map<std::string, FunctionDecl*> freeFns_;
+    // Specialized free functions: mangled name → LLVM Function (e.g. identity_int)
+    std::unordered_map<std::string, llvm::Function*> specializedFns_;
+    // Specialized methods: "List$int$add" → LLVM Function
+    std::unordered_map<std::string, llvm::Function*> specializedMethods_;
 
     // ---- Class model -------------------------------------------------------
     struct FieldInfo {
@@ -234,6 +238,15 @@ private:
     llvm::AllocaInst* createEntryBlockAlloca(llvm::Function* fn, llvm::Type* ty, const std::string& name);
     llvm::Value* toConditionI1(llvm::Value* val);
     llvm::Value* coerceValue(llvm::Value* val, llvm::Type* targetTy);
+
+    // Generic monomorphization helpers
+    std::string mangleType(const Type& t);
+    Type substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst);
+    std::unordered_map<std::string, Type> buildSubst(const std::vector<std::string>& typeParams,
+                                                      const std::vector<Type>& typeArgs);
+    llvm::Function* getOrSpecializeFreeFn(FunctionDecl* fn, const std::vector<Type>& concreteArgs);
+    llvm::Function* getOrSpecializeMethod(ClassInfo* ci, FunctionDecl* method,
+                                          const std::vector<Type>& typeArgs);
 };
 
 } // namespace nz

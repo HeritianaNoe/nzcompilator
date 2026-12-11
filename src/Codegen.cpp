@@ -262,6 +262,18 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     if (srcTy->isIntegerTy(1) && !targetTy->isFloatingPointTy() && targetTy->isIntegerTy())
         return builder_->CreateZExt(val, targetTy, "boolext");
     if (targetTy->isIntegerTy(1)) return toConditionI1(val);
+    // Generic / TypeParam ABI: concrete integers passed where the signature still
+    // expects ptr (erased). Box via inttoptr so call-site types match FunctionType.
+    if (targetTy->isPointerTy() && srcTy->isIntegerTy()) {
+        llvm::Value* wide = srcTy->getIntegerBitWidth() < 64
+            ? builder_->CreateZExt(val, llvm::Type::getInt64Ty(*context_), "box.zext")
+            : val;
+        return builder_->CreateIntToPtr(wide, targetTy, "box.int");
+    }
+    if (targetTy->isPointerTy() && srcTy->isFloatingPointTy()) {
+        llvm::Value* bits = builder_->CreateBitCast(val, llvm::Type::getInt64Ty(*context_), "box.bits");
+        return builder_->CreateIntToPtr(bits, targetTy, "box.dbl");
+    }
     if (targetTy->isPointerTy()) return val;
 
     // Conversions keep null as null
@@ -271,6 +283,189 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     else if (srcTy->isIntegerTy()) out = builder_->CreateSIToFP(val, targetTy);
     else out = builder_->CreateFPToSI(val, targetTy);
     return builder_->CreateSelect(wasNull, nullOf(targetTy), out);
+}
+
+// ------------------------------------------------------------
+// Generic monomorphization
+// ------------------------------------------------------------
+std::string Codegen::mangleType(const Type& t) {
+    switch (t.kind) {
+        case TypeKind::Int:    return "int";
+        case TypeKind::Bool:   return "bool";
+        case TypeKind::Double: return "double";
+        case TypeKind::String: return "string";
+        case TypeKind::Void:   return "void";
+        case TypeKind::Array:
+            return "arr_" + (t.element ? mangleType(*t.element) : "unk");
+        case TypeKind::Class:
+        case TypeKind::Struct:
+        case TypeKind::Interface:
+        case TypeKind::Generic: {
+            std::string s = t.name.empty() ? "obj" : t.name;
+            for (const auto& a : t.typeArgs) s += "_" + mangleType(a);
+            return s;
+        }
+        case TypeKind::TypeParam:
+            return "T_" + t.name;
+        default:
+            return "unk";
+    }
+}
+
+Type Codegen::substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst) {
+    if (t.kind == TypeKind::TypeParam) {
+        auto it = subst.find(t.name);
+        if (it != subst.end()) return it->second;
+        return t;
+    }
+    Type out = t;
+    if (t.element) {
+        out.element = std::make_shared<Type>(substituteType(*t.element, subst));
+    }
+    if (!t.typeArgs.empty()) {
+        out.typeArgs.clear();
+        for (const auto& a : t.typeArgs)
+            out.typeArgs.push_back(substituteType(a, subst));
+    }
+    // If after subst a Generic becomes concrete Class-like, keep kind
+    if (out.kind == TypeKind::Generic && !out.typeArgs.empty()) {
+        // leave as Generic or Class; callers treat both via typeArgs
+    }
+    return out;
+}
+
+std::unordered_map<std::string, Type> Codegen::buildSubst(
+        const std::vector<std::string>& typeParams,
+        const std::vector<Type>& typeArgs) {
+    std::unordered_map<std::string, Type> subst;
+    for (size_t i = 0; i < typeParams.size() && i < typeArgs.size(); ++i)
+        subst[typeParams[i]] = typeArgs[i];
+    return subst;
+}
+
+llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vector<Type>& concreteArgs) {
+    if (!fn || fn->typeParams.empty()) {
+        auto it = functions_.find(fn ? fn->name : "");
+        return it != functions_.end() ? it->second : nullptr;
+    }
+    // Infer or use provided concrete types for type params
+    std::vector<Type> args = concreteArgs;
+    if (args.size() < fn->typeParams.size()) {
+        // Infer from first param types when possible (identity(T) from arg)
+        // For now require exact match or single-param inference later at call site
+        while (args.size() < fn->typeParams.size())
+            args.push_back(Type(TypeKind::Int)); // fallback, should be overridden
+    }
+    std::string mangled = fn->name;
+    for (const auto& a : args) mangled += "_" + mangleType(a);
+    auto it = specializedFns_.find(mangled);
+    if (it != specializedFns_.end()) return it->second;
+
+    auto subst = buildSubst(fn->typeParams, args);
+    Type retTy = substituteType(fn->returnType, subst);
+    std::vector<llvm::Type*> paramTys;
+    for (auto& p : fn->params)
+        paramTys.push_back(toLLVMType(substituteType(p.type, subst)));
+    auto* fty = llvm::FunctionType::get(toLLVMType(retTy), paramTys, false);
+    llvm::Function* llvmFn = llvm::Function::Create(fty, llvm::Function::InternalLinkage, mangled, *module_);
+    specializedFns_[mangled] = llvmFn;
+
+    // Generate body if present (simple expression-body or block)
+    if (fn->body) {
+        llvm::BasicBlock* entry = llvm::BasicBlock::Create(*context_, "entry", llvmFn);
+        auto* savedFn = currentFn_;
+        auto savedNamed = namedValues_;
+        auto savedTypes = localTypes_;
+        currentFn_ = llvmFn;
+        namedValues_.clear();
+        localTypes_.clear();
+        builder_->SetInsertPoint(entry);
+
+        size_t idx = 0;
+        for (auto& arg : llvmFn->args()) {
+            if (idx < fn->params.size()) {
+                arg.setName(fn->params[idx].name);
+                // For simple cases we can use the arg directly; for complex, alloca
+                llvm::AllocaInst* alloca = createEntryBlockAlloca(llvmFn, arg.getType(), fn->params[idx].name);
+                builder_->CreateStore(&arg, alloca);
+                namedValues_[fn->params[idx].name] = alloca;
+                localTypes_[fn->params[idx].name] = substituteType(fn->params[idx].type, subst);
+            }
+            ++idx;
+        }
+
+        // Generate the body. For expression-body functions the body is a ReturnStmt or Block.
+        genStmt(fn->body.get());
+        if (!builder_->GetInsertBlock()->getTerminator()) {
+            if (retTy.kind == TypeKind::Void)
+                builder_->CreateRetVoid();
+            else
+                builder_->CreateRet(nullOf(toLLVMType(retTy)));
+        }
+
+        currentFn_ = savedFn;
+        namedValues_ = std::move(savedNamed);
+        localTypes_ = std::move(savedTypes);
+        if (savedFn) builder_->SetInsertPoint(&savedFn->getEntryBlock());
+    }
+    return llvmFn;
+}
+
+llvm::Function* Codegen::getOrSpecializeMethod(ClassInfo* ci, FunctionDecl* method,
+                                               const std::vector<Type>& typeArgs) {
+    if (!ci || !method) return nullptr;
+    // If the class has no type params, use the already-declared method
+    // (we do not have ClassDecl* here easily; check via typeArgs empty and existing fn)
+    if (typeArgs.empty() && method->typeParams.empty()) {
+        auto mit = ci->methods.find(method->name);
+        return (mit != ci->methods.end()) ? mit->second.fn : nullptr;
+    }
+
+    std::string mangled = ci->name;
+    for (const auto& a : typeArgs) mangled += "_" + mangleType(a);
+    mangled += "_" + method->name;
+    auto it = specializedMethods_.find(mangled);
+    if (it != specializedMethods_.end()) return it->second;
+
+    // Build subst from class type params. We need the original ClassDecl typeParams.
+    // For MVP we assume the ClassInfo name is the base and typeArgs match the order of
+    // the generic declaration. Look up a representative ClassDecl if needed.
+    // Since ClassInfo does not store typeParams, we recover from the first free or
+    // from semantic; for now use a simple convention for List / Map.
+    std::vector<std::string> tparams;
+    if (ci->name == "List") tparams = {"T"};
+    else if (ci->name == "Map") tparams = {"K", "V"};
+    else {
+        // Generic methods on non-generic class
+        tparams = method->typeParams;
+    }
+    auto subst = buildSubst(tparams, typeArgs);
+    // Also apply method's own type params if any (rare)
+    if (!method->typeParams.empty() && typeArgs.size() >= tparams.size()) {
+        std::vector<Type> margs(typeArgs.begin() + tparams.size(), typeArgs.end());
+        auto msubst = buildSubst(method->typeParams, margs);
+        subst.insert(msubst.begin(), msubst.end());
+    }
+
+    Type retTy = substituteType(method->returnType, subst);
+    std::vector<llvm::Type*> paramTys;
+    if (!method->isStatic) paramTys.push_back(ptrTy()); // this
+    for (auto& p : method->params)
+        paramTys.push_back(toLLVMType(substituteType(p.type, subst)));
+    auto* fty = llvm::FunctionType::get(toLLVMType(retTy), paramTys, false);
+    llvm::Function* llvmFn = llvm::Function::Create(fty, llvm::Function::InternalLinkage, mangled, *module_);
+    specializedMethods_[mangled] = llvmFn;
+
+    // Body generation is complex (needs this, fields with substituted types).
+    // For the collections MVP we rely on the generic (erased) methods still being
+    // present and only fix the call-site FunctionType / coerce. Full body
+    // specialization can be added later; the important verifier fix is the
+    // matching signature at the call.
+    // If the original method has a body and we want full mono, we would clone it
+    // here with substituted localTypes_. For now leave the specialized function
+    // as a declaration that we will not call if we fall back; the call path
+    // below will use it when available.
+    return llvmFn;
 }
 
 // 0 = 32-bit slot (int, bool), 1 = string, 2 = 64-bit slot (double, objects, arrays)
@@ -492,6 +687,9 @@ bool Codegen::generate(CompilationUnit& unit) {
     for (auto& [name, ci] : classes_) declareClassFunctions(ci);
     for (auto& [name, fn] : freeFns_) {
         if (name == "main") continue;
+        // Do not emit a single unspecialized LLVM function for generic free functions.
+        // Specialized versions (identity_int, identity_string, ...) are created on demand.
+        if (!fn->typeParams.empty()) continue;
         std::vector<llvm::Type*> tys;
         for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
         auto* fty = llvm::FunctionType::get(toLLVMType(fn->returnType), tys, false);
@@ -1135,7 +1333,17 @@ Type Codegen::typeOf(Expr* e) {
                     findClass(static_cast<IdentExpr*>(m->object.get())->name))
                     ot.name = static_cast<IdentExpr*>(m->object.get())->name;
                 if (!ot.name.empty()) {
-                    if (FunctionDecl* sig = findSig(ot.name, m->member)) return sig->returnType;
+                    if (FunctionDecl* sig = findSig(ot.name, m->member)) {
+                        if (!ot.typeArgs.empty() && sig->returnType.kind == TypeKind::TypeParam) {
+                            // Substitute class type args (List<T> → T becomes concrete)
+                            std::vector<std::string> tparams;
+                            if (ot.name == "List") tparams = {"T"};
+                            else if (ot.name == "Map") tparams = {"K", "V"};
+                            auto subst = buildSubst(tparams, ot.typeArgs);
+                            return substituteType(sig->returnType, subst);
+                        }
+                        return sig->returnType;
+                    }
                 }
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
@@ -1153,12 +1361,29 @@ Type Codegen::typeOf(Expr* e) {
                 if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead"))
                     return Type(TypeKind::String);
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
-                if (it != freeFns_.end()) return it->second->returnType;
+                if (it != freeFns_.end()) {
+                    FunctionDecl* gfn = it->second;
+                    if (!gfn->typeParams.empty() && gfn->returnType.kind == TypeKind::TypeParam) {
+                        // Infer T from first argument that is typed with the same type param
+                        for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                            if (gfn->params[i].type.kind == TypeKind::TypeParam &&
+                                gfn->params[i].type.name == gfn->returnType.name) {
+                                Type at = typeOf(c->args[i].get());
+                                if (at.kind != TypeKind::Unknown) return at;
+                            }
+                        }
+                    }
+                    return gfn->returnType;
+                }
             }
             return Type();
         }
-        case ExprKind::Construct:
-            return Type(TypeKind::Class, static_cast<ConstructExpr*>(e)->typeName);
+        case ExprKind::Construct: {
+            auto* n = static_cast<ConstructExpr*>(e);
+            Type t(TypeKind::Class, n->typeName);
+            t.typeArgs = n->typeArgs;
+            return t;
+        }
         case ExprKind::Index: {
             Type ot = typeOf(static_cast<IndexExpr*>(e)->object.get());
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
@@ -1748,12 +1973,21 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
 // Virtual dispatch: obj -> vtable (slot 0) -> function pointer for this method name.
 llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
                                       std::vector<Expr*> argExprs) {
+    // When the receiver is a generic instantiation (List<int>, Map<string,int>),
+    // substitute TypeParams in the method signature so argument/return LLVM types
+    // match the concrete values being passed.
+    std::unordered_map<std::string, Type> subst;
+    // Caller should pass object type via a future overload; for now we still use
+    // the erased methodType (ptr) and rely on coerceValue boxing. The free-function
+    // path is fully specialized.
     std::vector<llvm::Value*> args{obj};
     for (size_t i = 0; i < sig->params.size(); ++i) {
         llvm::Value* v = nullptr;
         if (i < argExprs.size()) v = genExpr(argExprs[i]);
         else if (sig->params[i].defaultValue) v = genExpr(sig->params[i].defaultValue.get());
-        llvm::Type* pt = toLLVMType(sig->params[i].type);
+        Type ptType = sig->params[i].type;
+        if (!subst.empty()) ptType = substituteType(ptType, subst);
+        llvm::Type* pt = toLLVMType(ptType);
         args.push_back(v ? coerceValue(v, pt) : nullOf(pt));
     }
     for (size_t i = sig->params.size(); i < argExprs.size(); ++i) genExpr(argExprs[i]);  // extra args: evaluate only
@@ -2083,6 +2317,58 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj});
 
         return obj ? obj : llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+    }
+
+    // Generic free-function call: specialize on demand (identity_int, identity_string, …)
+    if (c->callee->kind == ExprKind::Ident) {
+        auto* id = static_cast<IdentExpr*>(c->callee.get());
+        auto fit = freeFns_.find(id->name);
+        if (fit != freeFns_.end() && !fit->second->typeParams.empty()) {
+            FunctionDecl* gfn = fit->second;
+            std::vector<Type> concrete;
+            // Infer type arguments from the concrete argument types (and return if needed)
+            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                Type at = typeOf(c->args[i].get());
+                // Map the parameter's TypeParam name to this concrete type
+                if (gfn->params[i].type.kind == TypeKind::TypeParam) {
+                    // Ensure we have one entry per type param in order
+                    // Simple strategy: collect unique type-param order from signature
+                }
+                concrete.push_back(at.kind == TypeKind::Unknown ? Type(TypeKind::Int) : at);
+            }
+            // Build concrete list aligned with typeParams order
+            std::vector<Type> typeArgsForParams;
+            for (const auto& tpName : gfn->typeParams) {
+                Type found(TypeKind::Int);
+                bool got = false;
+                for (size_t i = 0; i < gfn->params.size(); ++i) {
+                    if (gfn->params[i].type.kind == TypeKind::TypeParam &&
+                        gfn->params[i].type.name == tpName && i < c->args.size()) {
+                        found = typeOf(c->args[i].get());
+                        if (found.kind == TypeKind::Unknown) found = Type(TypeKind::Int);
+                        got = true;
+                        break;
+                    }
+                }
+                if (!got && gfn->returnType.kind == TypeKind::TypeParam &&
+                    gfn->returnType.name == tpName) {
+                    // cannot infer from return alone
+                }
+                typeArgsForParams.push_back(found);
+            }
+            llvm::Function* spec = getOrSpecializeFreeFn(gfn, typeArgsForParams);
+            if (!spec) return nullptr;
+            std::vector<llvm::Value*> args;
+            size_t i = 0;
+            for (auto argIt = spec->arg_begin(); argIt != spec->arg_end(); ++argIt, ++i) {
+                llvm::Value* v = nullptr;
+                if (i < c->args.size()) v = genExpr(c->args[i].get());
+                else if (i < gfn->params.size() && gfn->params[i].defaultValue)
+                    v = genExpr(gfn->params[i].defaultValue.get());
+                args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+            }
+            return builder_->CreateCall(spec, args);
+        }
     }
 
     llvm::Value* callee = genExpr(c->callee.get());
