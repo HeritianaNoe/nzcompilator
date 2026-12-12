@@ -539,7 +539,16 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
         }
         case DeclKind::Global: {
             auto* v = static_cast<GlobalDecl*>(decl)->var.get();
-            if (!v->type.name.empty()) v->type = resolveTypeName(v->type.name);
+            if (!v->type.name.empty()) {
+                std::vector<Type> savedArgs = v->type.typeArgs;
+                TypeKind savedKind = v->type.kind;
+                Type resolved = resolveTypeName(v->type.name);
+                if (!savedArgs.empty()) {
+                    resolved.typeArgs = savedArgs;
+                    if (savedKind == TypeKind::Generic) resolved.kind = TypeKind::Generic;
+                }
+                v->type = resolved;
+            }
             checkTypeExists(v->type, v->location);
             if (v->isConst && !v->initializer)
                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
@@ -677,9 +686,17 @@ void SemanticAnalyzer::analyzeStruct(StructDecl* strct) {
 }
 
 void SemanticAnalyzer::analyzeField(FieldDecl* field) {
-    // Resolve field type
-    if (field->type.kind == TypeKind::Class || field->type.kind == TypeKind::Unknown) {
-        field->type = resolveTypeName(field->type.name.empty() ? typeToString(field->type) : field->type.name);
+    // Resolve field type while preserving generic type arguments (e.g. List<int>).
+    if (field->type.kind == TypeKind::Class || field->type.kind == TypeKind::Unknown ||
+        field->type.kind == TypeKind::Generic) {
+        std::vector<Type> savedArgs = field->type.typeArgs;
+        TypeKind savedKind = field->type.kind;
+        Type resolved = resolveTypeName(field->type.name.empty() ? typeToString(field->type) : field->type.name);
+        if (!savedArgs.empty()) {
+            resolved.typeArgs = savedArgs;
+            if (savedKind == TypeKind::Generic) resolved.kind = TypeKind::Generic;
+        }
+        field->type = resolved;
     }
     checkTypeExists(field->type, field->location);
 
@@ -939,12 +956,31 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         }
         case StmtKind::VarDecl: {
             auto* v = static_cast<VarDeclStmt*>(stmt);
-            // Resolve type
-            if (!v->type.name.empty() || v->type.kind == TypeKind::Class) {
-                v->type = resolveTypeName(v->type.name.empty() ? typeToString(v->type) : v->type.name);
+            // Resolve type while preserving generic type arguments (List<string> must keep [string]).
+            if (!v->type.name.empty() || v->type.kind == TypeKind::Class || v->type.kind == TypeKind::Generic) {
+                std::vector<Type> savedArgs = v->type.typeArgs;
+                TypeKind savedKind = v->type.kind;
+                Type resolved = resolveTypeName(v->type.name.empty() ? typeToString(v->type) : v->type.name);
+                if (!savedArgs.empty()) {
+                    resolved.typeArgs = savedArgs;
+                    // Keep Generic spelling when the declaration had type arguments.
+                    if (savedKind == TypeKind::Generic) resolved.kind = TypeKind::Generic;
+                    else if (resolved.kind == TypeKind::Class || resolved.kind == TypeKind::Struct ||
+                             resolved.kind == TypeKind::Interface)
+                        resolved.kind = savedKind == TypeKind::Generic ? TypeKind::Generic : resolved.kind;
+                }
+                v->type = resolved;
             }
             for (Type* t = &v->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
-                if (!t->element->name.empty()) *t->element = resolveTypeName(t->element->name);
+                if (!t->element->name.empty()) {
+                    std::vector<Type> elArgs = t->element->typeArgs;
+                    TypeKind elKind = t->element->kind;
+                    *t->element = resolveTypeName(t->element->name);
+                    if (!elArgs.empty()) {
+                        t->element->typeArgs = elArgs;
+                        if (elKind == TypeKind::Generic) t->element->kind = TypeKind::Generic;
+                    }
+                }
             }
 
             checkTypeExists(v->type, v->location);
