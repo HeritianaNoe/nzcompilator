@@ -430,7 +430,27 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
             {"nzNow", TypeKind::Unknown},
             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
-            {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String}};
+            {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
+            // Path (nz.io)
+            {"nzPathNormalize", TypeKind::String}, {"nzPathJoin", TypeKind::String},
+            {"nzPathParent", TypeKind::String}, {"nzPathFileName", TypeKind::String},
+            {"nzPathIsAbsolute", TypeKind::Bool}, {"nzPathIsFile", TypeKind::Bool},
+            {"nzPathIsDir", TypeKind::Bool}, {"nzPathMkdir", TypeKind::Bool},
+            {"nzPathRemove", TypeKind::Bool},
+            {"nzPathCwd", TypeKind::String}, {"nzPathAbsolute", TypeKind::String},
+            {"nzPathCopy", TypeKind::Bool}, {"nzPathRename", TypeKind::Bool},
+            {"nzPathHome", TypeKind::String}, {"nzPathTempDir", TypeKind::String},
+            // Process (nz.io)
+            {"nzProcSpawn", TypeKind::Int}, {"nzProcIsRunning", TypeKind::Bool},
+            {"nzProcWait", TypeKind::Int}, {"nzProcKill", TypeKind::Bool},
+            {"nzProcExec", TypeKind::Int}, {"nzProcLastStdout", TypeKind::String},
+            {"nzProcLastStderr", TypeKind::String}, {"nzProcGetEnv", TypeKind::String},
+            {"nzProcSetEnv", TypeKind::Bool}, {"nzProcCurrentPid", TypeKind::Int},
+            // HTTP (nz.io)
+            {"nzHttpListen", TypeKind::Int}, {"nzHttpAccept", TypeKind::Int},
+            {"nzHttpPeerAddr", TypeKind::String}, {"nzHttpRecv", TypeKind::String},
+            {"nzHttpSend", TypeKind::Void}, {"nzHttpClose", TypeKind::Void},
+        };
         for (auto& [name, kind] : natives) {
             Symbol fs(SymbolKind::Function, name, Type(kind), Token{});
             fs.returnType = Type(kind);
@@ -442,6 +462,13 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             Symbol fs(SymbolKind::Function, "nzFileReadBytes", arr, Token{});
             fs.returnType = arr;
             symbols_.define("nzFileReadBytes", std::move(fs));
+        }
+        {   // nzPathListDir(path) -> string[]
+            Type arr(TypeKind::Array);
+            arr.element = std::make_shared<Type>(TypeKind::String);
+            Symbol fs(SymbolKind::Function, "nzPathListDir", arr, Token{});
+            fs.returnType = arr;
+            symbols_.define("nzPathListDir", std::move(fs));
         }
     }
 

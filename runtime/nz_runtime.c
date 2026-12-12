@@ -2,18 +2,36 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+/* Winsock2 before windows.h to avoid conflicts with the older winsock.h */
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <wchar.h>
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+#else
+#include <pthread.h>
+#include <time.h>
+#include <errno.h>
+#include <dirent.h>
+#include <unistd.h>
+#include <limits.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
 #endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#ifndef _WIN32
-#include <pthread.h>
-#include <time.h>
 #include <errno.h>
-#endif
 #include <time.h>
 
 #if defined(_MSC_VER)
@@ -1287,27 +1305,6 @@ int32_t nz_tz_offset_minutes(void) {
 /* ================================================================
  * Path API (nz.io.Path) — UTF-8 paths, POSIX + Win32
  * ================================================================ */
-#include <errno.h>
-#ifndef _WIN32
-#include <dirent.h>
-#include <unistd.h>
-#include <limits.h>
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <signal.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <netdb.h>
-#else
-#include <direct.h>
-#include <io.h>
-#include <process.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
-#endif
-
 static char* nz_path_dup_clean(const char* p) {
     if (!p) return nz_str_dup("");
     return nz_str_dup(p);

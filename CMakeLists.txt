@@ -97,5 +97,8 @@ target_compile_options(test_runtime PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/UNDEBUG,
 if(NOT WIN32)
     find_package(Threads REQUIRED)
     target_link_libraries(nz_runtime PUBLIC Threads::Threads)
+else()
+    # Winsock for nz.io HttpServer (nz_http_*)
+    target_link_libraries(nz_runtime PUBLIC ws2_32)
 endif()
 add_test(NAME runtime_unit_test COMMAND test_runtime)

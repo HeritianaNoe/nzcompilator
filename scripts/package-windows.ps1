@@ -101,7 +101,7 @@ try {
     $importLibrary = "$stage\libs\$cfg\shared\libnz_runtime.dll.a"
     $sharedArgs = @("--target=$target", "-shared") + $flags + @(
       "-I$root\runtime", "$root\runtime\nz_runtime.c",
-      "-o", $sharedLibrary, "-Wl,--out-implib,$importLibrary"
+      "-o", $sharedLibrary, "-Wl,--out-implib,$importLibrary", "-lws2_32"
     )
     Invoke-NativeTool -FilePath $clang -Arguments $sharedArgs -Label "shared runtime ($cfg)"
   }
@@ -112,6 +112,7 @@ try {
   $testArgs = @(
     "--target=$target", "-O1", "-UNDEBUG", "-I$root\runtime",
     "$stage\tests\test_runtime.c", "$stage\libs\release\static\libnz_runtime.a",
+    "-lws2_32",
     "-o", $t
   )
   Invoke-NativeTool -FilePath $clang -Arguments $testArgs -Label "test_runtime build"

@@ -530,7 +530,9 @@ int main(int argc, char** argv) {
         }
 
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
-        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath) + (winTarget ? "" : " -pthread")) != 0) {
+        // Windows needs Winsock (ws2_32) for nz.io HttpServer / sockets.
+        const char* extraLibs = winTarget ? " -lws2_32" : " -pthread";
+        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath) + extraLibs) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }
