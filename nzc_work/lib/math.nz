@@ -1,2 +1,0 @@
-// Compatibility shim. Canonical implementation: lib/nz/math.nz
-import nz.math;

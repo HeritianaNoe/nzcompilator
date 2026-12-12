@@ -1,0 +1,1 @@
+dir /b /ad > anaran_dossier.txt
