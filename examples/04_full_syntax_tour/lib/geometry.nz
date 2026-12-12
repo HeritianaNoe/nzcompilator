@@ -1,0 +1,72 @@
+// lib/geometry.nz — module importé par main.nz avec : import "lib/geometry.nz";
+// Montre : interface, classe abstraite, héritage, override, static, const global,
+// fonction libre, appel du constructeur parent, import relatif.
+
+const double GEOMETRY_EPSILON = 0.0001;
+
+interface Shape {
+    double area();
+    string name();
+}
+
+abstract class Figure implements Shape {
+    protected string label;
+
+    Figure(string label) {
+        this.label = label;
+    }
+
+    // méthode abstraite : pas de corps
+    double perimeter();
+
+    override string name() => this.label;
+
+    string summary() {
+        return "{this.label}: aire={this.area()} périmètre={this.perimeter()}";
+    }
+}
+
+class Rectangle extends Figure {
+    double w;
+    double h;
+
+    Rectangle(double w, double h) {
+        Figure("Rectangle");
+        this.w = w;
+        this.h = h;
+    }
+
+    override double area() => this.w * this.h;
+    override double perimeter() => 2.0 * (this.w + this.h);
+}
+
+class Square extends Rectangle {
+    Square(double side) {
+        Rectangle(side, side);
+        this.label = "Carré";
+    }
+}
+
+class Circle extends Figure {
+    double r;
+
+    Circle(double r) {
+        Figure("Cercle");
+        this.r = r;
+    }
+
+    override double area() => 3.14159 * this.r * this.r;
+    override double perimeter() => 2.0 * 3.14159 * this.r;
+
+    static Circle unit() {
+        return Circle(1.0);
+    }
+}
+
+double totalArea(Shape[] shapes) {
+    double sum = 0.0;
+    for (Shape s : shapes) {
+        sum += s.area();
+    }
+    return sum;
+}
