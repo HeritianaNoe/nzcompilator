@@ -789,6 +789,7 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
     for (auto& p : fn->params) {
         Type pt = resolveDeclaredType(p.type);
         checkTypeExists(pt, fn->location);
+        p.type = pt;  // persist TypeParam (and nested) resolution into the AST for codegen
         arrDecls_[p.name]++;
         Symbol sym(SymbolKind::Parameter, p.name, pt, fn->location);
         sym.initialized = true;

@@ -15,6 +15,7 @@
 #include "Parser.hpp"
 #include <iostream>
 #include <functional>
+#include <algorithm>
 #include <system_error>
 
 namespace nz {
@@ -322,10 +323,14 @@ std::string Codegen::mangleType(const Type& t) {
 }
 
 Type Codegen::substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst) {
-    if (t.kind == TypeKind::TypeParam) {
+    // Type parameters may still appear as Class/Generic with an empty typeArgs
+    // list when the AST was not rewritten to TypeKind::TypeParam.
+    if ((t.kind == TypeKind::TypeParam ||
+         ((t.kind == TypeKind::Class || t.kind == TypeKind::Generic) && t.typeArgs.empty())) &&
+        !t.name.empty()) {
         auto it = subst.find(t.name);
         if (it != subst.end()) return it->second;
-        return t;
+        if (t.kind == TypeKind::TypeParam) return t;
     }
     Type out = t;
     if (t.element) {
@@ -1516,13 +1521,21 @@ Type Codegen::typeOf(Expr* e) {
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
                 if (it != freeFns_.end()) {
                     FunctionDecl* gfn = it->second;
-                    if (!gfn->typeParams.empty() && gfn->returnType.kind == TypeKind::TypeParam) {
-                        // Infer T from first argument that is typed with the same type param
-                        for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
-                            if (gfn->params[i].type.kind == TypeKind::TypeParam &&
-                                gfn->params[i].type.name == gfn->returnType.name) {
-                                Type at = typeOf(c->args[i].get());
-                                if (at.kind != TypeKind::Unknown) return at;
+                    if (!gfn->typeParams.empty()) {
+                        const bool retIsTP = gfn->returnType.kind == TypeKind::TypeParam ||
+                            (gfn->returnType.typeArgs.empty() && !gfn->returnType.name.empty() &&
+                             std::find(gfn->typeParams.begin(), gfn->typeParams.end(), gfn->returnType.name) != gfn->typeParams.end());
+                        if (retIsTP) {
+                            // Infer T from first argument that is typed with the same type param
+                            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                                const Type& pt = gfn->params[i].type;
+                                const bool paramIsTP = pt.kind == TypeKind::TypeParam ||
+                                    (pt.typeArgs.empty() && !pt.name.empty() &&
+                                     std::find(gfn->typeParams.begin(), gfn->typeParams.end(), pt.name) != gfn->typeParams.end());
+                                if (paramIsTP && pt.name == gfn->returnType.name) {
+                                    Type at = typeOf(c->args[i].get());
+                                    if (at.kind != TypeKind::Unknown) return at;
+                                }
                             }
                         }
                     }
@@ -2506,9 +2519,16 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             // Infer type parameters recursively. This supports signatures such as
             // identity<T>(T), first<T>(List<T>), and array/nested generic parameters.
             std::unordered_map<std::string, Type> inferred;
+            const auto& tps = gfn->typeParams;
+            auto isTypeParamRef = [&](const Type& t) -> bool {
+                if (t.typeArgs.empty() && !t.name.empty() &&
+                    (t.kind == TypeKind::TypeParam || t.kind == TypeKind::Class || t.kind == TypeKind::Generic))
+                    return std::find(tps.begin(), tps.end(), t.name) != tps.end();
+                return false;
+            };
             std::function<bool(const Type&, const Type&)> infer =
                 [&](const Type& formal, const Type& actual) -> bool {
-                    if (formal.kind == TypeKind::TypeParam) {
+                    if (isTypeParamRef(formal)) {
                         auto it = inferred.find(formal.name);
                         if (it == inferred.end()) {
                             inferred.emplace(formal.name, actual);
@@ -2520,11 +2540,13 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                         if (actual.kind != TypeKind::Array || !formal.element || !actual.element) return false;
                         return infer(*formal.element, *actual.element);
                     }
-                    if ((formal.kind == TypeKind::Generic || formal.isGenericInst()) &&
+                    if ((formal.kind == TypeKind::Generic || formal.kind == TypeKind::Class ||
+                         formal.isGenericInst()) &&
                         !formal.typeArgs.empty()) {
                         if (formal.name != actual.name || formal.typeArgs.size() != actual.typeArgs.size()) return false;
                         for (size_t j = 0; j < formal.typeArgs.size(); ++j)
                             if (!infer(formal.typeArgs[j], actual.typeArgs[j])) return false;
+                        return true;
                     }
                     return true;
                 };
