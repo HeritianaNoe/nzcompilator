@@ -99,6 +99,44 @@ int32_t     nz_file_size(const char* path);
 int32_t     nz_char_code(const char* s, int32_t index); /* unsigned byte at index */
 char*       nz_from_char_code(int32_t code);            /* 1-char string */
 
+/* ---- Path (nz.io.Path) ---- */
+char*       nz_path_normalize(const char* path);
+char*       nz_path_join(const char* a, const char* b);
+char*       nz_path_parent(const char* path);
+char*       nz_path_filename(const char* path);
+bool        nz_path_is_absolute(const char* path);
+bool        nz_path_is_file(const char* path);
+bool        nz_path_is_dir(const char* path);
+bool        nz_path_mkdir(const char* path, int32_t recursive);
+bool        nz_path_remove(const char* path, int32_t recursive);
+NzStrArray* nz_path_list_dir(const char* path);
+char*       nz_path_cwd(void);
+char*       nz_path_absolute(const char* path);
+bool        nz_path_copy(const char* src, const char* dst);
+bool        nz_path_rename(const char* src, const char* dst);
+char*       nz_path_home(void);
+char*       nz_path_temp_dir(void);
+
+/* ---- Process (nz.io.Process) ---- */
+int32_t     nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir);
+bool        nz_proc_is_running(int32_t handleId);
+int32_t     nz_proc_wait(int32_t handleId);
+bool        nz_proc_kill(int32_t handleId);
+int32_t     nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir);
+char*       nz_proc_last_stdout(void);
+char*       nz_proc_last_stderr(void);
+char*       nz_proc_get_env(const char* key);
+bool        nz_proc_set_env(const char* key, const char* value);
+int32_t     nz_proc_current_pid(void);
+
+/* ---- HTTP socket transport (nz.io.HttpServer) ---- */
+int32_t     nz_http_listen(const char* host, int32_t port);
+int32_t     nz_http_accept(int32_t listenFd);
+char*       nz_http_peer_addr(int32_t connFd);
+char*       nz_http_recv(int32_t connFd, int32_t maxBytes);
+void        nz_http_send(int32_t connFd, const char* data);
+void        nz_http_close(int32_t fd);
+
 /* ---- Exceptions (setjmp / longjmp) ---- */
 void*       nz_try_push(void);
 void        nz_try_end(void);

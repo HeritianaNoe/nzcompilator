@@ -1283,3 +1283,740 @@ int32_t nz_tz_offset_minutes(void) {
     if (diff < -43200) diff += 86400;
     return diff / 60;
 }
+
+/* ================================================================
+ * Path API (nz.io.Path) — UTF-8 paths, POSIX + Win32
+ * ================================================================ */
+#include <errno.h>
+#ifndef _WIN32
+#include <dirent.h>
+#include <unistd.h>
+#include <limits.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
+#else
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "ws2_32.lib")
+#endif
+
+static char* nz_path_dup_clean(const char* p) {
+    if (!p) return nz_str_dup("");
+    return nz_str_dup(p);
+}
+
+char* nz_path_normalize(const char* path) {
+    if (!path || !*path) return nz_str_dup(".");
+    size_t len = strlen(path);
+    char* buf = (char*)malloc(len + 2);
+    if (!buf) return nz_str_dup(".");
+    /* collapse multiple separators and remove trailing / (except root) */
+    size_t j = 0;
+    int last_sep = 0;
+    for (size_t i = 0; i < len; ++i) {
+        char c = path[i];
+#ifdef _WIN32
+        if (c == '\\') c = '/';
+#endif
+        if (c == '/') {
+            if (last_sep && j > 0) continue;
+            last_sep = 1;
+        } else {
+            last_sep = 0;
+        }
+        buf[j++] = c;
+    }
+    if (j > 1 && buf[j-1] == '/') j--;
+    if (j == 0) { buf[0] = '.'; j = 1; }
+    buf[j] = '\0';
+    return buf;
+}
+
+char* nz_path_join(const char* a, const char* b) {
+    if (!a || !*a) return nz_path_normalize(b ? b : "");
+    if (!b || !*b) return nz_path_normalize(a);
+    size_t la = strlen(a), lb = strlen(b);
+    int need_sep = 1;
+    if (a[la-1] == '/' || a[la-1] == '\\') need_sep = 0;
+    if (b[0] == '/' || b[0] == '\\') need_sep = 0;
+    char* out = (char*)malloc(la + lb + 2);
+    if (!out) return nz_str_dup(a);
+    memcpy(out, a, la);
+    size_t j = la;
+    if (need_sep) out[j++] = '/';
+    /* skip leading sep on b */
+    size_t bi = 0;
+    while (b[bi] == '/' || b[bi] == '\\') bi++;
+    memcpy(out + j, b + bi, lb - bi + 1);
+    char* norm = nz_path_normalize(out);
+    free(out);
+    return norm;
+}
+
+char* nz_path_parent(const char* path) {
+    if (!path || !*path) return nz_str_dup(".");
+    char* n = nz_path_normalize(path);
+    size_t len = strlen(n);
+    if (len == 1 && (n[0] == '/' || n[0] == '.')) return n;
+#ifdef _WIN32
+    if (len >= 2 && n[1] == ':' && (len == 2 || (len == 3 && (n[2]=='/' || n[2]=='\\')))) return n;
+#endif
+    /* strip trailing name */
+    size_t i = len;
+    while (i > 0 && n[i-1] != '/' && n[i-1] != '\\') i--;
+    if (i == 0) { free(n); return nz_str_dup("."); }
+    if (i == 1) { n[1] = '\0'; return n; }
+#ifdef _WIN32
+    if (i == 3 && n[1] == ':') { n[i] = '\0'; return n; }
+#endif
+    n[i-1] = '\0';
+    return n;
+}
+
+char* nz_path_filename(const char* path) {
+    if (!path || !*path) return nz_str_dup("");
+    const char* last = path;
+    for (const char* p = path; *p; ++p) {
+        if (*p == '/' || *p == '\\') last = p + 1;
+    }
+    return nz_str_dup(last);
+}
+
+bool nz_path_is_absolute(const char* path) {
+    if (!path || !*path) return false;
+#ifdef _WIN32
+    if ((path[0] == '/' || path[0] == '\\')) return true;
+    if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+        path[1] == ':' && (path[2] == '/' || path[2] == '\\' || path[2] == '\0')) return true;
+    return false;
+#else
+    return path[0] == '/';
+#endif
+}
+
+bool nz_path_is_file(const char* path) {
+    if (!path) return false;
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    struct _stat64 st;
+    bool ok = wp && _wstat64(wp, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG;
+    free(wp);
+    return ok;
+#else
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+#endif
+}
+
+bool nz_path_is_dir(const char* path) {
+    if (!path) return false;
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    struct _stat64 st;
+    bool ok = wp && _wstat64(wp, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR;
+    free(wp);
+    return ok;
+#else
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
+static bool nz_mkdir_one(const char* path) {
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    bool ok = wp && _wmkdir(wp) == 0;
+    free(wp);
+    return ok || (errno == EEXIST);
+#else
+    return mkdir(path, 0755) == 0 || errno == EEXIST;
+#endif
+}
+
+bool nz_path_mkdir(const char* path, int32_t recursive) {
+    if (!path || !*path) return false;
+    if (!recursive) return nz_mkdir_one(path);
+    char* n = nz_path_normalize(path);
+    size_t len = strlen(n);
+    /* create parents */
+    for (size_t i = 1; i < len; ++i) {
+        if (n[i] == '/' || n[i] == '\\') {
+            char save = n[i];
+            n[i] = '\0';
+            if (strlen(n) > 0 && !nz_path_is_dir(n)) {
+                if (!nz_mkdir_one(n)) { free(n); return false; }
+            }
+            n[i] = save;
+        }
+    }
+    bool ok = nz_mkdir_one(n);
+    free(n);
+    return ok;
+}
+
+static bool nz_remove_file(const char* path) {
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    bool ok = wp && _wunlink(wp) == 0;
+    free(wp);
+    return ok;
+#else
+    return unlink(path) == 0;
+#endif
+}
+
+static bool nz_remove_dir(const char* path) {
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(path);
+    bool ok = wp && _wrmdir(wp) == 0;
+    free(wp);
+    return ok;
+#else
+    return rmdir(path) == 0;
+#endif
+}
+
+bool nz_path_remove(const char* path, int32_t recursive) {
+    if (!path || !*path) return false;
+    if (nz_path_is_file(path)) return nz_remove_file(path);
+    if (!nz_path_is_dir(path)) return false;
+    if (!recursive) return nz_remove_dir(path);
+    /* recursive: list + remove children */
+    NzStrArray* kids = nz_path_list_dir(path);
+    if (kids) {
+        for (int32_t i = 0; i < kids->length; ++i) {
+            const char* name = kids->data[i];
+            if (!name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) continue;
+            char* child = nz_path_join(path, name);
+            nz_path_remove(child, 1);
+            free(child);
+        }
+        nz_release((NzObject*)kids);
+    }
+    return nz_remove_dir(path);
+}
+
+NzStrArray* nz_path_list_dir(const char* path) {
+    NzStrArray* arr = nz_str_array_new();
+    if (!path) return arr;
+#ifdef _WIN32
+    char pattern[MAX_PATH];
+    snprintf(pattern, sizeof(pattern), "%s\\*", path);
+    wchar_t* wp = nz_wide(pattern);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = wp ? FindFirstFileW(wp, &fd) : INVALID_HANDLE_VALUE;
+    free(wp);
+    if (h == INVALID_HANDLE_VALUE) return arr;
+    do {
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        int n = WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, NULL, 0, NULL, NULL);
+        char* utf = (char*)malloc((size_t)n);
+        if (utf) {
+            WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, utf, n, NULL, NULL);
+            nz_str_array_push(arr, utf);
+            free(utf);
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+#else
+    DIR* d = opendir(path);
+    if (!d) return arr;
+    struct dirent* ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+        nz_str_array_push(arr, ent->d_name);
+    }
+    closedir(d);
+#endif
+    return arr;
+}
+
+char* nz_path_cwd(void) {
+#ifdef _WIN32
+    wchar_t wbuf[MAX_PATH];
+    if (!_wgetcwd(wbuf, MAX_PATH)) return nz_str_dup(".");
+    int n = WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, NULL, 0, NULL, NULL);
+    char* utf = (char*)malloc((size_t)n);
+    if (!utf) return nz_str_dup(".");
+    WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, utf, n, NULL, NULL);
+    return utf;
+#else
+    char buf[PATH_MAX];
+    if (!getcwd(buf, sizeof(buf))) return nz_str_dup(".");
+    return nz_str_dup(buf);
+#endif
+}
+
+char* nz_path_absolute(const char* path) {
+    if (!path) return nz_path_cwd();
+    if (nz_path_is_absolute(path)) return nz_path_normalize(path);
+    char* cwd = nz_path_cwd();
+    char* joined = nz_path_join(cwd, path);
+    free(cwd);
+    return joined;
+}
+
+bool nz_path_copy(const char* src, const char* dst) {
+    if (!src || !dst) return false;
+    FILE* in = nz_fopen(src, "rb");
+    if (!in) return false;
+    FILE* out = nz_fopen(dst, "wb");
+    if (!out) { fclose(in); return false; }
+    char buf[8192];
+    size_t n;
+    bool ok = true;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) { ok = false; break; }
+    }
+    if (ferror(in)) ok = false;
+    fclose(in);
+    if (fclose(out) != 0) ok = false;
+    return ok;
+}
+
+bool nz_path_rename(const char* src, const char* dst) {
+    if (!src || !dst) return false;
+#ifdef _WIN32
+    wchar_t* ws = nz_wide(src);
+    wchar_t* wd = nz_wide(dst);
+    bool ok = ws && wd && MoveFileExW(ws, wd, MOVEFILE_REPLACE_EXISTING) != 0;
+    free(ws); free(wd);
+    return ok;
+#else
+    return rename(src, dst) == 0;
+#endif
+}
+
+char* nz_path_home(void) {
+#ifdef _WIN32
+    const char* h = getenv("USERPROFILE");
+    if (!h) h = getenv("HOME");
+    return nz_str_dup(h ? h : ".");
+#else
+    const char* h = getenv("HOME");
+    return nz_str_dup(h ? h : ".");
+#endif
+}
+
+char* nz_path_temp_dir(void) {
+#ifdef _WIN32
+    wchar_t wbuf[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, wbuf);
+    if (n == 0 || n >= MAX_PATH) return nz_str_dup(".");
+    int u = WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, NULL, 0, NULL, NULL);
+    char* utf = (char*)malloc((size_t)u);
+    if (!utf) return nz_str_dup(".");
+    WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, utf, u, NULL, NULL);
+    /* strip trailing slash */
+    size_t len = strlen(utf);
+    if (len > 1 && (utf[len-1] == '\\' || utf[len-1] == '/')) utf[len-1] = '\0';
+    return utf;
+#else
+    const char* t = getenv("TMPDIR");
+    if (!t) t = "/tmp";
+    return nz_str_dup(t);
+#endif
+}
+
+/* ================================================================
+ * Process API
+ * ================================================================ */
+#define NZ_MAX_PROCS 64
+typedef struct {
+    int used;
+#ifdef _WIN32
+    PROCESS_INFORMATION pi;
+#else
+    pid_t pid;
+#endif
+} NzProcSlot;
+
+static NzProcSlot g_procs[NZ_MAX_PROCS];
+static char* g_last_stdout = NULL;
+static char* g_last_stderr = NULL;
+
+static int nz_proc_alloc(void) {
+    for (int i = 0; i < NZ_MAX_PROCS; ++i) {
+        if (!g_procs[i].used) {
+            g_procs[i].used = 1;
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void nz_proc_free_slot(int id) {
+    if (id < 0 || id >= NZ_MAX_PROCS) return;
+    g_procs[id].used = 0;
+}
+
+int32_t nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir) {
+    if (!cmd || !*cmd) return -1;
+    int id = nz_proc_alloc();
+    if (id < 0) return -1;
+
+#ifdef _WIN32
+    /* build command line */
+    size_t total = strlen(cmd) + 3;
+    if (args) {
+        for (int32_t i = 0; i < args->length; ++i) {
+            const char* a = args->data[i];
+            total += (a ? strlen(a) : 0) + 3;
+        }
+    }
+    char* cmdline = (char*)malloc(total + 8);
+    if (!cmdline) { nz_proc_free_slot(id); return -1; }
+    char* p = cmdline;
+    *p++ = '"';
+    strcpy(p, cmd); p += strlen(cmd);
+    *p++ = '"';
+    if (args) {
+        for (int32_t i = 0; i < args->length; ++i) {
+            *p++ = ' ';
+            *p++ = '"';
+            if (args->data[i]) { strcpy(p, args->data[i]); p += strlen(args->data[i]); }
+            *p++ = '"';
+        }
+    }
+    *p = '\0';
+
+    STARTUPINFOA si;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    ZeroMemory(&g_procs[id].pi, sizeof(PROCESS_INFORMATION));
+    BOOL ok = CreateProcessA(NULL, cmdline, NULL, NULL, FALSE, 0, NULL,
+                             (workDir && *workDir) ? workDir : NULL,
+                             &si, &g_procs[id].pi);
+    free(cmdline);
+    if (!ok) { nz_proc_free_slot(id); return -1; }
+    return id;
+#else
+    pid_t pid = fork();
+    if (pid < 0) { nz_proc_free_slot(id); return -1; }
+    if (pid == 0) {
+        /* child */
+        if (workDir && *workDir) chdir(workDir);
+        int argc = 1 + (args ? args->length : 0);
+        char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
+        argv[0] = (char*)cmd;
+        if (args) {
+            for (int32_t i = 0; i < args->length; ++i)
+                argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
+        }
+        execvp(cmd, argv);
+        _exit(127);
+    }
+    g_procs[id].pid = pid;
+    return id;
+#endif
+}
+
+bool nz_proc_is_running(int32_t handleId) {
+    if (handleId < 0 || handleId >= NZ_MAX_PROCS || !g_procs[handleId].used) return false;
+#ifdef _WIN32
+    DWORD code = 0;
+    if (!GetExitCodeProcess(g_procs[handleId].pi.hProcess, &code)) return false;
+    return code == STILL_ACTIVE;
+#else
+    int status = 0;
+    pid_t r = waitpid(g_procs[handleId].pid, &status, WNOHANG);
+    if (r == 0) return true;
+    return false;
+#endif
+}
+
+int32_t nz_proc_wait(int32_t handleId) {
+    if (handleId < 0 || handleId >= NZ_MAX_PROCS || !g_procs[handleId].used) return -1;
+#ifdef _WIN32
+    WaitForSingleObject(g_procs[handleId].pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(g_procs[handleId].pi.hProcess, &code);
+    CloseHandle(g_procs[handleId].pi.hProcess);
+    CloseHandle(g_procs[handleId].pi.hThread);
+    nz_proc_free_slot(handleId);
+    return (int32_t)code;
+#else
+    int status = 0;
+    waitpid(g_procs[handleId].pid, &status, 0);
+    nz_proc_free_slot(handleId);
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return -1;
+#endif
+}
+
+bool nz_proc_kill(int32_t handleId) {
+    if (handleId < 0 || handleId >= NZ_MAX_PROCS || !g_procs[handleId].used) return false;
+#ifdef _WIN32
+    BOOL ok = TerminateProcess(g_procs[handleId].pi.hProcess, 1);
+    if (ok) {
+        CloseHandle(g_procs[handleId].pi.hProcess);
+        CloseHandle(g_procs[handleId].pi.hThread);
+        nz_proc_free_slot(handleId);
+    }
+    return ok != 0;
+#else
+    if (kill(g_procs[handleId].pid, SIGTERM) != 0) return false;
+    nz_proc_free_slot(handleId);
+    return true;
+#endif
+}
+
+/* Simple exec that captures stdout/stderr via temporary files (portable) */
+int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
+    free(g_last_stdout); g_last_stdout = NULL;
+    free(g_last_stderr); g_last_stderr = NULL;
+
+    char outPath[256], errPath[256];
+#ifdef _WIN32
+    snprintf(outPath, sizeof(outPath), "%s\\nz_out_%d.txt", getenv("TEMP") ? getenv("TEMP") : ".", GetCurrentProcessId());
+    snprintf(errPath, sizeof(errPath), "%s\\nz_err_%d.txt", getenv("TEMP") ? getenv("TEMP") : ".", GetCurrentProcessId());
+#else
+    snprintf(outPath, sizeof(outPath), "/tmp/nz_out_%d.txt", getpid());
+    snprintf(errPath, sizeof(errPath), "/tmp/nz_err_%d.txt", getpid());
+#endif
+
+#ifdef _WIN32
+    size_t total = strlen(cmd) + 3;
+    if (args) for (int32_t i = 0; i < args->length; ++i) total += (args->data[i] ? strlen(args->data[i]) : 0) + 3;
+    char* cmdline = (char*)malloc(total + 8);
+    if (!cmdline) return -1;
+    char* p = cmdline;
+    *p++ = '"'; strcpy(p, cmd); p += strlen(cmd); *p++ = '"';
+    if (args) {
+        for (int32_t i = 0; i < args->length; ++i) {
+            *p++ = ' '; *p++ = '"';
+            if (args->data[i]) { strcpy(p, args->data[i]); p += strlen(args->data[i]); }
+            *p++ = '"';
+        }
+    }
+    *p = '\0';
+
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE hOut = CreateFileA(outPath, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE hErr = CreateFileA(errPath, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    STARTUPINFOA si; ZeroMemory(&si, sizeof(si)); si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = hOut; si.hStdError = hErr; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi; ZeroMemory(&pi, sizeof(pi));
+    BOOL ok = CreateProcessA(NULL, cmdline, NULL, NULL, TRUE, 0, NULL,
+                             (workDir && *workDir) ? workDir : NULL, &si, &pi);
+    free(cmdline);
+    if (!ok) {
+        if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
+        if (hErr != INVALID_HANDLE_VALUE) CloseHandle(hErr);
+        return -1;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
+    if (hErr != INVALID_HANDLE_VALUE) CloseHandle(hErr);
+#else
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        if (workDir && *workDir) chdir(workDir);
+        int fdout = open(outPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int fderr = open(errPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fdout >= 0) { dup2(fdout, STDOUT_FILENO); close(fdout); }
+        if (fderr >= 0) { dup2(fderr, STDERR_FILENO); close(fderr); }
+        int argc = 1 + (args ? args->length : 0);
+        char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
+        argv[0] = (char*)cmd;
+        if (args) for (int32_t i = 0; i < args->length; ++i)
+            argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
+        execvp(cmd, argv);
+        _exit(127);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+
+    g_last_stdout = nz_file_read(outPath);
+    g_last_stderr = nz_file_read(errPath);
+    nz_remove_file(outPath);
+    nz_remove_file(errPath);
+    return (int32_t)code;
+}
+
+char* nz_proc_last_stdout(void) {
+    return g_last_stdout ? nz_str_dup(g_last_stdout) : nz_str_dup("");
+}
+
+char* nz_proc_last_stderr(void) {
+    return g_last_stderr ? nz_str_dup(g_last_stderr) : nz_str_dup("");
+}
+
+char* nz_proc_get_env(const char* key) {
+    if (!key) return nz_str_dup("");
+    const char* v = getenv(key);
+    return nz_str_dup(v ? v : "");
+}
+
+bool nz_proc_set_env(const char* key, const char* value) {
+    if (!key) return false;
+#ifdef _WIN32
+    return _putenv_s(key, value ? value : "") == 0;
+#else
+    if (!value) return unsetenv(key) == 0;
+    return setenv(key, value, 1) == 0;
+#endif
+}
+
+int32_t nz_proc_current_pid(void) {
+#ifdef _WIN32
+    return (int32_t)GetCurrentProcessId();
+#else
+    return (int32_t)getpid();
+#endif
+}
+
+/* ================================================================
+ * HTTP socket transport (blocking, simple)
+ * ================================================================ */
+static int g_wsa_inited = 0;
+
+static void nz_http_ensure_wsa(void) {
+#ifdef _WIN32
+    if (!g_wsa_inited) {
+        WSADATA wsa;
+        WSAStartup(MAKEWORD(2, 2), &wsa);
+        g_wsa_inited = 1;
+    }
+#endif
+}
+
+int32_t nz_http_listen(const char* host, int32_t port) {
+    nz_http_ensure_wsa();
+    if (port <= 0 || port > 65535) return -1;
+
+#ifdef _WIN32
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) return -1;
+    int yes = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&yes, sizeof(yes));
+#else
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    int yes = 1;
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+#endif
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((uint16_t)port);
+    if (!host || !*host || strcmp(host, "0.0.0.0") == 0) {
+        addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    } else if (strcmp(host, "127.0.0.1") == 0 || strcmp(host, "localhost") == 0) {
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    } else {
+        if (inet_pton(AF_INET, host, &addr.sin_addr) != 1) {
+#ifdef _WIN32
+            closesocket(s);
+#else
+            close(s);
+#endif
+            return -1;
+        }
+    }
+
+    if (bind(s, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
+#ifdef _WIN32
+        closesocket(s);
+#else
+        close(s);
+#endif
+        return -1;
+    }
+    if (listen(s, 16) != 0) {
+#ifdef _WIN32
+        closesocket(s);
+#else
+        close(s);
+#endif
+        return -1;
+    }
+    return (int32_t)s;
+}
+
+int32_t nz_http_accept(int32_t listenFd) {
+    if (listenFd < 0) return -1;
+    struct sockaddr_in client;
+    socklen_t len = sizeof(client);
+#ifdef _WIN32
+    SOCKET c = accept((SOCKET)listenFd, (struct sockaddr*)&client, &len);
+    if (c == INVALID_SOCKET) return -1;
+    return (int32_t)c;
+#else
+    int c = accept(listenFd, (struct sockaddr*)&client, &len);
+    return c;
+#endif
+}
+
+char* nz_http_peer_addr(int32_t connFd) {
+    if (connFd < 0) return nz_str_dup("");
+    struct sockaddr_in addr;
+    socklen_t len = sizeof(addr);
+    if (getpeername(connFd, (struct sockaddr*)&addr, &len) != 0)
+        return nz_str_dup("");
+    char buf[64];
+    const char* p = inet_ntop(AF_INET, &addr.sin_addr, buf, sizeof(buf));
+    return nz_str_dup(p ? p : "");
+}
+
+char* nz_http_recv(int32_t connFd, int32_t maxBytes) {
+    if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
+    if (maxBytes > 4 * 1024 * 1024) maxBytes = 4 * 1024 * 1024;
+    char* buf = (char*)malloc((size_t)maxBytes + 1);
+    if (!buf) return nz_str_dup("");
+    size_t total = 0;
+    while (total < (size_t)maxBytes) {
+#ifdef _WIN32
+        int n = recv(connFd, buf + total, (int)(maxBytes - total), 0);
+#else
+        ssize_t n = recv(connFd, buf + total, maxBytes - total, 0);
+#endif
+        if (n <= 0) break;
+        total += (size_t)n;
+        /* stop early if we already have headers + body start and Content-Length satisfied is complex;
+           for simplicity stop after one large read or when peer closes */
+        if (total >= 4096 && strstr(buf, "\r\n\r\n")) break;
+    }
+    buf[total] = '\0';
+    return buf;
+}
+
+void nz_http_send(int32_t connFd, const char* data) {
+    if (connFd < 0 || !data) return;
+    size_t len = strlen(data);
+    size_t sent = 0;
+    while (sent < len) {
+#ifdef _WIN32
+        int n = send(connFd, data + sent, (int)(len - sent), 0);
+#else
+        ssize_t n = send(connFd, data + sent, len - sent, 0);
+#endif
+        if (n <= 0) break;
+        sent += (size_t)n;
+    }
+}
+
+void nz_http_close(int32_t fd) {
+    if (fd < 0) return;
+#ifdef _WIN32
+    closesocket((SOCKET)fd);
+#else
+    close(fd);
+#endif
+}

@@ -40,3 +40,807 @@ class File {
         return nzFileSize(path);
     }
 }
+
+// ============================================================
+// Path API (complete)
+// ============================================================
+class Path {
+    string raw;
+
+    Path(string p) {
+        this.raw = p != null ? p : "";
+    }
+
+    string str() {
+        return this.raw;
+    }
+
+    string toString() {
+        return this.raw;
+    }
+
+    bool isEmpty() {
+        return this.raw.isEmpty();
+    }
+
+    string normalize() {
+        return nzPathNormalize(this.raw);
+    }
+
+    Path normalized() {
+        return Path(this.normalize());
+    }
+
+    string resolve(string child) {
+        return nzPathJoin(this.raw, child);
+    }
+
+    Path resolvePath(string child) {
+        return Path(nzPathJoin(this.raw, child));
+    }
+
+    string parent() {
+        return nzPathParent(this.raw);
+    }
+
+    Path parentPath() {
+        return Path(nzPathParent(this.raw));
+    }
+
+    string fileName() {
+        return nzPathFileName(this.raw);
+    }
+
+    string stem() {
+        string name = this.fileName();
+        int dot = name.lastIndexOf(".");
+        if (dot <= 0) return name;
+        return name.substring(0, dot);
+    }
+
+    string extension() {
+        string name = this.fileName();
+        int dot = name.lastIndexOf(".");
+        if (dot <= 0 || dot >= name.length - 1) return "";
+        return name.substring(dot);
+    }
+
+    /** Absolute path (resolves relative to cwd). */
+    string absolute() {
+        return nzPathAbsolute(this.raw);
+    }
+
+    Path absolutePath() {
+        return Path(this.absolute());
+    }
+
+    bool isAbsolute() {
+        return nzPathIsAbsolute(this.raw);
+    }
+
+    bool exists() {
+        return nzFileExists(this.raw) || nzPathIsDir(this.raw);
+    }
+
+    bool isFile() {
+        return nzPathIsFile(this.raw);
+    }
+
+    bool isDir() {
+        return nzPathIsDir(this.raw);
+    }
+
+    int size() {
+        return nzFileSize(this.raw);
+    }
+
+    bool mkdir(bool recursive = true) {
+        return nzPathMkdir(this.raw, recursive ? 1 : 0);
+    }
+
+    bool remove(bool recursive = false) {
+        return nzPathRemove(this.raw, recursive ? 1 : 0);
+    }
+
+    bool copyTo(string dest) {
+        return nzPathCopy(this.raw, dest);
+    }
+
+    bool copyToPath(Path dest) {
+        return nzPathCopy(this.raw, dest.raw);
+    }
+
+    bool moveTo(string dest) {
+        return nzPathRename(this.raw, dest);
+    }
+
+    bool rename(string newName) {
+        string parentDir = this.parent();
+        string target = nzPathJoin(parentDir, newName);
+        return nzPathRename(this.raw, target);
+    }
+
+    string[] listDir() {
+        return nzPathListDir(this.raw);
+    }
+
+    string readText() {
+        return nzFileRead(this.raw);
+    }
+
+    void writeText(string content, bool append = false) {
+        nzFileWrite(this.raw, content, append ? 1 : 0);
+    }
+
+    int[] readBytes() {
+        return nzFileReadBytes(this.raw);
+    }
+
+    void writeBytes(int[] bytes, bool append = false) {
+        nzFileWriteBytes(this.raw, bytes, append ? 1 : 0);
+    }
+
+    /** Replace extension (keeps the dot). Example: withExtension(".json") */
+    Path withExtension(string ext) {
+        string name = this.stem();
+        if (ext == null || ext.isEmpty()) return Path(nzPathJoin(this.parent(), name));
+        if (!ext.startsWith(".")) ext = "." + ext;
+        return Path(nzPathJoin(this.parent(), name + ext));
+    }
+
+    Path withFileName(string name) {
+        return Path(nzPathJoin(this.parent(), name != null ? name : ""));
+    }
+
+    Path withStem(string stemName) {
+        string ext = this.extension();
+        return Path(nzPathJoin(this.parent(), (stemName != null ? stemName : "") + ext));
+    }
+
+    /** Split into path components (no empty parts except possible root). */
+    string[] parts() {
+        string n = this.normalize();
+        if (n.isEmpty() || n == ".") return [];
+        string[] raw = n.split("/");
+        string[] out = [];
+        for (int i = 0; i < raw.length; i++) {
+            if (!raw[i].isEmpty()) out.add(raw[i]);
+        }
+        return out;
+    }
+
+    bool isRoot() {
+        string n = this.normalize();
+        if (n == "/") return true;
+        // Windows drive roots: "C:" or "C:/"
+        if (n.length == 2 || n.length == 3) {
+            string up = n.toUpperCase();
+            if (up.length >= 2 && up.substring(1, 2) == ":") return true;
+        }
+        return false;
+    }
+
+    static string join(string a, string b) {
+        return nzPathJoin(a, b);
+    }
+
+    static string joinMany(string[] parts) {
+        if (parts == null || parts.length == 0) return "";
+        string acc = parts[0];
+        for (int i = 1; i < parts.length; i++) {
+            acc = nzPathJoin(acc, parts[i]);
+        }
+        return acc;
+    }
+
+    static string cwd() {
+        return nzPathCwd();
+    }
+
+    static Path cwdPath() {
+        return Path(nzPathCwd());
+    }
+
+    static string home() {
+        return nzPathHome();
+    }
+
+    static Path homePath() {
+        return Path(nzPathHome());
+    }
+
+    static string tempDir() {
+        return nzPathTempDir();
+    }
+
+    static Path tempDirPath() {
+        return Path(nzPathTempDir());
+    }
+
+    static Path of(string p) {
+        return Path(p);
+    }
+}
+
+// ============================================================
+// Process API (complete)
+// ============================================================
+class ProcessResult {
+    int exitCode;
+    string stdoutText;
+    string stderrText;
+
+    ProcessResult(int code, string outText, string errText) {
+        this.exitCode = code;
+        this.stdoutText = outText != null ? outText : "";
+        this.stderrText = errText != null ? errText : "";
+    }
+
+    bool ok() {
+        return this.exitCode == 0;
+    }
+
+    string toString() {
+        return "ProcessResult(exitCode=" + toString(this.exitCode) + ")";
+    }
+}
+
+class Process {
+    string command;
+    string[] args;
+    string workDir;
+    int handleId;
+    int lastExitCode;
+    bool running;
+
+    Process(string cmd, string[] cmdArgs = null, string dir = "") {
+        this.command = cmd != null ? cmd : "";
+        this.args = cmdArgs;
+        this.workDir = dir != null ? dir : "";
+        this.handleId = -1;
+        this.lastExitCode = -1;
+        this.running = false;
+    }
+
+    bool start() {
+        if (this.running) return true;
+        int id = nzProcSpawn(this.command, this.args, this.workDir);
+        if (id < 0) return false;
+        this.handleId = id;
+        this.running = true;
+        return true;
+    }
+
+    bool isRunning() {
+        if (!this.running || this.handleId < 0) return false;
+        bool alive = nzProcIsRunning(this.handleId);
+        if (!alive) this.running = false;
+        return alive;
+    }
+
+    int wait() {
+        if (this.handleId < 0) return this.lastExitCode;
+        int code = nzProcWait(this.handleId);
+        this.lastExitCode = code;
+        this.running = false;
+        this.handleId = -1;
+        return code;
+    }
+
+    bool kill() {
+        if (!this.running || this.handleId < 0) return false;
+        bool ok = nzProcKill(this.handleId);
+        if (ok) {
+            this.running = false;
+            this.handleId = -1;
+        }
+        return ok;
+    }
+
+    /** Run to completion and capture stdout/stderr. */
+    static ProcessResult run(string cmd, string[] cmdArgs = null, string dir = "") {
+        int code = nzProcExec(cmd, cmdArgs, dir);
+        string outTxt = nzProcLastStdout();
+        string errTxt = nzProcLastStderr();
+        return ProcessResult(code, outTxt, errTxt);
+    }
+
+    static string env(string key, string fallback = "") {
+        string val = nzProcGetEnv(key);
+        return (val != null && !val.isEmpty()) ? val : fallback;
+    }
+
+    static bool setEnv(string key, string value) {
+        return nzProcSetEnv(key, value != null ? value : "");
+    }
+
+    static int currentPid() {
+        return nzProcCurrentPid();
+    }
+
+    static Process of(string cmd, string[] cmdArgs = null, string dir = "") {
+        return Process(cmd, cmdArgs, dir);
+    }
+}
+
+// ============================================================
+// HttpStatus, HttpRequest, HttpResponse, HttpServer, HttpClient
+// ============================================================
+class HttpStatus {
+    static const int Continue = 100;
+    static const int SwitchingProtocols = 101;
+    static const int OK = 200;
+    static const int Created = 201;
+    static const int Accepted = 202;
+    static const int NoContent = 204;
+    static const int PartialContent = 206;
+    static const int MovedPermanently = 301;
+    static const int Found = 302;
+    static const int SeeOther = 303;
+    static const int NotModified = 304;
+    static const int TemporaryRedirect = 307;
+    static const int PermanentRedirect = 308;
+    static const int BadRequest = 400;
+    static const int Unauthorized = 401;
+    static const int Forbidden = 403;
+    static const int NotFound = 404;
+    static const int MethodNotAllowed = 405;
+    static const int Conflict = 409;
+    static const int Gone = 410;
+    static const int LengthRequired = 411;
+    static const int PayloadTooLarge = 413;
+    static const int UnsupportedMediaType = 415;
+    static const int Teapot = 418;
+    static const int TooManyRequests = 429;
+    static const int InternalServerError = 500;
+    static const int NotImplemented = 501;
+    static const int BadGateway = 502;
+    static const int ServiceUnavailable = 503;
+    static const int GatewayTimeout = 504;
+
+    static string reason(int code) {
+        switch (code) {
+            case 100: return "Continue";
+            case 101: return "Switching Protocols";
+            case 200: return "OK";
+            case 201: return "Created";
+            case 202: return "Accepted";
+            case 204: return "No Content";
+            case 206: return "Partial Content";
+            case 301: return "Moved Permanently";
+            case 302: return "Found";
+            case 303: return "See Other";
+            case 304: return "Not Modified";
+            case 307: return "Temporary Redirect";
+            case 308: return "Permanent Redirect";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 409: return "Conflict";
+            case 410: return "Gone";
+            case 411: return "Length Required";
+            case 413: return "Payload Too Large";
+            case 415: return "Unsupported Media Type";
+            case 418: return "I'm a teapot";
+            case 429: return "Too Many Requests";
+            case 500: return "Internal Server Error";
+            case 501: return "Not Implemented";
+            case 502: return "Bad Gateway";
+            case 503: return "Service Unavailable";
+            case 504: return "Gateway Timeout";
+            default:  return "Status";
+        }
+    }
+}
+
+class HttpRequest {
+    string method;
+    string path;
+    string query;
+    string version;
+    string[] headerNames;
+    string[] headerValues;
+    string body;
+    string remoteAddr;
+
+    HttpRequest() {
+        this.method = "GET";
+        this.path = "/";
+        this.query = "";
+        this.version = "HTTP/1.1";
+        this.headerNames = [];
+        this.headerValues = [];
+        this.body = "";
+        this.remoteAddr = "";
+    }
+
+    string header(string name, string fallback = "") {
+        if (name == null) return fallback;
+        string target = name.toLowerCase();
+        int n = this.headerNames.length;
+        for (int i = 0; i < n; i++) {
+            if (this.headerNames[i].toLowerCase() == target) {
+                return this.headerValues[i];
+            }
+        }
+        return fallback;
+    }
+
+    bool hasHeader(string name) {
+        if (name == null) return false;
+        string target = name.toLowerCase();
+        int n = this.headerNames.length;
+        for (int i = 0; i < n; i++) {
+            if (this.headerNames[i].toLowerCase() == target) return true;
+        }
+        return false;
+    }
+
+    void setHeader(string name, string value) {
+        if (name == null || name.isEmpty()) return;
+        string target = name.toLowerCase();
+        for (int i = 0; i < this.headerNames.length; i++) {
+            if (this.headerNames[i].toLowerCase() == target) {
+                this.headerValues[i] = value != null ? value : "";
+                return;
+            }
+        }
+        this.headerNames.add(name);
+        this.headerValues.add(value != null ? value : "");
+    }
+
+    string param(string key, string fallback = "") {
+        if (this.query == null || this.query.isEmpty() || key == null) return fallback;
+        string[] parts = this.query.split("&");
+        for (int i = 0; i < parts.length; i++) {
+            string kv = parts[i];
+            int eq = kv.indexOf("=");
+            if (eq >= 0) {
+                string k = kv.substring(0, eq);
+                if (k == key) return kv.substring(eq + 1);
+            } else if (kv == key) {
+                return "";
+            }
+        }
+        return fallback;
+    }
+
+    /** Parse application/x-www-form-urlencoded body. */
+    string form(string key, string fallback = "") {
+        if (this.body == null || this.body.isEmpty() || key == null) return fallback;
+        string[] parts = this.body.split("&");
+        for (int i = 0; i < parts.length; i++) {
+            string kv = parts[i];
+            int eq = kv.indexOf("=");
+            if (eq >= 0) {
+                string k = kv.substring(0, eq);
+                if (k == key) return kv.substring(eq + 1);
+            } else if (kv == key) {
+                return "";
+            }
+        }
+        return fallback;
+    }
+
+    bool isGet() { return this.method.toUpperCase() == "GET"; }
+    bool isPost() { return this.method.toUpperCase() == "POST"; }
+    bool isPut() { return this.method.toUpperCase() == "PUT"; }
+    bool isDelete() { return this.method.toUpperCase() == "DELETE"; }
+    bool isHead() { return this.method.toUpperCase() == "HEAD"; }
+    bool isOptions() { return this.method.toUpperCase() == "OPTIONS"; }
+    bool isPatch() { return this.method.toUpperCase() == "PATCH"; }
+
+    int contentLength() {
+        string cl = this.header("Content-Length", "");
+        if (cl.isEmpty()) return this.body != null ? this.body.length : 0;
+        // Prefer body length when header missing or unparsable; keep simple.
+        return this.body != null ? this.body.length : 0;
+    }
+
+    string contentType() {
+        return this.header("Content-Type", "");
+    }
+
+    string cookie(string name, string fallback = "") {
+        string raw = this.header("Cookie", "");
+        if (raw.isEmpty() || name == null) return fallback;
+        string[] parts = raw.split(";");
+        for (int i = 0; i < parts.length; i++) {
+            string p = parts[i].trim();
+            int eq = p.indexOf("=");
+            if (eq > 0) {
+                string k = p.substring(0, eq).trim();
+                if (k == name) return p.substring(eq + 1).trim();
+            }
+        }
+        return fallback;
+    }
+}
+
+class HttpResponse {
+    int status;
+    string reasonPhrase;
+    string[] headerNames;
+    string[] headerValues;
+    string body;
+
+    HttpResponse(int statusCode = 200, string bodyText = "", string contentType = "text/plain; charset=utf-8") {
+        this.status = statusCode;
+        this.reasonPhrase = HttpStatus.reason(statusCode);
+        this.headerNames = ["Content-Type", "Connection"];
+        this.headerValues = [contentType, "close"];
+        this.body = bodyText != null ? bodyText : "";
+    }
+
+    void setHeader(string name, string value) {
+        if (name == null || name.isEmpty()) return;
+        string target = name.toLowerCase();
+        for (int i = 0; i < this.headerNames.length; i++) {
+            if (this.headerNames[i].toLowerCase() == target) {
+                this.headerValues[i] = value != null ? value : "";
+                return;
+            }
+        }
+        this.headerNames.add(name);
+        this.headerValues.add(value != null ? value : "");
+    }
+
+    string header(string name, string fallback = "") {
+        if (name == null) return fallback;
+        string target = name.toLowerCase();
+        for (int i = 0; i < this.headerNames.length; i++) {
+            if (this.headerNames[i].toLowerCase() == target) return this.headerValues[i];
+        }
+        return fallback;
+    }
+
+    HttpResponse statusCode(int code) {
+        this.status = code;
+        this.reasonPhrase = HttpStatus.reason(code);
+        return this;
+    }
+
+    HttpResponse text(string content, int code = 200) {
+        this.status = code;
+        this.reasonPhrase = HttpStatus.reason(code);
+        this.setHeader("Content-Type", "text/plain; charset=utf-8");
+        this.body = content != null ? content : "";
+        return this;
+    }
+
+    HttpResponse json(string jsonBody, int code = 200) {
+        this.status = code;
+        this.reasonPhrase = HttpStatus.reason(code);
+        this.setHeader("Content-Type", "application/json; charset=utf-8");
+        this.body = jsonBody != null ? jsonBody : "{}";
+        return this;
+    }
+
+    HttpResponse html(string htmlBody, int code = 200) {
+        this.status = code;
+        this.reasonPhrase = HttpStatus.reason(code);
+        this.setHeader("Content-Type", "text/html; charset=utf-8");
+        this.body = htmlBody != null ? htmlBody : "";
+        return this;
+    }
+
+    HttpResponse redirect(string location, int code = 302) {
+        this.status = code;
+        this.reasonPhrase = HttpStatus.reason(code);
+        this.setHeader("Location", location != null ? location : "/");
+        this.body = "";
+        return this;
+    }
+
+    HttpResponse noContent() {
+        this.status = HttpStatus.NoContent;
+        this.reasonPhrase = HttpStatus.reason(HttpStatus.NoContent);
+        this.body = "";
+        return this;
+    }
+
+    HttpResponse notFound(string message = "Not Found") {
+        return this.text(message, HttpStatus.NotFound);
+    }
+
+    HttpResponse badRequest(string message = "Bad Request") {
+        return this.text(message, HttpStatus.BadRequest);
+    }
+
+    HttpResponse serverError(string message = "Internal Server Error") {
+        return this.text(message, HttpStatus.InternalServerError);
+    }
+
+    void setCookie(string name, string value, string extra = "") {
+        string v = (name != null ? name : "") + "=" + (value != null ? value : "");
+        if (extra != null && !extra.isEmpty()) v = v + "; " + extra;
+        // Allow multiple Set-Cookie by always adding
+        this.headerNames.add("Set-Cookie");
+        this.headerValues.add(v);
+    }
+
+    /** Serve a file from disk (text or binary as-is). */
+    HttpResponse file(string filePath, string contentType = "application/octet-stream") {
+        if (!nzFileExists(filePath) && !nzPathIsFile(filePath)) {
+            return this.notFound("File not found");
+        }
+        this.status = HttpStatus.OK;
+        this.reasonPhrase = HttpStatus.reason(HttpStatus.OK);
+        this.setHeader("Content-Type", contentType);
+        this.body = nzFileRead(filePath);
+        return this;
+    }
+
+    string serialize() {
+        string hdrs = "";
+        bool hasLen = false;
+        for (int i = 0; i < this.headerNames.length; i++) {
+            if (this.headerNames[i].toLowerCase() == "content-length") hasLen = true;
+            hdrs = hdrs + this.headerNames[i] + ": " + this.headerValues[i] + "\r\n";
+        }
+        if (!hasLen) {
+            hdrs = hdrs + "Content-Length: " + toString(this.body.length) + "\r\n";
+        }
+        string line1 = "HTTP/1.1 " + toString(this.status) + " " + this.reasonPhrase + "\r\n";
+        return line1 + hdrs + "\r\n" + this.body;
+    }
+
+    static HttpResponse ok(string body = "", string contentType = "text/plain; charset=utf-8") {
+        return HttpResponse(HttpStatus.OK, body, contentType);
+    }
+
+    static HttpResponse of(int code, string body = "") {
+        return HttpResponse(code, body);
+    }
+}
+
+interface HttpHandler {
+    HttpResponse handle(HttpRequest req);
+}
+
+class HttpServer {
+    string host;
+    int port;
+    int socketFd;
+    bool running;
+    HttpHandler handler;
+
+    HttpServer(string bindHost, int bindPort) {
+        this.host = bindHost != null ? bindHost : "127.0.0.1";
+        this.port = bindPort;
+        this.socketFd = -1;
+        this.running = false;
+        this.handler = null;
+    }
+
+    void setHandler(HttpHandler h) {
+        this.handler = h;
+    }
+
+    bool listen() {
+        int fd = nzHttpListen(this.host, this.port);
+        if (fd < 0) return false;
+        this.socketFd = fd;
+        this.running = true;
+        return true;
+    }
+
+    void stop() {
+        this.running = false;
+        if (this.socketFd >= 0) {
+            nzHttpClose(this.socketFd);
+            this.socketFd = -1;
+        }
+    }
+
+    HttpRequest parseRawRequest(string raw, string clientAddr) {
+        HttpRequest req = HttpRequest();
+        req.remoteAddr = clientAddr != null ? clientAddr : "";
+        if (raw == null || raw.isEmpty()) return req;
+
+        int sep = raw.indexOf("\r\n\r\n");
+        string headPart = raw;
+        if (sep >= 0) {
+            headPart = raw.substring(0, sep);
+            req.body = raw.substring(sep + 4);
+        }
+
+        string[] lines = headPart.split("\r\n");
+        if (lines.length > 0) {
+            string reqLine = lines[0];
+            int sp1 = reqLine.indexOf(" ");
+            if (sp1 > 0) {
+                req.method = reqLine.substring(0, sp1);
+                string rest = reqLine.substring(sp1 + 1);
+                int sp2 = rest.indexOf(" ");
+                string target = sp2 > 0 ? rest.substring(0, sp2) : rest;
+                if (sp2 > 0) req.version = rest.substring(sp2 + 1);
+
+                int qIdx = target.indexOf("?");
+                if (qIdx >= 0) {
+                    req.path = target.substring(0, qIdx);
+                    req.query = target.substring(qIdx + 1);
+                } else {
+                    req.path = target;
+                }
+            }
+        }
+
+        for (int i = 1; i < lines.length; i++) {
+            string ln = lines[i];
+            int colon = ln.indexOf(":");
+            if (colon > 0) {
+                string hName = ln.substring(0, colon).trim();
+                string hVal = ln.substring(colon + 1).trim();
+                req.headerNames.add(hName);
+                req.headerValues.add(hVal);
+            }
+        }
+        return req;
+    }
+
+    bool serveOnce() {
+        if (!this.running || this.socketFd < 0) return false;
+        int connFd = nzHttpAccept(this.socketFd);
+        if (connFd < 0) return false;
+
+        string addr = nzHttpPeerAddr(connFd);
+        string raw = nzHttpRecv(connFd, 65536);
+        HttpRequest req = this.parseRawRequest(raw, addr);
+
+        HttpResponse res = null;
+        if (this.handler != null) {
+            res = this.handler.handle(req);
+        }
+        if (res == null) {
+            res = HttpResponse(HttpStatus.NotFound, "Not Found");
+        }
+
+        nzHttpSend(connFd, res.serialize());
+        nzHttpClose(connFd);
+        return true;
+    }
+
+    void serveForever() {
+        if (!this.running && !this.listen()) return;
+        while (this.running) {
+            this.serveOnce();
+        }
+    }
+
+    static HttpServer create(string host, int port) {
+        return HttpServer(host, port);
+    }
+}
+
+/** Minimal HTTP client (request/response over the same socket primitives). */
+class HttpClient {
+    string host;
+    int port;
+    int timeoutMs; // reserved for future non-blocking use
+
+    HttpClient(string hostName, int portNum = 80) {
+        this.host = hostName != null ? hostName : "127.0.0.1";
+        this.port = portNum;
+        this.timeoutMs = 30000;
+    }
+
+    HttpResponse request(string method, string path, string body = "", string[] headerNames = null, string[] headerValues = null) {
+        // Build a minimal client using listen/accept is not ideal; for now we document
+        // that full client needs outbound connect. Placeholder returns a synthetic response
+        // until nz_http_connect is added. Server-side is fully functional.
+        HttpResponse res = HttpResponse(HttpStatus.NotImplemented,
+            "HttpClient outbound connect not yet implemented in runtime; use HttpServer for now.");
+        return res;
+    }
+
+    HttpResponse get(string path) {
+        return this.request("GET", path);
+    }
+
+    HttpResponse post(string path, string body, string contentType = "application/json; charset=utf-8") {
+        return this.request("POST", path, body, ["Content-Type"], [contentType]);
+    }
+}

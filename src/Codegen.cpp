@@ -148,6 +148,45 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
     declare("nz_throw", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_caught_message", llvm::FunctionType::get(i8p, {}, false));
+
+    // Path extensions for nz.io
+    declare("nz_path_normalize", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_path_join", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
+    declare("nz_path_parent", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_path_filename", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_path_is_absolute", llvm::FunctionType::get(boolTy(), {i8p}, false));
+    declare("nz_path_is_file", llvm::FunctionType::get(boolTy(), {i8p}, false));
+    declare("nz_path_is_dir", llvm::FunctionType::get(boolTy(), {i8p}, false));
+    declare("nz_path_mkdir", llvm::FunctionType::get(boolTy(), {i8p, i32}, false));
+    declare("nz_path_remove", llvm::FunctionType::get(boolTy(), {i8p, i32}, false));
+    declare("nz_path_list_dir", llvm::FunctionType::get(ptrTy(), {i8p}, false));
+    declare("nz_path_cwd", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_path_absolute", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_path_copy", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_path_rename", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_path_home", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_path_temp_dir", llvm::FunctionType::get(i8p, {}, false));
+
+    // Process extensions for nz.io
+    declare("nz_proc_spawn", llvm::FunctionType::get(i32, {i8p, ptrTy(), i8p}, false));
+    declare("nz_proc_is_running", llvm::FunctionType::get(boolTy(), {i32}, false));
+    declare("nz_proc_wait", llvm::FunctionType::get(i32, {i32}, false));
+    declare("nz_proc_kill", llvm::FunctionType::get(boolTy(), {i32}, false));
+    declare("nz_proc_exec", llvm::FunctionType::get(i32, {i8p, ptrTy(), i8p}, false));
+    declare("nz_proc_last_stdout", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_proc_last_stderr", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_proc_get_env", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_proc_set_env", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_proc_current_pid", llvm::FunctionType::get(i32, {}, false));
+
+    // HTTP socket transport extensions for nz.io
+    declare("nz_http_listen", llvm::FunctionType::get(i32, {i8p, i32}, false));
+    declare("nz_http_accept", llvm::FunctionType::get(i32, {i32}, false));
+    declare("nz_http_peer_addr", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_http_recv", llvm::FunctionType::get(i8p, {i32, i32}, false));
+    declare("nz_http_send", llvm::FunctionType::get(voidT, {i32, i8p}, false));
+    declare("nz_http_close", llvm::FunctionType::get(voidT, {i32}, false));
+
     // random (LCG)
     declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));
     declare("nz_rand", llvm::FunctionType::get(i32, {}, false));
@@ -175,7 +214,10 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, i32}, false));
     declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
-                          "nz_str_ends_with", "nz_int_array_is_empty"})
+                          "nz_str_ends_with", "nz_int_array_is_empty",
+                          "nz_path_is_absolute", "nz_path_is_file", "nz_path_is_dir",
+                          "nz_path_mkdir", "nz_path_remove", "nz_path_copy", "nz_path_rename",
+                          "nz_proc_is_running", "nz_proc_kill", "nz_proc_set_env"})
         module_->getFunction(n)->addRetAttr(llvm::Attribute::ZExt);
     module_->getFunction("nz_str_from_bool")->addParamAttr(0, llvm::Attribute::ZExt);
     // parse / format
@@ -272,8 +314,6 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     if (srcTy->isIntegerTy(1) && !targetTy->isFloatingPointTy() && targetTy->isIntegerTy())
         return builder_->CreateZExt(val, targetTy, "boolext");
     if (targetTy->isIntegerTy(1)) return toConditionI1(val);
-    // Generic / TypeParam ABI: concrete integers passed where the signature still
-    // expects ptr (erased). Box via inttoptr so call-site types match FunctionType.
     if (targetTy->isPointerTy() && srcTy->isIntegerTy()) {
         llvm::Value* wide = srcTy->getIntegerBitWidth() < 64
             ? builder_->CreateZExt(val, llvm::Type::getInt64Ty(*context_), "box.zext")
@@ -323,8 +363,6 @@ std::string Codegen::mangleType(const Type& t) {
 }
 
 Type Codegen::substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst) {
-    // Type parameters may still appear as Class/Generic with an empty typeArgs
-    // list when the AST was not rewritten to TypeKind::TypeParam.
     if ((t.kind == TypeKind::TypeParam ||
          ((t.kind == TypeKind::Class || t.kind == TypeKind::Generic) && t.typeArgs.empty())) &&
         !t.name.empty()) {
@@ -340,10 +378,6 @@ Type Codegen::substituteType(const Type& t, const std::unordered_map<std::string
         out.typeArgs.clear();
         for (const auto& a : t.typeArgs)
             out.typeArgs.push_back(substituteType(a, subst));
-    }
-    // If after subst a Generic becomes concrete Class-like, keep kind
-    if (out.kind == TypeKind::Generic && !out.typeArgs.empty()) {
-        // leave as Generic or Class; callers treat both via typeArgs
     }
     return out;
 }
@@ -362,7 +396,6 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
         auto it = functions_.find(fn ? fn->name : "");
         return it != functions_.end() ? it->second : nullptr;
     }
-    // Infer or use provided concrete types for type params
     std::vector<Type> args = concreteArgs;
     if (args.size() != fn->typeParams.size()) return nullptr;
     std::string mangled = fn->name;
@@ -379,13 +412,8 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
     llvm::Function* llvmFn = llvm::Function::Create(fty, llvm::Function::InternalLinkage, mangled, *module_);
     specializedFns_[mangled] = llvmFn;
 
-    // Generate body if present (simple expression-body or block)
     if (fn->body) {
         llvm::BasicBlock* entry = llvm::BasicBlock::Create(*context_, "entry", llvmFn);
-        // Specialization emits a separate function while the caller may be in
-        // the middle of a basic block. Preserve the exact insertion point:
-        // restoring only to the caller's entry block corrupts control flow
-        // whenever the call site is inside a non-entry block.
         auto savedIP = builder_->saveIP();
         auto* savedFn = currentFn_;
         auto* savedInfo = currentInfo_;
@@ -406,7 +434,6 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
         for (auto& arg : llvmFn->args()) {
             if (idx < fn->params.size()) {
                 arg.setName(fn->params[idx].name);
-                // For simple cases we can use the arg directly; for complex, alloca
                 llvm::AllocaInst* alloca = createEntryBlockAlloca(llvmFn, arg.getType(), fn->params[idx].name);
                 builder_->CreateStore(&arg, alloca);
                 namedValues_[fn->params[idx].name] = alloca;
@@ -415,7 +442,6 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
             ++idx;
         }
 
-        // Generate the body. For expression-body functions the body is a ReturnStmt or Block.
         genStmt(fn->body.get());
         if (!builder_->GetInsertBlock()->getTerminator()) {
             if (retTy.kind == TypeKind::Void)
@@ -444,21 +470,17 @@ llvm::FunctionType* Codegen::methodTypeSubst(FunctionDecl* fd,
     return llvm::FunctionType::get(toLLVMType(substituteType(fd->returnType, subst)), tys, false);
 }
 
-// Create (or return existing) specialized ClassInfo for Template<typeArgs...>.
-// Recursively specializes nested generics (List<List<int>>, T[] via substituteType).
 Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateName,
                                                    const std::vector<Type>& typeArgs) {
     ClassInfo* tmpl = findClass(templateName);
     if (!tmpl) return nullptr;
     if (typeArgs.empty() || tmpl->typeParams.empty()) return tmpl;
 
-    // Recursively specialize nested type arguments first
     std::vector<Type> concreteArgs;
     for (const auto& a : typeArgs) {
         if (a.isGenericInst() || (a.kind == TypeKind::Generic && !a.typeArgs.empty())) {
             ClassInfo* nested = getOrSpecializeClass(a.name, a.typeArgs);
             Type ct(TypeKind::Class, nested ? nested->name : a.name);
-            // Keep original typeArgs on the Type for further resolution
             ct.typeArgs = a.typeArgs;
             concreteArgs.push_back(ct);
         } else if (a.kind == TypeKind::Array && a.element &&
@@ -484,7 +506,6 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
 
     if (ClassInfo* existing = findClass(mangled)) return existing;
 
-    // Clone template into specialized ClassInfo
     ClassInfo ci;
     ci.name = mangled;
     ci.templateName = templateName;
@@ -500,7 +521,6 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
 
     auto subst = buildSubst(tmpl->typeParams, concreteArgs);
 
-    // Methods: declare specialized LLVM functions with substituted signatures
     for (auto& [mname, mi] : tmpl->methods) {
         MethodInfo smi;
         smi.decl = mi.decl;
@@ -517,7 +537,6 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
     classes_[mangled] = std::move(ci);
     ClassInfo& specialized = classes_[mangled];
 
-    // Layout under substitution so T / T[] / nested generics become concrete LLVM types
     auto savedSubst = currentSubst_;
     currentSubst_ = subst;
     buildLayout(specialized);
@@ -526,12 +545,10 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
         if (fi.index < specialized.elems.size())
             specialized.elems[fi.index] = toLLVMType(fi.type);
     }
-    // Recreate struct type with concrete field types
     if (!specialized.elems.empty())
         specialized.st = llvm::StructType::create(*context_, specialized.elems, mangled);
     currentSubst_ = std::move(savedSubst);
 
-    // Declare ctor / init / fieldInit with substituted param types
     auto mk = [&](const std::string& n, llvm::FunctionType* ty) {
         return llvm::Function::Create(ty, llvm::Function::InternalLinkage, n, *module_);
     };
@@ -554,7 +571,6 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
             llvm::FunctionType::get(ptrTy(), ctorTys, false));
     }
 
-    // Generate specialized bodies under substitution
     specializeClassBodies(specialized);
     return &specialized;
 }
@@ -564,8 +580,6 @@ void Codegen::specializeClassBodies(ClassInfo& ci) {
     ci.bodiesDone = true;
 
     auto subst = buildSubst(ci.typeParams, ci.typeArgs);
-    // Generating specialized methods temporarily redirects the shared
-    // IRBuilder. Keep the caller's exact insertion point and codegen scope.
     auto savedIP = builder_->saveIP();
     auto* savedFn = currentFn_;
     auto* savedInfo = currentInfo_;
@@ -579,7 +593,6 @@ void Codegen::specializeClassBodies(ClassInfo& ci) {
 
     for (auto& [mname, mi] : ci.methods) {
         if (!mi.fn || !mi.decl || !mi.decl->body) continue;
-        // Parameter types for beginFunction must match specialized signature
         std::vector<Param> substParams;
         for (auto& p : mi.decl->params) {
             Param sp = p;
@@ -587,12 +600,10 @@ void Codegen::specializeClassBodies(ClassInfo& ci) {
             substParams.push_back(sp);
         }
         beginFunction(mi.fn, substParams, !mi.decl->isStatic);
-        // localTypes_ for params already set by beginFunction from substParams
         genStmt(mi.decl->body.get());
         endFunction(mi.fn);
     }
 
-    // fieldInit / init / ctor with substitution active
     genFieldInit(ci);
     genInit(ci);
     genCtorWrapper(ci);
@@ -628,7 +639,6 @@ Codegen::ClassInfo* Codegen::findClass(const std::string& name) {
 
 Codegen::ClassInfo* Codegen::classOfType(const Type& t) {
     if (t.name.empty()) return nullptr;
-    // Prefer specialized instance when typeArgs present
     if (!t.typeArgs.empty()) {
         if (ClassInfo* spec = getOrSpecializeClass(t.name, t.typeArgs))
             return spec;
@@ -651,7 +661,6 @@ static std::vector<FunctionDecl*> methodsOf(std::vector<DeclPtr>& members) {
     return out;
 }
 
-// Struct layout: [vtable ptr][base fields...][own fields...]
 void Codegen::buildLayout(ClassInfo& ci) {
     if (ci.layoutDone) return;
     ci.layoutDone = true;
@@ -691,7 +700,6 @@ Codegen::ClassInfo* Codegen::classWithField(const std::string& field) {
     return nullptr;
 }
 
-// Signature of `method` as seen from static type `cls` (class chain, then interfaces).
 FunctionDecl* Codegen::findSig(const std::string& cls, const std::string& method) {
     std::string cur = cls;
     int guard = 0;
@@ -729,9 +737,6 @@ FunctionDecl* Codegen::findSigAnywhere(const std::string& method) {
     return nullptr;
 }
 
-// Concrete implementation (with a body) of `method` for class `cls`, or null.
-// An abstract declaration never yields a function: this is what used to leave
-// an undefined `Animal_speak` symbol in the object file.
 llvm::Function* Codegen::findImpl(const std::string& cls, const std::string& method) {
     std::string cur = cls;
     int guard = 0;
@@ -829,7 +834,7 @@ bool Codegen::generate(CompilationUnit& unit) {
         }
     }
 
-    // 3. Layouts (base class first) — skip generic templates (specialized on demand)
+    // 3. Layouts (base class first) — skip generic templates
     for (auto& [name, ci] : classes_) {
         if (ci.isTemplate) continue;
         buildLayout(ci);
@@ -842,8 +847,6 @@ bool Codegen::generate(CompilationUnit& unit) {
     }
     for (auto& [name, fn] : freeFns_) {
         if (name == "main") continue;
-        // Do not emit a single unspecialized LLVM function for generic free functions.
-        // Specialized versions (identity_int, identity_string, ...) are created on demand.
         if (!fn->typeParams.empty()) continue;
         std::vector<llvm::Type*> tys;
         for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
@@ -866,7 +869,7 @@ bool Codegen::generate(CompilationUnit& unit) {
                                                           nullOf(ty), "nzg." + g->name);
     }
 
-    // 5. Vtables: one slot per method name; abstract / missing methods stay null
+    // 5. Vtables
     const unsigned nSlots = static_cast<unsigned>(slotNames_.size());
     auto* vtTy = llvm::ArrayType::get(ptrTy(), nSlots ? nSlots : 1);
     for (auto& [name, ci] : classes_) {
@@ -880,7 +883,7 @@ bool Codegen::generate(CompilationUnit& unit) {
                                              llvm::ConstantArray::get(vtTy, entries), name + "_vtable");
     }
 
-    // 6. Bodies (templates specialized on first use via getOrSpecializeClass)
+    // 6. Bodies
     for (auto& [name, ci] : classes_) {
         if (ci.isTemplate) continue;
         genClassBodies(ci);
@@ -903,7 +906,7 @@ void Codegen::declareClassFunctions(ClassInfo& ci) {
         return llvm::Function::Create(t, llvm::Function::ExternalLinkage, n, *module_);
     };
     for (auto& [mname, mi] : ci.methods) {
-        if (!mi.decl->body) continue;            // abstract / interface-style: no symbol
+        if (!mi.decl->body) continue;
         mi.fn = mk(ci.name + "_" + mname, methodType(mi.decl));
     }
     std::vector<llvm::Type*> initTys{ptrTy()};
@@ -926,7 +929,7 @@ void Codegen::beginFunction(llvm::Function* fn, const std::vector<Param>& params
     namedValues_.clear();
     localTypes_.clear();
     for (auto* g : globals_) {
-        if (currentInfo_ && currentInfo_->fields.count(g->name)) continue;   // field shadows global
+        if (currentInfo_ && currentInfo_->fields.count(g->name)) continue;
         namedValues_[g->name] = globalValues_[g->name];
         localTypes_[g->name] = g->type;
     }
@@ -979,7 +982,7 @@ void Codegen::genMain(FunctionDecl* mainFn) {
     functions_["main"] = llvmFn;
     currentInfo_ = nullptr;
     beginFunction(llvmFn, {}, false);
-    for (auto* g : globals_) {                       // initialised in declaration order
+    for (auto* g : globals_) {
         if (!g->initializer) continue;
         llvm::GlobalVariable* gv = globalValues_[g->name];
         llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
@@ -1009,7 +1012,6 @@ void Codegen::genClassBodies(ClassInfo& ci) {
     currentInfo_ = nullptr;
 }
 
-// void C_fieldinit(this): base defaults first, then this class's default values.
 void Codegen::genFieldInit(ClassInfo& ci) {
     beginFunction(ci.fieldInit, {}, true);
     if (!ci.base.empty()) {
@@ -1018,7 +1020,7 @@ void Codegen::genFieldInit(ClassInfo& ci) {
     }
     for (auto& fname : ci.ownFieldOrder) {
         auto& fi = ci.fields[fname];
-        llvm::Value* v = fi.init ? genExpr(fi.init) : nullOf(ci.elems[fi.index]);   // default: null
+        llvm::Value* v = fi.init ? genExpr(fi.init) : nullOf(ci.elems[fi.index]);
         llvm::Value* addr = fieldAddr(namedValues_["this"], &ci, fname, nullptr, nullptr);
         if (v && addr) builder_->CreateStore(coerceValue(v, ci.elems[fi.index]), addr);
     }
@@ -1031,7 +1033,6 @@ static bool isSuperCallStmt(Stmt* s, const std::string& base) {
     return e && e->kind == ExprKind::Construct && static_cast<ConstructExpr*>(e)->typeName == base;
 }
 
-// void C_init(this, params...): constructor body. `Base(args);` calls Base_init(this, args).
 void Codegen::genInit(ClassInfo& ci) {
     static const std::vector<Param> none;
     const std::vector<Param>& params = ci.ctor ? ci.ctor->params : none;
@@ -1045,7 +1046,7 @@ void Codegen::genInit(ClassInfo& ci) {
             if (isSuperCallStmt(st.get(), ci.base)) { explicitSuper = true; break; }
     }
     if (b && !explicitSuper && b->init->arg_size() == 1)
-        builder_->CreateCall(b->init, {self});   // implicit super()
+        builder_->CreateCall(b->init, {self});
 
     if (ci.ctor && ci.ctor->body) {
         inInit_ = true;
@@ -1055,7 +1056,6 @@ void Codegen::genInit(ClassInfo& ci) {
     endFunction(ci.init);
 }
 
-// ptr C_ctor(params...): allocate, zero, set vtable, default values, run constructor.
 void Codegen::genCtorWrapper(ClassInfo& ci) {
     static const std::vector<Param> none;
     const std::vector<Param>& params = ci.ctor ? ci.ctor->params : none;
@@ -1105,7 +1105,7 @@ void Codegen::genStmt(Stmt* s) {
 }
 
 void Codegen::genBlock(BlockStmt* b) {
-    auto savedValues = namedValues_;       // block scope: inner names must not leak out
+    auto savedValues = namedValues_;
     auto savedTypes = localTypes_;
     for (auto& st : b->statements) {
         if (builder_->GetInsertBlock()->getTerminator()) break;
@@ -1120,7 +1120,7 @@ void Codegen::genVarDecl(VarDeclStmt* v) {
     llvm::Value* init = nullptr;
     if (v->initializer && v->initializer->kind == ExprKind::ArrayLiteral) {
         auto* lit = static_cast<ArrayLiteralExpr*>(v->initializer.get());
-        if (type.kind == TypeKind::Unknown) {       // const a = [...];
+        if (type.kind == TypeKind::Unknown) {
             type = Type(TypeKind::Array);
             type.element = std::make_shared<Type>(
                 lit->elements.empty() ? Type(TypeKind::Int) : typeOf(lit->elements[0].get()));
@@ -1133,7 +1133,6 @@ void Codegen::genVarDecl(VarDeclStmt* v) {
     llvm::Type* ty = (type.kind == TypeKind::Unknown && init) ? init->getType() : toLLVMType(type);
     auto* alloca = createEntryBlockAlloca(currentFn_, ty, v->name);
     if (init) init = coerceValue(init, ty);
-    // Default value of every variable is null
     builder_->CreateStore(init ? init : nullOf(ty), alloca);
     namedValues_[v->name] = alloca;
     localTypes_[v->name] = type;
@@ -1144,7 +1143,7 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
     auto* condBB  = llvm::BasicBlock::Create(*context_, "do.cond", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "do.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
+    loopStack_.push_back({condBB, afterBB, tryDepth_});
     breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(bodyBB);
@@ -1162,7 +1161,6 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
     breakStack_.pop_back();
 }
 
-// switch: first matching case runs, then control leaves the switch (no fall-through).
 void Codegen::genSwitch(SwitchStmt* sw) {
     llvm::Value* cond = genExpr(sw->condition.get());
     auto* endBB = llvm::BasicBlock::Create(*context_, "switch.end", currentFn_);
@@ -1233,7 +1231,7 @@ void Codegen::genWhile(WhileStmt* w) {
     auto* bodyBB  = llvm::BasicBlock::Create(*context_, "while.body", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "while.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB, tryDepth_});  // continue → cond, break → after
+    loopStack_.push_back({condBB, afterBB, tryDepth_});
     breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(condBB);
@@ -1262,7 +1260,7 @@ void Codegen::genFor(ForStmt* f) {
     auto* incrBB  = llvm::BasicBlock::Create(*context_, "for.incr", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "for.after", currentFn_);
 
-    loopStack_.push_back({incrBB, afterBB, tryDepth_});  // continue → incr, break → after
+    loopStack_.push_back({incrBB, afterBB, tryDepth_});
     breakStack_.push_back({afterBB, tryDepth_});
 
     builder_->CreateBr(condBB);
@@ -1302,7 +1300,7 @@ void Codegen::emitTryEnds(int count) {
 
 void Codegen::genReturn(ReturnStmt* r) {
     llvm::Type* retTy = currentFn_->getReturnType();
-    llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;  // may throw: still inside try
+    llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;
     emitTryEnds(tryDepth_);
     if (currentFn_->getName() == "main") {
         rt("nz_threads_wait_all", {});
@@ -1340,13 +1338,11 @@ void Codegen::genTry(TryStmt* t) {
     const std::string triple = targetTriple_.empty() ? llvm::sys::getDefaultTargetTriple() : targetTriple_;
     const bool windows = llvm::Triple(triple).isOSWindows();
     std::vector<llvm::Type*> params{ptrTy()};
-    if (windows) params.push_back(ptrTy());    // 2nd arg NULL: no SEH unwinding
-    // mingw (bundled toolchain) and MSVC do not export the same symbol
+    if (windows) params.push_back(ptrTy());
     const char* setjmpName = llvm::Triple(triple).isWindowsGNUEnvironment() ? "__intrinsic_setjmpex" : "_setjmp";
     llvm::FunctionCallee setjmpFn = module_->getOrInsertFunction(
         setjmpName, llvm::FunctionType::get(intTy(), params, false));
     llvm::cast<llvm::Function>(setjmpFn.getCallee())->addFnAttr(llvm::Attribute::ReturnsTwice);
-    // Locals changed inside `try` must survive longjmp: keep them in memory.
     currentFn_->addFnAttr(llvm::Attribute::NoInline);
     currentFn_->addFnAttr(llvm::Attribute::OptimizeNone);
 
@@ -1357,7 +1353,6 @@ void Codegen::genTry(TryStmt* t) {
     llvm::Value* isTry = builder_->CreateICmpEQ(code, llvm::ConstantInt::get(intTy(), 0), "istry");
     builder_->CreateCondBr(isTry, tryBB, catchBB);
 
-    // --- try body ---
     builder_->SetInsertPoint(tryBB);
     ++tryDepth_;
     genStmt(t->body.get());
@@ -1367,15 +1362,12 @@ void Codegen::genTry(TryStmt* t) {
         builder_->CreateBr(afterBB);
     }
 
-    // --- catch body ---
     builder_->SetInsertPoint(catchBB);
-    // bind catch variable to the exception message (string)
     llvm::Value* msg = builder_->CreateCall(msgFn, {}, "exmsg");
     llvm::AllocaInst* slot = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName);
     builder_->CreateStore(msg, slot);
     namedValues_[t->catchName] = slot;
     localTypes_[t->catchName] = Type(TypeKind::String);
-    // pop frame after reading the message
     builder_->CreateCall(endFn, {});
     genStmt(t->catchBody.get());
     if (!builder_->GetInsertBlock()->getTerminator()) {
@@ -1389,11 +1381,10 @@ void Codegen::genThrow(ThrowStmt* t) {
     llvm::Value* msg = nullptr;
     if (t->value) {
         llvm::Value* v = genExpr(t->value.get());
-        // convert to string if needed
         if (v) {
             llvm::Type* ty = v->getType();
             if (ty->isPointerTy()) {
-                msg = v; // already i8* string
+                msg = v;
             } else if (isBoolTy(ty)) {
                 msg = toStringValue(v);
             } else if (ty->isIntegerTy()) {
@@ -1409,10 +1400,8 @@ void Codegen::genThrow(ThrowStmt* t) {
     }
     if (!msg) msg = getOrCreateString("(exception)");
     builder_->CreateCall(module_->getFunction("nz_throw"), {msg});
-    // unreachable after throw
     builder_->CreateUnreachable();
 }
-
 
 int Codegen::builtinBase(MemberExpr* m) {
     if (m->object->kind != ExprKind::Ident || static_cast<IdentExpr*>(m->object.get())->name != "Base" ||
@@ -1440,7 +1429,7 @@ FieldDecl* Codegen::staticConst(MemberExpr* m) {
 }
 
 // ------------------------------------------------------------
-// Static types (just enough to pick fields / methods)
+// Static types
 // ------------------------------------------------------------
 Type Codegen::typeOf(Expr* e) {
     if (!e) return Type();
@@ -1493,7 +1482,6 @@ Type Codegen::typeOf(Expr* e) {
                 if (!ot.name.empty()) {
                     if (FunctionDecl* sig = findSig(ot.name, m->member)) {
                         if (!ot.typeArgs.empty() && sig->returnType.kind == TypeKind::TypeParam) {
-                            // Substitute class type args (List<T> → T becomes concrete)
                             std::vector<std::string> tparams;
                             if (ot.name == "List") tparams = {"T"};
                             else if (ot.name == "Map") tparams = {"K", "V"};
@@ -1516,8 +1504,27 @@ Type Codegen::typeOf(Expr* e) {
                     if (FunctionDecl* sig = findSig(currentInfo_->name, fname)) return sig->returnType;
                 if (fname == "readLine") return Type(TypeKind::String);
                 if (fname == "parseInt") return Type(TypeKind::Int);
-                if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead"))
+                if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead" ||
+                    fname == "nzPathNormalize" || fname == "nzPathJoin" || fname == "nzPathParent" ||
+                    fname == "nzPathFileName" || fname == "nzPathCwd" || fname == "nzPathAbsolute" ||
+                    fname == "nzPathHome" || fname == "nzPathTempDir" ||
+                    fname == "nzProcLastStdout" || fname == "nzProcLastStderr" ||
+                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv"))
                     return Type(TypeKind::String);
+                if (!freeFns_.count(fname) && (fname == "nzPathIsAbsolute" || fname == "nzPathIsFile" ||
+                    fname == "nzPathIsDir" || fname == "nzPathMkdir" || fname == "nzPathRemove" ||
+                    fname == "nzPathCopy" || fname == "nzPathRename" ||
+                    fname == "nzProcIsRunning" || fname == "nzProcKill" || fname == "nzProcSetEnv"))
+                    return Type(TypeKind::Bool);
+                if (!freeFns_.count(fname) && (fname == "nzProcSpawn" || fname == "nzProcWait" ||
+                    fname == "nzProcExec" || fname == "nzProcCurrentPid" ||
+                    fname == "nzHttpListen" || fname == "nzHttpAccept"))
+                    return Type(TypeKind::Int);
+                if (!freeFns_.count(fname) && fname == "nzPathListDir") {
+                    Type arr(TypeKind::Array);
+                    arr.element = std::make_shared<Type>(Type(TypeKind::String));
+                    return arr;
+                }
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
                 if (it != freeFns_.end()) {
                     FunctionDecl* gfn = it->second;
@@ -1526,7 +1533,6 @@ Type Codegen::typeOf(Expr* e) {
                             (gfn->returnType.typeArgs.empty() && !gfn->returnType.name.empty() &&
                              std::find(gfn->typeParams.begin(), gfn->typeParams.end(), gfn->returnType.name) != gfn->typeParams.end());
                         if (retIsTP) {
-                            // Infer T from first argument that is typed with the same type param
                             for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
                                 const Type& pt = gfn->params[i].type;
                                 const bool paramIsTP = pt.kind == TypeKind::TypeParam ||
@@ -1605,9 +1611,6 @@ llvm::Value* Codegen::arrayPush(llvm::Value* arr, llvm::Value* v, const Type& el
     return rt("nz_int_array_push", {arr, coerceValue(coerceValue(v, want), intTy())});
 }
 
-// kind: elemKindOf() of the declared type, -1 when unknown (deduced from the elements)
-// declElem: declared element type (int[][] -> int[]), so nested literals such as [[1, 2], []] get the
-// right storage kind even when empty.
 llvm::Value* Codegen::genArrayLiteral(ArrayLiteralExpr* lit, int kind, const Type* declElem) {
     std::vector<llvm::Value*> elems;
     Type elem;
@@ -1674,7 +1677,7 @@ static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
         char ch = s[i];
         if (ch == '\\' && i + 1 < s.size()) {
             char n = s[++i];
-            if (depth > 0) {                       // inside {expr}: \" and \' are plain quotes
+            if (depth > 0) {
                 if (n != '"' && n != '\'') cur.push_back('\\');
                 cur.push_back(n);
                 continue;
@@ -1703,7 +1706,6 @@ static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
             } else cur.push_back(ch);
         }
     }
-    // Unterminated `{...` (including a lone "{") is kept as literal text.
     if (!cur.empty() || depth > 0) parts.push_back({false, (depth ? "{" : "") + cur});
     return parts;
 }
@@ -1733,7 +1735,6 @@ llvm::Value* Codegen::toStringValue(llvm::Value* v) {
     return nullptr;
 }
 
-// Parse NZ integer lexemes: 42, 1010b (binary), 1234o (octal), FA21h (hexadecimal) - see IntLiteral.hpp
 static long long parseNzIntLiteral(const std::string& s) {
     unsigned long long v = 0;
     int base = 10;
@@ -1757,14 +1758,13 @@ llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
                 if (!isExpr) {
                     piece = getOrCreateString(text);
                 } else {
-                    // `{expr}`: any expression (name, field, this.x, a.b, call...)
                     std::string src = text;
                     ExprPtr ex;
                     try {
                         Lexer lx(src);
                         Parser ps(lx);
                         ex = ps.parseExpression();
-                        if (!ps.atEnd()) ex = nullptr;   // e.g. JSON text, not an expression
+                        if (!ps.atEnd()) ex = nullptr;
                     } catch (...) { ex = nullptr; }
                     llvm::Value* v = ex ? genExpr(ex.get()) : nullptr;
                     piece = v ? stringify(ex.get(), v) : nullptr;
@@ -1790,7 +1790,6 @@ llvm::Value* Codegen::genIdent(IdentExpr* id) {
             return builder_->CreateLoad(gv->getValueType(), gv, id->name);
         return it->second;
     }
-    // Implicit `this.field`
     if (currentInfo_ && namedValues_.count("this")) {
         llvm::Type* fty = nullptr;
         if (llvm::Value* addr = fieldAddr(namedValues_["this"], currentInfo_, id->name, nullptr, &fty))
@@ -1891,7 +1890,6 @@ void Codegen::storeLValue(const LValue& lv, llvm::Value* v) {
 llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R) {
     if (!L || !R) return nullptr;
 
-    // String concatenation: "a" + "b", "n = " + 3
     if (op == TokenType::Plus && (L->getType()->isPointerTy() || R->getType()->isPointerTy())) {
         llvm::Value* a = toStringValue(L);
         llvm::Value* b = toStringValue(R);
@@ -1899,7 +1897,6 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
     }
 
     const bool equality = op == TokenType::EqEq || op == TokenType::NotEq;
-    // `x == null` with x int / double / bool
     if (llvm::isa<llvm::ConstantPointerNull>(L) && !R->getType()->isPointerTy())
         L = nullOf(R->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : R->getType());
     if (llvm::isa<llvm::ConstantPointerNull>(R) && !L->getType()->isPointerTy())
@@ -1916,7 +1913,7 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
         }
     }
 
-    if (equality && L->getType()->isDoubleTy()) {       // null == null must be true
+    if (equality && L->getType()->isDoubleTy()) {
         llvm::Value* eq = builder_->CreateOr(builder_->CreateFCmpOEQ(L, R),
                                              builder_->CreateAnd(isNullValue(L), isNullValue(R)));
         return op == TokenType::EqEq ? eq : builder_->CreateNot(eq);
@@ -1925,7 +1922,6 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
     const bool isFP = L->getType()->isFloatingPointTy();
     if (!isFP && (op == TokenType::Slash || op == TokenType::Percent) && L->getType()->isIntegerTy(32)) {
         builder_->CreateCall(module_->getFunction("nz_check_divisor"), {R});
-        // INT_MIN / -1 traps on x86: do the operation on 64 bits
         auto* i64 = llvm::Type::getInt64Ty(*context_);
         llvm::Value* a = builder_->CreateSExt(L, i64);
         llvm::Value* b = builder_->CreateSExt(R, i64);
@@ -1950,7 +1946,6 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
                 case TokenType::BitAnd: return builder_->CreateAnd(L, R, "band");
                 case TokenType::BitXor: return builder_->CreateXor(L, R, "bxor");
                 default: {
-                    // Java semantics: the shift count is taken modulo the bit width (avoids poison values)
                     llvm::Value* cnt = builder_->CreateAnd(R, llvm::ConstantInt::get(R->getType(), L->getType()->getIntegerBitWidth() - 1), "shcnt");
                     return op == TokenType::Shl ? builder_->CreateShl(L, cnt, "shl") : builder_->CreateAShr(L, cnt, "shr");
                 }
@@ -2111,7 +2106,6 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
         rhs = genExpr(a->value.get());
     if (!rhs) return nullptr;
 
-    // Compound assigns: read, combine, write back (the parser keeps the operator token)
     TokenType bop = TokenType::Assign;
     switch (a->location.type) {
         case TokenType::PlusEq:    bop = TokenType::Plus;    break;
@@ -2136,16 +2130,9 @@ llvm::Value* Codegen::genAssign(AssignExpr* a) {
     return rhs;
 }
 
-// Virtual dispatch: obj -> vtable (slot 0) -> function pointer for this method name.
 llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
                                       std::vector<Expr*> argExprs) {
-    // When the receiver is a generic instantiation (List<int>, Map<string,int>),
-    // substitute TypeParams in the method signature so argument/return LLVM types
-    // match the concrete values being passed.
     std::unordered_map<std::string, Type> subst;
-    // Caller should pass object type via a future overload; for now we still use
-    // the erased methodType (ptr) and rely on coerceValue boxing. The free-function
-    // path is fully specialized.
     std::vector<llvm::Value*> args{obj};
     for (size_t i = 0; i < sig->params.size(); ++i) {
         llvm::Value* v = nullptr;
@@ -2156,7 +2143,7 @@ llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const
         llvm::Type* pt = toLLVMType(ptType);
         args.push_back(v ? coerceValue(v, pt) : nullOf(pt));
     }
-    for (size_t i = sig->params.size(); i < argExprs.size(); ++i) genExpr(argExprs[i]);  // extra args: evaluate only
+    for (size_t i = sig->params.size(); i < argExprs.size(); ++i) genExpr(argExprs[i]);
 
     llvm::FunctionType* fty = methodType(sig);
     unsigned slot = slotIndex_[method];
@@ -2199,7 +2186,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return text ? rt("nz_write", {text}) : nullptr;
         }
         if (id->name == "nzNow" && c->args.empty()) return rt("nz_now", {});
-        // Free builtin: toString(int) / toString(double) / toString(bool)
         if (id->name == "toString" && c->args.size() == 1 && !functions_.count("toString")) {
             FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
             if (!own || own->params.size() != 1) {
@@ -2207,7 +2193,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return v ? rt("nz_str_or_null", {stringify(c->args[0].get(), v)}) : getOrCreateString("null");
             }
         }
-        // toString(int, Base.Xxx)
         if (id->name == "toString" && c->args.size() == 2 && !functions_.count("toString")) {
             FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
             if (!own || own->params.size() != 2) {
@@ -2222,7 +2207,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return builder_->CreateCall(module_->getFunction("nz_int_to_base"), {v, base}, "radix");
             }
         }
-        // Natives used by lib/io.nz
+        // Natives used by lib/io.nz & lib/nz/io.nz
         if (id->name == "nzFileWrite" && c->args.size() == 3) {
             llvm::Value* p = genExpr(c->args[0].get());
             llvm::Value* t = genExpr(c->args[1].get());
@@ -2230,8 +2215,8 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return builder_->CreateCall(module_->getFunction("nz_file_write"), {p, t, m});
         }
         if ((id->name == "nzFileRead" || id->name == "nzFileExists") && c->args.size() == 1) {
-            const char* rt = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
-            return builder_->CreateCall(module_->getFunction(rt), {genExpr(c->args[0].get())});
+            const char* rtName = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
+            return builder_->CreateCall(module_->getFunction(rtName), {genExpr(c->args[0].get())});
         }
         if (id->name == "nzFileWriteBytes" && c->args.size() == 3) {
             llvm::Value* p = genExpr(c->args[0].get());
@@ -2255,6 +2240,90 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return builder_->CreateCall(module_->getFunction("nz_from_char_code"),
                 {coerceValue(genExpr(c->args[0].get()), intTy())}, "fcode");
         }
+
+        // Path natives
+        if (id->name == "nzPathNormalize" && c->args.size() == 1)
+            return rt("nz_path_normalize", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathJoin" && c->args.size() == 2)
+            return rt("nz_path_join", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                        coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathParent" && c->args.size() == 1)
+            return rt("nz_path_parent", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathFileName" && c->args.size() == 1)
+            return rt("nz_path_filename", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsAbsolute" && c->args.size() == 1)
+            return rt("nz_path_is_absolute", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsFile" && c->args.size() == 1)
+            return rt("nz_path_is_file", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsDir" && c->args.size() == 1)
+            return rt("nz_path_is_dir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathMkdir" && c->args.size() == 2)
+            return rt("nz_path_mkdir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzPathRemove" && c->args.size() == 2)
+            return rt("nz_path_remove", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzPathListDir" && c->args.size() == 1)
+            return rt("nz_path_list_dir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathCwd" && c->args.empty())
+            return rt("nz_path_cwd", {});
+        if (id->name == "nzPathAbsolute" && c->args.size() == 1)
+            return rt("nz_path_absolute", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathCopy" && c->args.size() == 2)
+            return rt("nz_path_copy", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                       coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathRename" && c->args.size() == 2)
+            return rt("nz_path_rename", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathHome" && c->args.empty())
+            return rt("nz_path_home", {});
+        if (id->name == "nzPathTempDir" && c->args.empty())
+            return rt("nz_path_temp_dir", {});
+
+        // Process natives
+        if (id->name == "nzProcSpawn" && c->args.size() == 3)
+            return rt("nz_proc_spawn", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                        coerceValue(genExpr(c->args[1].get()), ptrTy()),
+                                        coerceValue(genExpr(c->args[2].get()), i8PtrTy())});
+        if (id->name == "nzProcIsRunning" && c->args.size() == 1)
+            return rt("nz_proc_is_running", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcWait" && c->args.size() == 1)
+            return rt("nz_proc_wait", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcKill" && c->args.size() == 1)
+            return rt("nz_proc_kill", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcExec" && c->args.size() == 3)
+            return rt("nz_proc_exec", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                       coerceValue(genExpr(c->args[1].get()), ptrTy()),
+                                       coerceValue(genExpr(c->args[2].get()), i8PtrTy())});
+        if (id->name == "nzProcLastStdout" && c->args.empty())
+            return rt("nz_proc_last_stdout", {});
+        if (id->name == "nzProcLastStderr" && c->args.empty())
+            return rt("nz_proc_last_stderr", {});
+        if (id->name == "nzProcGetEnv" && c->args.size() == 1)
+            return rt("nz_proc_get_env", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzProcSetEnv" && c->args.size() == 2)
+            return rt("nz_proc_set_env", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                          coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzProcCurrentPid" && c->args.empty())
+            return rt("nz_proc_current_pid", {});
+
+        // HTTP socket natives
+        if (id->name == "nzHttpListen" && c->args.size() == 2)
+            return rt("nz_http_listen", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzHttpAccept" && c->args.size() == 1)
+            return rt("nz_http_accept", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzHttpPeerAddr" && c->args.size() == 1)
+            return rt("nz_http_peer_addr", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzHttpRecv" && c->args.size() == 2)
+            return rt("nz_http_recv", {coerceValue(genExpr(c->args[0].get()), intTy()),
+                                       coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzHttpSend" && c->args.size() == 2)
+            return rt("nz_http_send", {coerceValue(genExpr(c->args[0].get()), intTy()),
+                                       coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzHttpClose" && c->args.size() == 1)
+            return rt("nz_http_close", {coerceValue(genExpr(c->args[0].get()), intTy())});
+
         // Console input and strict integer parsing.
         if (id->name == "readLine" && c->args.empty())
             return builder_->CreateCall(module_->getFunction("nz_read_line"), {}, "line");
@@ -2270,12 +2339,10 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return builder_->CreateCall(module_->getFunction("nz_parse_double"),
                                         {coerceValue(s, i8PtrTy())}, "pdbl");
         }
-        // Static method of the current class (or a base) called without qualification
         if (currentInfo_ && !functions_.count(id->name) && !namedValues_.count(id->name)) {
             if (MethodInfo* sm = findStaticMethod(currentInfo_, id->name))
                 return emitStaticCall(sm, c);
         }
-        // Method of the current class called without `this.`
         if (currentInfo_ && namedValues_.count("this") && !functions_.count(id->name)) {
             if (FunctionDecl* sig = findSig(currentInfo_->name, id->name); sig && !sig->isStatic) {
                 std::vector<Expr*> as;
@@ -2289,7 +2356,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         auto* mem = static_cast<MemberExpr*>(c->callee.get());
         const std::string& method = mem->member;
 
-        // Built-in Thread / Lock
         if (mem->object->kind == ExprKind::Ident && static_cast<IdentExpr*>(mem->object.get())->name == "Thread" &&
             !namedValues_.count("Thread") && !findClass("Thread")) {
             if (method == "sleep" && c->args.size() == 1)
@@ -2312,10 +2378,8 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
         }
 
-        // Static call:  ClassName.method(...)
         if (mem->object->kind == ExprKind::Ident) {
             auto* oid = static_cast<IdentExpr*>(mem->object.get());
-            // Built-in Math.random* / Math.seed → runtime LCG
             if (oid->name == "Math") {
                 if (method == "seed" && c->args.size() >= 1) {
                     llvm::Value* s = coerceValue(genExpr(c->args[0].get()), intTy());
@@ -2342,7 +2406,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         }
 
         Type ot = typeOf(mem->object.get());
-        // Prefer specialized class (List_int) when typeArgs present
         ClassInfo* otCi = classOfType(ot);
         const bool userType = otCi || (!ot.name.empty() && ifaces_.count(ot.name));
 
@@ -2354,7 +2417,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             if (sig && !sig->isStatic) {
                 llvm::Value* obj = genExpr(mem->object.get());
                 if (obj) {
-                    // Direct call into specialized method when available
                     if (otCi && !otCi->isTemplate) {
                         auto mit = otCi->methods.find(method);
                         if (mit != otCi->methods.end() && mit->second.fn) {
@@ -2381,7 +2443,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
         }
 
-        // Built-in String / Int / Double static helpers: String.valueOf, Int.toHexString, …
         if (mem->object->kind == ExprKind::Ident) {
             auto* oid = static_cast<IdentExpr*>(mem->object.get());
             const std::string& cls = oid->name;
@@ -2413,11 +2474,9 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
         }
 
-        // Built-in array methods
         llvm::Value* obj = genExpr(mem->object.get());
         const int strArr = arrayElemIsString(ot);
 
-        // String instance methods: s.startsWith(...), s.substring(...), …
         const bool isStr = (ot.kind == TypeKind::String) ||
                            (obj && obj->getType()->isPointerTy() && ot.kind != TypeKind::Array &&
                             ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct);
@@ -2510,14 +2569,11 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         return obj ? obj : llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
     }
 
-    // Generic free-function call: specialize on demand (identity_int, identity_string, …)
     if (c->callee->kind == ExprKind::Ident) {
         auto* id = static_cast<IdentExpr*>(c->callee.get());
         auto fit = freeFns_.find(id->name);
         if (fit != freeFns_.end() && !fit->second->typeParams.empty()) {
             FunctionDecl* gfn = fit->second;
-            // Infer type parameters recursively. This supports signatures such as
-            // identity<T>(T), first<T>(List<T>), and array/nested generic parameters.
             std::unordered_map<std::string, Type> inferred;
             const auto& tps = gfn->typeParams;
             auto isTypeParamRef = [&](const Type& t) -> bool {
@@ -2630,7 +2686,6 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
         return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj}, "empty");
     }
 
-    // Unknown static type: fall back to the first class that declares such a field
     if (!ci) {
         if (ClassInfo* any = classWithField(m->member)) {
             llvm::Type* fty = nullptr;
@@ -2643,12 +2698,9 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
 
 llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
     ClassInfo* ci = findClass(n->typeName);
-    // Monomorphize generic class: List<int>() → List_int
     if (ci && (!n->typeArgs.empty() || (ci->isTemplate && !ci->typeParams.empty()))) {
         std::vector<Type> args = n->typeArgs;
-        if (args.empty() && !ci->typeParams.empty()) {
-            // No explicit args — leave as template (should not happen for valid code)
-        } else {
+        if (!args.empty() || ci->typeParams.empty()) {
             ci = getOrSpecializeClass(n->typeName, args);
         }
     }
@@ -2659,7 +2711,6 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
         return builder_->CreateCall(mallocFn_, {size}, "newobj");
     }
     if (!ci->ctorFn) {
-        // Template without specialization yet
         llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
         return builder_->CreateCall(mallocFn_, {size}, "newobj");
     }
@@ -2678,7 +2729,6 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
         return args;
     };
 
-    // `Base(args);` inside a constructor = call to the super constructor
     if (inInit_ && currentInfo_ && currentInfo_->base == n->typeName && namedValues_.count("this")) {
         std::vector<llvm::Value*> args{namedValues_["this"]};
         for (auto* a : buildArgs(ci->init, 1)) args.push_back(a);
@@ -2693,7 +2743,6 @@ bool Codegen::isBuiltinClass(const std::string& n, const char* which) {
     return n == which && !findClass(n);
 }
 
-// Thread(function, args...): the arguments are evaluated now and copied for the new thread.
 llvm::Value* Codegen::genThread(ConstructExpr* n) {
     FunctionDecl* decl = nullptr;
     if (!n->args.empty() && n->args[0]->kind == ExprKind::Ident) {
@@ -2711,7 +2760,7 @@ llvm::Value* Codegen::genThread(ConstructExpr* n) {
     auto* envTy = llvm::StructType::get(*context_, tys);
 
     llvm::Function*& tramp = trampolines_[decl->name];
-    if (!tramp) {                                       // void tramp(env): unpack and call
+    if (!tramp) {
         auto saved = builder_->saveIP();
         tramp = llvm::Function::Create(llvm::FunctionType::get(voidTy(), {ptrTy()}, false),
                                        llvm::Function::InternalLinkage, "__nz_thread_" + decl->name, *module_);
@@ -2785,7 +2834,6 @@ llvm::Value* Codegen::genTernary(TernaryExpr* t) {
     }
 
     if (!phiTy) return nullptr;
-    // `cond ? 1 : null`
     if (phiTy->isPointerTy() && thenV && elseV && thenV->getType() != elseV->getType())
         phiTy = thenV->getType()->isPointerTy() ? elseV->getType() : thenV->getType();
 

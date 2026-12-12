@@ -218,7 +218,23 @@ void SemanticAnalyzer::checkArguments(const std::string& what, const std::vector
     }
     for (size_t i = 0; i < args.size(); ++i) {
         Type pt = params[i].type;
-        if (pt.kind == TypeKind::Class && !pt.name.empty()) continue;     // class parameters: skipped (subtyping)
+        // Skip rigid checks for open type parameters and class-typed formals:
+        // - TypeParam (T): inferred at the call site by inferGenericCallType / codegen.
+        // - Class / Generic with type args that still mention type parameters: same.
+        // - Plain Class name without type args: historical subtyping skip.
+        if (pt.kind == TypeKind::TypeParam) continue;
+        if (pt.kind == TypeKind::Class && !pt.name.empty() && pt.typeArgs.empty()) continue;
+        if (pt.kind == TypeKind::Generic || !pt.typeArgs.empty()) {
+            // If any nested argument is still a type parameter, leave checking to inference.
+            bool open = false;
+            std::function<void(const Type&)> scan = [&](const Type& t) {
+                if (t.kind == TypeKind::TypeParam) { open = true; return; }
+                if (t.kind == TypeKind::Array && t.element) scan(*t.element);
+                for (const auto& a : t.typeArgs) scan(a);
+            };
+            scan(pt);
+            if (open) continue;
+        }
         Type at = typeOf(args[i].get());
         if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown) continue;
         if (!isAssignable(pt, at))
