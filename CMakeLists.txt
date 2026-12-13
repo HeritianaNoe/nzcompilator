@@ -67,7 +67,10 @@ add_library(nz_core
     src/Symbol.cpp
     src/SemanticAnalyzer.cpp
     src/Codegen.cpp
-    # src/CodegenGenerics.cpp  # future split
+    src/CodegenGenerics.cpp
+    src/CodegenClass.cpp
+    src/CodegenStmt.cpp
+    src/CodegenExpr.cpp
 )
 target_include_directories(nz_core PUBLIC include)
 target_link_libraries(nz_core PUBLIC ${NZ_LLVM_LIBS})

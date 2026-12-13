@@ -1,29 +1,59 @@
-# Repair 2026-12-13 — Nested generics infinite recursion (segfault)
+# Repair 2026-12-13 — Nested generics + structure split
 
-## Root cause
-In `Codegen::getOrSpecializeClass`, after specializing a nested generic
-argument (e.g. the inner `List<int>` of `List<List<int>>`), the code still
-copied the original `typeArgs` onto the concrete Class type:
+## 1. Critical bugfix: nested generics infinite recursion
 
-    Type ct(TypeKind::Class, nested->name);  // name = "List_int"
-    ct.typeArgs = a.typeArgs;                // still [int]
+### Symptom
+- Linux / macOS: Segmentation fault while running examples (stack overflow).
+- Windows: `compile failed: generics`.
 
-Later, `classOfType` / another specialization saw `List_int<int>` and
-produced `List_int_int`, then `List_int_int_int`, ... until stack overflow
-(segfault on Linux/macOS, compile failure on Windows for the generics example).
+### Root cause
+In `Codegen::getOrSpecializeClass`, after specializing a nested argument
+(e.g. inner `List<int>` of `List<List<int>>`), the code still copied the
+original `typeArgs` onto the concrete Class type:
 
-## Fix
-Only retain `typeArgs` when specialization failed (`!nested`):
+```cpp
+Type ct(TypeKind::Class, nested->name);  // "List_int"
+ct.typeArgs = a.typeArgs;                // still [int]
+```
 
-    if (!nested) ct.typeArgs = a.typeArgs;
+Later passes saw `List_int<int>` and produced `List_int_int`, then
+`List_int_int_int`, … until stack overflow.
 
-Same change for array element types.
+### Fix (structure, not a patch)
+Only keep `typeArgs` when specialization failed:
 
-## Structure
-Large files remain candidates for further modularization:
-- src/Codegen.cpp (~2900 lines) → future CodegenExpr / CodegenStmt / CodegenClass / CodegenGenerics
-- src/SemanticAnalyzer.cpp (~1800 lines)
-- runtime/nz_runtime.c (~2000 lines)
+```cpp
+if (!nested) ct.typeArgs = a.typeArgs;
+```
 
-The critical correctness fix above is applied; splitting can proceed incrementally
-without changing behaviour.
+Same change for array element types. Applied in `src/CodegenGenerics.cpp`
+(extracted from the former monolithic Codegen.cpp).
+
+## 2. File structure split (maintainability)
+
+`src/Codegen.cpp` was ~2913 lines. It is now split into focused units:
+
+| File                    | Responsibility                          | ~lines |
+|-------------------------|-----------------------------------------|--------|
+| `Codegen.cpp`           | Core: types, helpers, emitIR/Object     | ~410   |
+| `CodegenGenerics.cpp`   | Monomorphization / specialization       | ~305   |
+| `CodegenClass.cpp`      | Class layout, generate(), ctors, methods| ~475   |
+| `CodegenStmt.cpp`       | Statement generation                    | ~375   |
+| `CodegenExpr.cpp`       | Expression generation                   | ~1450  |
+
+`CMakeLists.txt` updated: all five files are listed in `nz_core`.
+
+Shared helpers `elemKindOf` / `arrayElemIsString` are now static members of
+`Codegen` (declared in `Codegen.hpp`, defined in `Codegen.cpp`).
+
+## 3. Not yet split (next steps)
+
+- `SemanticAnalyzer.cpp` (~1830 lines) — candidate for SemanticTypes /
+  SemanticGenerics / SemanticCheck.
+- `runtime/nz_runtime.c` (~2020 lines) — candidate for runtime_file.c,
+  runtime_string.c, runtime_array.c, etc.
+
+## Validation
+Rebuild with the usual CI matrix (Windows / Linux / macOS Intel+ARM).
+The generics example and nested `List<List<int>>` must pass without
+segfault or "cannot infer" diagnostics.

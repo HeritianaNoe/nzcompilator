@@ -256,6 +256,11 @@ private:
     void specializeClassBodies(ClassInfo& ci);
     llvm::FunctionType* methodTypeSubst(FunctionDecl* fd, const std::unordered_map<std::string, Type>& subst);
     Type resolveType(const Type& t);  // apply currentSubst_ if active
+
+    // Element kind helpers (shared by Class / Stmt / Expr)
+    static int elemKindOf(const Type& e);
+    static int arrayElemIsString(const Type& t);
 };
+
 
 } // namespace nz

@@ -1,0 +1,1448 @@
+#include "Codegen.hpp"
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/DerivedTypes.h>
+#include <llvm/IR/GlobalVariable.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/Support/TargetSelect.h>
+#include <llvm/Target/TargetMachine.h>
+#include <llvm/MC/TargetRegistry.h>
+#include <llvm/Support/CodeGen.h>
+#include <llvm/TargetParser/Host.h>
+#include <llvm/TargetParser/Triple.h>
+#include <llvm/IR/LegacyPassManager.h>
+#include "IntLiteral.hpp"
+#include <iostream>
+#include <functional>
+#include <algorithm>
+#include <system_error>
+#include <set>
+
+namespace nz {
+
+Type Codegen::typeOf(Expr* e) {
+    if (!e) return Type();
+    switch (e->kind) {
+        case ExprKind::Literal: {
+            switch (static_cast<LiteralExpr*>(e)->litKind) {
+                case LiteralExpr::LitKind::Int:    return Type(TypeKind::Int);
+                case LiteralExpr::LitKind::Double: return Type(TypeKind::Double);
+                case LiteralExpr::LitKind::Bool:   return Type(TypeKind::Bool);
+                case LiteralExpr::LitKind::String: return Type(TypeKind::String);
+                case LiteralExpr::LitKind::Null:   return Type(TypeKind::Null);
+            }
+            return Type();
+        }
+        case ExprKind::Ident: {
+            auto* id = static_cast<IdentExpr*>(e);
+            auto it = localTypes_.find(id->name);
+            if (it != localTypes_.end()) return it->second;
+            if (currentInfo_ && namedValues_.count("this")) {
+                auto f = currentInfo_->fields.find(id->name);
+                if (f != currentInfo_->fields.end()) return f->second.type;
+            }
+            return Type();
+        }
+        case ExprKind::This:
+            return currentInfo_ ? Type(TypeKind::Class, currentInfo_->name) : Type();
+        case ExprKind::Member: {
+            auto* m = static_cast<MemberExpr*>(e);
+            if (builtinBase(m)) return Type(TypeKind::Int);
+            if (FieldDecl* sc = staticConst(m)) return sc->type;
+            Type ot = typeOf(m->object.get());
+            if (ClassInfo* ci = classOfType(ot)) {
+                auto f = ci->fields.find(m->member);
+                if (f != ci->fields.end()) return f->second.type;
+            }
+            if (m->member == "length") return Type(TypeKind::Int);
+            if (m->member == "isEmpty") return Type(TypeKind::Bool);
+            return Type();
+        }
+        case ExprKind::Call: {
+            auto* c = static_cast<CallExpr*>(e);
+            if (c->callee->kind == ExprKind::Member) {
+                auto* m = static_cast<MemberExpr*>(c->callee.get());
+                Type ot = typeOf(m->object.get());
+                if (ot.kind == TypeKind::Array && ot.element && m->member == "pop") return *ot.element;
+                if (m->member == "isAlive" && isBuiltinClass(ot.name, "Thread")) return Type(TypeKind::Bool);
+                if (ot.name.empty() && m->object->kind == ExprKind::Ident &&
+                    findClass(static_cast<IdentExpr*>(m->object.get())->name))
+                    ot.name = static_cast<IdentExpr*>(m->object.get())->name;
+                if (!ot.name.empty()) {
+                    if (FunctionDecl* sig = findSig(ot.name, m->member)) {
+                        if (!ot.typeArgs.empty() && sig->returnType.kind == TypeKind::TypeParam) {
+                            std::vector<std::string> tparams;
+                            if (ot.name == "List") tparams = {"T"};
+                            else if (ot.name == "Map") tparams = {"K", "V"};
+                            auto subst = buildSubst(tparams, ot.typeArgs);
+                            return substituteType(sig->returnType, subst);
+                        }
+                        return sig->returnType;
+                    }
+                }
+                if (m->member == "length") return Type(TypeKind::Int);
+                if (m->member == "isEmpty") return Type(TypeKind::Bool);
+                if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
+                    m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString")
+                    return Type(TypeKind::String);
+                return Type();
+            }
+            if (c->callee->kind == ExprKind::Ident) {
+                const std::string& fname = static_cast<IdentExpr*>(c->callee.get())->name;
+                if (currentInfo_)
+                    if (FunctionDecl* sig = findSig(currentInfo_->name, fname)) return sig->returnType;
+                if (fname == "readLine") return Type(TypeKind::String);
+                if (fname == "parseInt") return Type(TypeKind::Int);
+                if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead" ||
+                    fname == "nzPathNormalize" || fname == "nzPathJoin" || fname == "nzPathParent" ||
+                    fname == "nzPathFileName" || fname == "nzPathCwd" || fname == "nzPathAbsolute" ||
+                    fname == "nzPathHome" || fname == "nzPathTempDir" ||
+                    fname == "nzProcLastStdout" || fname == "nzProcLastStderr" ||
+                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv"))
+                    return Type(TypeKind::String);
+                if (!freeFns_.count(fname) && (fname == "nzPathIsAbsolute" || fname == "nzPathIsFile" ||
+                    fname == "nzPathIsDir" || fname == "nzPathMkdir" || fname == "nzPathRemove" ||
+                    fname == "nzPathCopy" || fname == "nzPathRename" ||
+                    fname == "nzProcIsRunning" || fname == "nzProcKill" || fname == "nzProcSetEnv"))
+                    return Type(TypeKind::Bool);
+                if (!freeFns_.count(fname) && (fname == "nzProcSpawn" || fname == "nzProcWait" ||
+                    fname == "nzProcExec" || fname == "nzProcCurrentPid" ||
+                    fname == "nzHttpListen" || fname == "nzHttpAccept"))
+                    return Type(TypeKind::Int);
+                if (!freeFns_.count(fname) && fname == "nzPathListDir") {
+                    Type arr(TypeKind::Array);
+                    arr.element = std::make_shared<Type>(Type(TypeKind::String));
+                    return arr;
+                }
+                auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
+                if (it != freeFns_.end()) {
+                    FunctionDecl* gfn = it->second;
+                    if (!gfn->typeParams.empty()) {
+                        const bool retIsTP = gfn->returnType.kind == TypeKind::TypeParam ||
+                            (gfn->returnType.typeArgs.empty() && !gfn->returnType.name.empty() &&
+                             std::find(gfn->typeParams.begin(), gfn->typeParams.end(), gfn->returnType.name) != gfn->typeParams.end());
+                        if (retIsTP) {
+                            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                                const Type& pt = gfn->params[i].type;
+                                const bool paramIsTP = pt.kind == TypeKind::TypeParam ||
+                                    (pt.typeArgs.empty() && !pt.name.empty() &&
+                                     std::find(gfn->typeParams.begin(), gfn->typeParams.end(), pt.name) != gfn->typeParams.end());
+                                if (paramIsTP && pt.name == gfn->returnType.name) {
+                                    Type at = typeOf(c->args[i].get());
+                                    if (at.kind != TypeKind::Unknown) return at;
+                                }
+                            }
+                        }
+                    }
+                    return gfn->returnType;
+                }
+            }
+            return Type();
+        }
+        case ExprKind::Construct: {
+            auto* n = static_cast<ConstructExpr*>(e);
+            Type t(TypeKind::Class, n->typeName);
+            t.typeArgs = n->typeArgs;
+            return t;
+        }
+        case ExprKind::Index: {
+            Type ot = typeOf(static_cast<IndexExpr*>(e)->object.get());
+            if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
+            return Type();
+        }
+        case ExprKind::ArrayLiteral: {
+            auto* al = static_cast<ArrayLiteralExpr*>(e);
+            Type arr(TypeKind::Array);
+            arr.element = std::make_shared<Type>(al->elements.empty() ? Type(TypeKind::Int) : typeOf(al->elements[0].get()));
+            return arr;
+        }
+        case ExprKind::Assign:
+            return typeOf(static_cast<AssignExpr*>(e)->target.get());
+        case ExprKind::Ternary:
+            return typeOf(static_cast<TernaryExpr*>(e)->thenExpr.get());
+        case ExprKind::Binary: {
+            auto* b = static_cast<BinaryExpr*>(e);
+            switch (b->op) {
+                case TokenType::EqEq: case TokenType::NotEq: case TokenType::Lt: case TokenType::Le:
+                case TokenType::Gt: case TokenType::Ge: case TokenType::AndAnd: case TokenType::OrOr:
+                    return Type(TypeKind::Bool);
+                default: break;
+            }
+            Type l = typeOf(b->left.get()), r = typeOf(b->right.get());
+            if (l.kind == TypeKind::String || r.kind == TypeKind::String) return Type(TypeKind::String);
+            if (l.kind == TypeKind::Double || r.kind == TypeKind::Double) return Type(TypeKind::Double);
+            return l;
+        }
+        default:
+            return Type();
+    }
+}
+
+// ------------------------------------------------------------
+// Expressions
+// ------------------------------------------------------------
+llvm::Value* Codegen::toWide(llvm::Value* v) {
+    auto* i64 = llvm::Type::getInt64Ty(*context_);
+    if (v->getType()->isPointerTy()) return builder_->CreatePtrToInt(v, i64);
+    return builder_->CreateBitCast(coerceValue(v, doubleTy()), i64);
+}
+
+llvm::Value* Codegen::arrayPush(llvm::Value* arr, llvm::Value* v, const Type& elem) {
+    int kind = elemKindOf(elem);
+    if (elem.kind == TypeKind::Unknown && v->getType()->isPointerTy()) kind = 1;
+    if (kind == 1) return rt("nz_str_array_push", {arr, coerceValue(v, i8PtrTy())});
+    if (kind == 2) {
+        if (elem.kind != TypeKind::Double && llvm::isa<llvm::ConstantPointerNull>(v))
+            return rt("nz_wide_array_push", {arr, toWide(v)});
+        return rt("nz_wide_array_push", {arr, toWide(elem.kind == TypeKind::Double ? coerceValue(v, doubleTy()) : v)});
+    }
+    llvm::Type* want = elem.kind == TypeKind::Bool ? llvm::Type::getInt8Ty(*context_) : intTy();
+    return rt("nz_int_array_push", {arr, coerceValue(coerceValue(v, want), intTy())});
+}
+
+llvm::Value* Codegen::genArrayLiteral(ArrayLiteralExpr* lit, int kind, const Type* declElem) {
+    std::vector<llvm::Value*> elems;
+    Type elem;
+    if (declElem) elem = *declElem;
+    else if (!lit->elements.empty()) elem = typeOf(lit->elements[0].get());
+    for (auto& el : lit->elements) {
+        llvm::Value* v = nullptr;
+        if (el->kind == ExprKind::ArrayLiteral) {
+            const Type* inner = (declElem && declElem->kind == TypeKind::Array) ? declElem->element.get() : nullptr;
+            v = genArrayLiteral(static_cast<ArrayLiteralExpr*>(el.get()), inner ? elemKindOf(*inner) : -1, inner);
+        } else {
+            v = genExpr(el.get());
+        }
+        if (v) elems.push_back(v);
+    }
+    if (kind < 0) {
+        kind = elemKindOf(elem);
+        if (elem.kind == TypeKind::Unknown && !elems.empty() && elems[0]->getType()->isPointerTy()) kind = 1;
+    }
+    const char* ctor = kind == 1 ? "nz_str_array_new" : kind == 2 ? "nz_wide_array_new" : "nz_int_array_new";
+    llvm::Value* arr = rt(ctor, {});
+    for (auto* v : elems) {
+        if (kind == 1) rt("nz_str_array_push", {arr, coerceValue(v, i8PtrTy())});
+        else if (kind == 2) rt("nz_wide_array_push", {arr, toWide(v)});
+        else rt("nz_int_array_push", {arr, coerceValue(v, intTy())});
+    }
+    return arr;
+}
+
+llvm::Value* Codegen::genExpr(Expr* e) {
+    if (!e) return nullptr;
+    switch (e->kind) {
+        case ExprKind::Literal:  return genLiteral(static_cast<LiteralExpr*>(e));
+        case ExprKind::Ident:    return genIdent(static_cast<IdentExpr*>(e));
+        case ExprKind::Binary:   return genBinary(static_cast<BinaryExpr*>(e));
+        case ExprKind::Unary:    return genUnary(static_cast<UnaryExpr*>(e));
+        case ExprKind::Assign:   return genAssign(static_cast<AssignExpr*>(e));
+        case ExprKind::Call:     return genCall(static_cast<CallExpr*>(e));
+        case ExprKind::Member:   return genMember(static_cast<MemberExpr*>(e));
+        case ExprKind::Construct:      return genConstruct(static_cast<ConstructExpr*>(e));
+        case ExprKind::Ternary:  return genTernary(static_cast<TernaryExpr*>(e));
+        case ExprKind::This: {
+            auto it = namedValues_.find("this");
+            if (it != namedValues_.end()) return it->second;
+            return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+        }
+        case ExprKind::Index: {
+            LValue lv;
+            if (!genLValue(e, lv)) return nullptr;
+            return loadLValue(lv);
+        }
+        case ExprKind::ArrayLiteral:
+            return genArrayLiteral(static_cast<ArrayLiteralExpr*>(e), -1);
+        default:
+            return nullptr;
+    }
+}
+
+static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s) {
+    std::vector<std::pair<bool, std::string>> parts;
+    std::string cur;
+    int depth = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+        char ch = s[i];
+        if (ch == '\\' && i + 1 < s.size()) {
+            char n = s[++i];
+            if (depth > 0) {
+                if (n != '"' && n != '\'') cur.push_back('\\');
+                cur.push_back(n);
+                continue;
+            }
+            switch (n) {
+                case 'n': cur.push_back('\n'); break;
+                case 't': cur.push_back('\t'); break;
+                case 'r': cur.push_back('\r'); break;
+                case '\\': case '"': case '\'': case '{': case '}': cur.push_back(n); break;
+                default: cur.push_back('\\'); cur.push_back(n); break;
+            }
+            continue;
+        }
+        if (depth == 0) {
+            if (ch == '{') {
+                if (!cur.empty()) { parts.push_back({false, cur}); cur.clear(); }
+                depth = 1;
+            } else {
+                cur.push_back(ch);
+            }
+        } else {
+            if (ch == '{') { ++depth; cur.push_back(ch); }
+            else if (ch == '}') {
+                if (--depth == 0) { parts.push_back({true, cur}); cur.clear(); }
+                else cur.push_back(ch);
+            } else cur.push_back(ch);
+        }
+    }
+    if (!cur.empty() || depth > 0) parts.push_back({false, (depth ? "{" : "") + cur});
+    return parts;
+}
+
+llvm::Value* Codegen::stringify(Expr* e, llvm::Value* v) {
+    if (!v) return nullptr;
+    if (e && v->getType()->isPointerTy()) {
+        Type t = typeOf(e);
+        ClassInfo* ci = classOfType(t);
+        if (t.kind != TypeKind::Array && ci && !ci->isStruct) {
+            FunctionDecl* sig = findSig(ci->name, "toString");
+            if (sig && !sig->isStatic && sig->params.empty() && sig->returnType.kind == TypeKind::String)
+                return rt("nz_obj_to_string", {v, llvm::ConstantInt::get(intTy(), slotIndex_["toString"])});
+        }
+    }
+    return toStringValue(v);
+}
+
+llvm::Value* Codegen::toStringValue(llvm::Value* v) {
+    if (!v) return nullptr;
+    llvm::Type* t = v->getType();
+    if (t->isIntegerTy(1)) return builder_->CreateCall(module_->getFunction("nz_str_from_bool"), {v});
+    if (t->isIntegerTy(8)) return rt("nz_str_from_nbool", {v});
+    if (t->isIntegerTy())  return builder_->CreateCall(module_->getFunction("nz_str_from_int"), {coerceValue(v, intTy())});
+    if (t->isFloatingPointTy()) return builder_->CreateCall(module_->getFunction("nz_str_from_double"), {coerceValue(v, doubleTy())});
+    if (t->isPointerTy()) return v;
+    return nullptr;
+}
+
+static long long parseNzIntLiteral(const std::string& s) {
+    unsigned long long v = 0;
+    int base = 10;
+    if (!nz::parseIntLiteral(s, v, base)) return 0;
+    return static_cast<long long>(v);
+}
+
+llvm::Value* Codegen::genLiteral(LiteralExpr* lit) {
+    switch (lit->litKind) {
+        case LiteralExpr::LitKind::Int:
+            return llvm::ConstantInt::get(intTy(), parseNzIntLiteral(lit->value));
+        case LiteralExpr::LitKind::Double:
+            return llvm::ConstantFP::get(doubleTy(), std::stod(lit->value));
+        case LiteralExpr::LitKind::Bool:
+            return llvm::ConstantInt::get(llvm::Type::getInt8Ty(*context_), lit->value == "true" ? 1 : 0);
+        case LiteralExpr::LitKind::String: {
+            auto concatFn = module_->getFunction("nz_str_concat");
+            llvm::Value* result = nullptr;
+            for (auto& [isExpr, text] : splitInterpolation(lit->value)) {
+                llvm::Value* piece = nullptr;
+                if (!isExpr) {
+                    piece = getOrCreateString(text);
+                } else {
+                    std::string src = text;
+                    ExprPtr ex;
+                    try {
+                        Lexer lx(src);
+                        Parser ps(lx);
+                        ex = ps.parseExpression();
+                        if (!ps.atEnd()) ex = nullptr;
+                    } catch (...) { ex = nullptr; }
+                    llvm::Value* v = ex ? genExpr(ex.get()) : nullptr;
+                    piece = v ? stringify(ex.get(), v) : nullptr;
+                    if (piece) piece = rt("nz_str_or_null", {piece});
+                    if (!piece) piece = getOrCreateString("{" + text + "}");
+                }
+                result = result ? builder_->CreateCall(concatFn, {result, piece}, "istr") : piece;
+            }
+            return result ? result : getOrCreateString("");
+        }
+        case LiteralExpr::LitKind::Null:
+            return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+    }
+    return nullptr;
+}
+
+llvm::Value* Codegen::genIdent(IdentExpr* id) {
+    auto it = namedValues_.find(id->name);
+    if (it != namedValues_.end()) {
+        if (auto* ai = llvm::dyn_cast<llvm::AllocaInst>(it->second))
+            return builder_->CreateLoad(ai->getAllocatedType(), ai, id->name);
+        if (auto* gv = llvm::dyn_cast<llvm::GlobalVariable>(it->second))
+            return builder_->CreateLoad(gv->getValueType(), gv, id->name);
+        return it->second;
+    }
+    if (currentInfo_ && namedValues_.count("this")) {
+        llvm::Type* fty = nullptr;
+        if (llvm::Value* addr = fieldAddr(namedValues_["this"], currentInfo_, id->name, nullptr, &fty))
+            return builder_->CreateLoad(fty, addr, id->name);
+    }
+    auto fit = functions_.find(id->name);
+    if (fit != functions_.end()) return fit->second;
+    if (auto* f = module_->getFunction(id->name)) return f;
+    return nullptr;
+}
+
+// ---- l-values -------------------------------------------------------------
+bool Codegen::genLValue(Expr* target, LValue& lv) {
+    switch (target->kind) {
+        case ExprKind::Ident: {
+            auto* id = static_cast<IdentExpr*>(target);
+            auto it = namedValues_.find(id->name);
+            if (it != namedValues_.end()) {
+                if (auto* ai = llvm::dyn_cast<llvm::AllocaInst>(it->second)) {
+                    lv.addr = ai; lv.ty = ai->getAllocatedType();
+                    return true;
+                }
+                if (auto* gv = llvm::dyn_cast<llvm::GlobalVariable>(it->second)) {
+                    lv.addr = gv; lv.ty = gv->getValueType();
+                    return true;
+                }
+                return false;
+            }
+            if (currentInfo_ && namedValues_.count("this")) {
+                llvm::Type* fty = nullptr;
+                if (llvm::Value* addr = fieldAddr(namedValues_["this"], currentInfo_, id->name, nullptr, &fty)) {
+                    lv.addr = addr; lv.ty = fty;
+                    return true;
+                }
+            }
+            return false;
+        }
+        case ExprKind::Member: {
+            auto* m = static_cast<MemberExpr*>(target);
+            llvm::Value* obj = genExpr(m->object.get());
+            if (!obj) return false;
+            ClassInfo* ci = classOfType(typeOf(m->object.get()));
+            if (!ci || !ci->fields.count(m->member)) ci = classWithField(m->member);
+            llvm::Type* fty = nullptr;
+            if (ci && ci->fields.count(m->member)) requireObject(obj);
+            llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
+            if (!addr) return false;
+            lv.addr = addr; lv.ty = fty;
+            return true;
+        }
+        case ExprKind::Index: {
+            auto* ix = static_cast<IndexExpr*>(target);
+            llvm::Value* arr = genExpr(ix->object.get());
+            llvm::Value* idx = genExpr(ix->index.get());
+            if (!arr || !idx) return false;
+            lv.isIndex = true;
+            lv.arr = arr;
+            lv.idx = coerceValue(idx, intTy());
+            Type at = typeOf(ix->object.get());
+            if (at.element) lv.elem = *at.element;
+            lv.ty = lv.elem.kind == TypeKind::Unknown ? intTy() : toLLVMType(lv.elem);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+llvm::Value* Codegen::loadLValue(const LValue& lv) {
+    if (!lv.isIndex) return builder_->CreateLoad(lv.ty, lv.addr);
+    switch (elemKindOf(lv.elem)) {
+        case 1: return rt("nz_str_array_get", {lv.arr, lv.idx});
+        case 2: {
+            llvm::Value* w = rt("nz_wide_array_get", {lv.arr, lv.idx});
+            return lv.ty->isPointerTy() ? builder_->CreateIntToPtr(w, lv.ty) : builder_->CreateBitCast(w, lv.ty);
+        }
+        default: {
+            llvm::Value* v = rt("nz_int_array_get", {lv.arr, lv.idx});
+            return lv.ty->isIntegerTy(8) ? builder_->CreateTrunc(v, lv.ty) : v;
+        }
+    }
+}
+
+void Codegen::storeLValue(const LValue& lv, llvm::Value* v) {
+    if (!v) return;
+    if (!lv.isIndex) {
+        builder_->CreateStore(coerceValue(v, lv.ty), lv.addr);
+        return;
+    }
+    switch (elemKindOf(lv.elem)) {
+        case 1: rt("nz_str_array_set", {lv.arr, lv.idx, coerceValue(v, i8PtrTy())}); break;
+        case 2: rt("nz_wide_array_set", {lv.arr, lv.idx, toWide(coerceValue(v, lv.ty))}); break;
+        default: rt("nz_int_array_set", {lv.arr, lv.idx, coerceValue(coerceValue(v, lv.ty), intTy())}); break;
+    }
+}
+
+// ---- operators ------------------------------------------------------------
+llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R) {
+    if (!L || !R) return nullptr;
+
+    if (op == TokenType::Plus && (L->getType()->isPointerTy() || R->getType()->isPointerTy())) {
+        llvm::Value* a = toStringValue(L);
+        llvm::Value* b = toStringValue(R);
+        if (a && b) return builder_->CreateCall(module_->getFunction("nz_str_concat"), {a, b}, "cat");
+    }
+
+    const bool equality = op == TokenType::EqEq || op == TokenType::NotEq;
+    if (llvm::isa<llvm::ConstantPointerNull>(L) && !R->getType()->isPointerTy())
+        L = nullOf(R->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : R->getType());
+    if (llvm::isa<llvm::ConstantPointerNull>(R) && !L->getType()->isPointerTy())
+        R = nullOf(L->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : L->getType());
+    if (!equality) { requireValue(L); requireValue(R); }
+
+    if (L->getType() != R->getType()) {
+        if (L->getType()->isFloatingPointTy() || R->getType()->isFloatingPointTy()) {
+            L = coerceValue(L, doubleTy());
+            R = coerceValue(R, doubleTy());
+        } else if (L->getType()->isIntegerTy() && R->getType()->isIntegerTy()) {
+            if (L->getType()->getIntegerBitWidth() > R->getType()->getIntegerBitWidth()) R = coerceValue(R, L->getType());
+            else L = coerceValue(L, R->getType());
+        }
+    }
+
+    if (equality && L->getType()->isDoubleTy()) {
+        llvm::Value* eq = builder_->CreateOr(builder_->CreateFCmpOEQ(L, R),
+                                             builder_->CreateAnd(isNullValue(L), isNullValue(R)));
+        return op == TokenType::EqEq ? eq : builder_->CreateNot(eq);
+    }
+
+    const bool isFP = L->getType()->isFloatingPointTy();
+    if (!isFP && (op == TokenType::Slash || op == TokenType::Percent) && L->getType()->isIntegerTy(32)) {
+        builder_->CreateCall(module_->getFunction("nz_check_divisor"), {R});
+        auto* i64 = llvm::Type::getInt64Ty(*context_);
+        llvm::Value* a = builder_->CreateSExt(L, i64);
+        llvm::Value* b = builder_->CreateSExt(R, i64);
+        llvm::Value* q = op == TokenType::Slash ? builder_->CreateSDiv(a, b) : builder_->CreateSRem(a, b);
+        return builder_->CreateTrunc(q, intTy());
+    }
+    switch (op) {
+        case TokenType::Plus:    return isFP ? builder_->CreateFAdd(L, R, "fadd") : builder_->CreateAdd(L, R, "add");
+        case TokenType::Minus:   return isFP ? builder_->CreateFSub(L, R, "fsub") : builder_->CreateSub(L, R, "sub");
+        case TokenType::Star:    return isFP ? builder_->CreateFMul(L, R, "fmul") : builder_->CreateMul(L, R, "mul");
+        case TokenType::Slash:   return isFP ? builder_->CreateFDiv(L, R, "fdiv") : builder_->CreateSDiv(L, R, "div");
+        case TokenType::Percent: return isFP ? builder_->CreateFRem(L, R, "frem") : builder_->CreateSRem(L, R, "rem");
+        case TokenType::BitOr: case TokenType::BitAnd: case TokenType::BitXor:
+        case TokenType::Shl:   case TokenType::Shr: {
+            if (isFP || !L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) {
+                std::cerr << "error: bitwise/shift operators require integer operands\n";
+                failed_ = true;
+                return nullptr;
+            }
+            switch (op) {
+                case TokenType::BitOr:  return builder_->CreateOr(L, R, "bor");
+                case TokenType::BitAnd: return builder_->CreateAnd(L, R, "band");
+                case TokenType::BitXor: return builder_->CreateXor(L, R, "bxor");
+                default: {
+                    llvm::Value* cnt = builder_->CreateAnd(R, llvm::ConstantInt::get(R->getType(), L->getType()->getIntegerBitWidth() - 1), "shcnt");
+                    return op == TokenType::Shl ? builder_->CreateShl(L, cnt, "shl") : builder_->CreateAShr(L, cnt, "shr");
+                }
+            }
+        }
+        case TokenType::EqEq:    return isFP ? builder_->CreateFCmpOEQ(L, R, "feq") : builder_->CreateICmpEQ(L, R, "eq");
+        case TokenType::NotEq: return isFP ? builder_->CreateFCmpONE(L, R, "fne") : builder_->CreateICmpNE(L, R, "ne");
+        case TokenType::Lt:    return isFP ? builder_->CreateFCmpOLT(L, R, "flt") : builder_->CreateICmpSLT(L, R, "lt");
+        case TokenType::Le:    return isFP ? builder_->CreateFCmpOLE(L, R, "fle") : builder_->CreateICmpSLE(L, R, "le");
+        case TokenType::Gt:    return isFP ? builder_->CreateFCmpOGT(L, R, "fgt") : builder_->CreateICmpSGT(L, R, "gt");
+        case TokenType::Ge:    return isFP ? builder_->CreateFCmpOGE(L, R, "fge") : builder_->CreateICmpSGE(L, R, "ge");
+        default:               return nullptr;
+    }
+}
+
+llvm::Value* Codegen::genBinary(BinaryExpr* b) {
+    if (b->op == TokenType::AndAnd) {
+        llvm::Value* lhsBool = toConditionI1(genExpr(b->left.get()));
+        if (!lhsBool) {
+            codegenError(b->location, "cannot generate code for the left operand of '&&'/'||'");
+            lhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
+
+        llvm::BasicBlock* lhsBB   = builder_->GetInsertBlock();
+        auto* rhsBB   = llvm::BasicBlock::Create(*context_, "and.rhs", currentFn_);
+        auto* mergeBB = llvm::BasicBlock::Create(*context_, "and.merge", currentFn_);
+
+        builder_->CreateCondBr(lhsBool, rhsBB, mergeBB);
+
+        builder_->SetInsertPoint(rhsBB);
+        llvm::Value* rhsBool = toConditionI1(genExpr(b->right.get()));
+        if (!rhsBool) {
+            codegenError(b->location, "cannot generate code for the right operand of '&&'/'||'");
+            rhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
+        llvm::BasicBlock* rhsEndBB = builder_->GetInsertBlock();
+        bool rhsBranchesToMerge = !rhsEndBB->getTerminator();
+        if (rhsBranchesToMerge) {
+            builder_->CreateBr(mergeBB);
+        }
+
+        builder_->SetInsertPoint(mergeBB);
+        auto* phi = builder_->CreatePHI(boolTy(), 2, "and.phi");
+        phi->addIncoming(llvm::ConstantInt::getFalse(*context_), lhsBB);
+        if (rhsBranchesToMerge) {
+            phi->addIncoming(rhsBool, rhsEndBB);
+        }
+        return phi;
+    }
+
+    if (b->op == TokenType::OrOr) {
+        llvm::Value* lhsBool = toConditionI1(genExpr(b->left.get()));
+        if (!lhsBool) {
+            codegenError(b->location, "cannot generate code for the left operand of '&&'/'||'");
+            lhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
+
+        llvm::BasicBlock* lhsBB   = builder_->GetInsertBlock();
+        auto* rhsBB   = llvm::BasicBlock::Create(*context_, "or.rhs", currentFn_);
+        auto* mergeBB = llvm::BasicBlock::Create(*context_, "or.merge", currentFn_);
+
+        builder_->CreateCondBr(lhsBool, mergeBB, rhsBB);
+
+        builder_->SetInsertPoint(rhsBB);
+        llvm::Value* rhsBool = toConditionI1(genExpr(b->right.get()));
+        if (!rhsBool) {
+            codegenError(b->location, "cannot generate code for the right operand of '&&'/'||'");
+            rhsBool = llvm::ConstantInt::getFalse(*context_);
+        }
+        llvm::BasicBlock* rhsEndBB = builder_->GetInsertBlock();
+        bool rhsBranchesToMerge = !rhsEndBB->getTerminator();
+        if (rhsBranchesToMerge) {
+            builder_->CreateBr(mergeBB);
+        }
+
+        builder_->SetInsertPoint(mergeBB);
+        auto* phi = builder_->CreatePHI(boolTy(), 2, "or.phi");
+        phi->addIncoming(llvm::ConstantInt::getTrue(*context_), lhsBB);
+        if (rhsBranchesToMerge) {
+            phi->addIncoming(rhsBool, rhsEndBB);
+        }
+        return phi;
+    }
+
+    llvm::Value* L = genExpr(b->left.get());
+    llvm::Value* R = genExpr(b->right.get());
+    if (b->op == TokenType::Plus && L && R && (typeOf(b->left.get()).kind == TypeKind::String ||
+                                               typeOf(b->right.get()).kind == TypeKind::String)) {
+        L = stringify(b->left.get(), L);
+        R = stringify(b->right.get(), R);
+    }
+    if ((b->op == TokenType::EqEq || b->op == TokenType::NotEq) && L && R &&
+        L->getType()->isPointerTy() && R->getType()->isPointerTy() &&
+        (typeOf(b->left.get()).kind == TypeKind::String || typeOf(b->right.get()).kind == TypeKind::String) &&
+        typeOf(b->left.get()).kind != TypeKind::Null && typeOf(b->right.get()).kind != TypeKind::Null) {
+        llvm::Value* eq = builder_->CreateCall(module_->getFunction("nz_str_equals"), {L, R}, "streq");
+        return b->op == TokenType::EqEq ? eq : builder_->CreateNot(eq, "strne");
+    }
+    return emitBinaryOp(b->op, L, R);
+}
+
+llvm::Value* Codegen::genUnary(UnaryExpr* u) {
+    if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
+        LValue lv;
+        if (!genLValue(u->operand.get(), lv)) return nullptr;
+        llvm::Value* cur = requireValue(loadLValue(lv));
+        llvm::Value* one = cur->getType()->isFloatingPointTy()
+            ? static_cast<llvm::Value*>(llvm::ConstantFP::get(cur->getType(), 1.0))
+            : static_cast<llvm::Value*>(llvm::ConstantInt::get(cur->getType(), 1));
+        bool inc = u->op == TokenType::PlusPlus;
+        llvm::Value* next = cur->getType()->isFloatingPointTy()
+            ? (inc ? builder_->CreateFAdd(cur, one, "inc") : builder_->CreateFSub(cur, one, "dec"))
+            : (inc ? builder_->CreateAdd(cur, one, "inc")  : builder_->CreateSub(cur, one, "dec"));
+        storeLValue(lv, next);
+        return u->postfix ? cur : next;
+    }
+
+    llvm::Value* v = genExpr(u->operand.get());
+    if (!v) return nullptr;
+    switch (u->op) {
+        case TokenType::Minus:
+            requireValue(v);
+            return v->getType()->isFloatingPointTy()
+                ? builder_->CreateFNeg(v, "fneg")
+                : builder_->CreateNeg(v, "neg");
+        case TokenType::Not: {
+            llvm::Value* b = toConditionI1(v);
+            if (!b) return nullptr;
+            return builder_->CreateNot(b, "lnot");
+        }
+        case TokenType::BitNot:
+            requireValue(v);
+            if (!v->getType()->isIntegerTy()) {
+                std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
+                failed_ = true;
+                return nullptr;
+            }
+            return builder_->CreateNot(v, "bnot");
+        default:
+            return v;
+    }
+}
+
+llvm::Value* Codegen::genAssign(AssignExpr* a) {
+    LValue lv;
+    if (!genLValue(a->target.get(), lv)) {
+        return genExpr(a->value.get());
+    }
+
+    llvm::Value* rhs;
+    if (a->value->kind == ExprKind::ArrayLiteral)
+    {
+        Type tt = typeOf(a->target.get());
+        rhs = genArrayLiteral(static_cast<ArrayLiteralExpr*>(a->value.get()),
+                              tt.element ? elemKindOf(*tt.element) : -1, tt.element.get());
+    }
+    else
+        rhs = genExpr(a->value.get());
+    if (!rhs) return nullptr;
+
+    TokenType bop = TokenType::Assign;
+    switch (a->location.type) {
+        case TokenType::PlusEq:    bop = TokenType::Plus;    break;
+        case TokenType::MinusEq:   bop = TokenType::Minus;   break;
+        case TokenType::StarEq:    bop = TokenType::Star;    break;
+        case TokenType::SlashEq:   bop = TokenType::Slash;   break;
+        case TokenType::PercentEq: bop = TokenType::Percent; break;
+        case TokenType::BitOrEq:   bop = TokenType::BitOr;   break;
+        case TokenType::BitAndEq:  bop = TokenType::BitAnd;  break;
+        case TokenType::BitXorEq:  bop = TokenType::BitXor;  break;
+        case TokenType::ShlEq:     bop = TokenType::Shl;     break;
+        case TokenType::ShrEq:     bop = TokenType::Shr;     break;
+        default: break;
+    }
+    if (bop != TokenType::Assign) {
+        llvm::Value* combined = emitBinaryOp(bop, loadLValue(lv), rhs);
+        if (!combined) return nullptr;
+        rhs = combined;
+    }
+    rhs = coerceValue(rhs, lv.ty);
+    storeLValue(lv, rhs);
+    return rhs;
+}
+
+llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
+                                      std::vector<Expr*> argExprs) {
+    std::unordered_map<std::string, Type> subst;
+    std::vector<llvm::Value*> args{obj};
+    for (size_t i = 0; i < sig->params.size(); ++i) {
+        llvm::Value* v = nullptr;
+        if (i < argExprs.size()) v = genExpr(argExprs[i]);
+        else if (sig->params[i].defaultValue) v = genExpr(sig->params[i].defaultValue.get());
+        Type ptType = sig->params[i].type;
+        if (!subst.empty()) ptType = substituteType(ptType, subst);
+        llvm::Type* pt = toLLVMType(ptType);
+        args.push_back(v ? coerceValue(v, pt) : nullOf(pt));
+    }
+    for (size_t i = sig->params.size(); i < argExprs.size(); ++i) genExpr(argExprs[i]);
+
+    llvm::FunctionType* fty = methodType(sig);
+    unsigned slot = slotIndex_[method];
+    requireObject(obj);
+    llvm::Value* vt = builder_->CreateLoad(ptrTy(), obj, "vtable");
+    llvm::Value* gep = builder_->CreateConstInBoundsGEP1_64(ptrTy(), vt, slot, "slot");
+    llvm::Value* fp = builder_->CreateLoad(ptrTy(), gep, "fn");
+    return builder_->CreateCall(fty, fp, args);
+}
+
+Codegen::MethodInfo* Codegen::findStaticMethod(ClassInfo* start, const std::string& name) {
+    for (ClassInfo* k = start; k; k = k->base.empty() ? nullptr : findClass(k->base)) {
+        auto m = k->methods.find(name);
+        if (m != k->methods.end() && m->second.fn && m->second.decl && m->second.decl->isStatic)
+            return &m->second;
+    }
+    return nullptr;
+}
+
+llvm::Value* Codegen::emitStaticCall(MethodInfo* mi, CallExpr* c) {
+    std::vector<llvm::Value*> args;
+    auto& ps = mi->decl->params;
+    for (size_t i = 0; i < c->args.size() && i < ps.size(); ++i) {
+        llvm::Value* v = genExpr(c->args[i].get());
+        if (!v) return nullptr;
+        args.push_back(coerceValue(v, toLLVMType(ps[i].type)));
+    }
+    return builder_->CreateCall(mi->fn, args);
+}
+
+llvm::Value* Codegen::genCall(CallExpr* c) {
+    if (c->callee->kind == ExprKind::Ident) {
+        auto* id = static_cast<IdentExpr*>(c->callee.get());
+        if (id->name == "write") {
+            if (c->args.empty()) return nullptr;
+            llvm::Value* first = genExpr(c->args[0].get());
+            if (!first) return nullptr;
+            if (first->getType()->isIntegerTy(32)) return rt("nz_write_int", {first});
+            llvm::Value* text = stringify(c->args[0].get(), first);
+            return text ? rt("nz_write", {text}) : nullptr;
+        }
+        if (id->name == "nzNow" && c->args.empty()) return rt("nz_now", {});
+        if (id->name == "toString" && c->args.size() == 1 && !functions_.count("toString")) {
+            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
+            if (!own || own->params.size() != 1) {
+                llvm::Value* v = genExpr(c->args[0].get());
+                return v ? rt("nz_str_or_null", {stringify(c->args[0].get(), v)}) : getOrCreateString("null");
+            }
+        }
+        if (id->name == "toString" && c->args.size() == 2 && !functions_.count("toString")) {
+            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
+            if (!own || own->params.size() != 2) {
+                llvm::Value* v = genExpr(c->args[0].get());
+                llvm::Value* base = genExpr(c->args[1].get());
+                if (!v || !base || !v->getType()->isIntegerTy(32) || !base->getType()->isIntegerTy(32)) {
+                    std::cerr << "error at line " << id->location.line
+                              << ": toString(value, base) expects (int, Base.Bin|Oct|Dec|Hex)\n";
+                    failed_ = true;
+                    return getOrCreateString("");
+                }
+                return builder_->CreateCall(module_->getFunction("nz_int_to_base"), {v, base}, "radix");
+            }
+        }
+        // Natives used by lib/io.nz & lib/nz/io.nz
+        if (id->name == "nzFileWrite" && c->args.size() == 3) {
+            llvm::Value* p = genExpr(c->args[0].get());
+            llvm::Value* t = genExpr(c->args[1].get());
+            llvm::Value* m = coerceValue(genExpr(c->args[2].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_file_write"), {p, t, m});
+        }
+        if ((id->name == "nzFileRead" || id->name == "nzFileExists") && c->args.size() == 1) {
+            const char* rtName = id->name == "nzFileRead" ? "nz_file_read" : "nz_file_exists";
+            return builder_->CreateCall(module_->getFunction(rtName), {genExpr(c->args[0].get())});
+        }
+        if (id->name == "nzFileWriteBytes" && c->args.size() == 3) {
+            llvm::Value* p = genExpr(c->args[0].get());
+            llvm::Value* a = genExpr(c->args[1].get());
+            llvm::Value* m = coerceValue(genExpr(c->args[2].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_file_write_bytes"), {p, a, m});
+        }
+        if (id->name == "nzFileReadBytes" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_file_read_bytes"),
+                                        {genExpr(c->args[0].get())}, "bytes");
+        }
+        if (id->name == "nzFileSize" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_file_size"),
+                                        {genExpr(c->args[0].get())}, "fsize");
+        }
+        if (id->name == "nzCharCode" && c->args.size() == 2) {
+            return builder_->CreateCall(module_->getFunction("nz_char_code"),
+                {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "ccode");
+        }
+        if (id->name == "nzFromCharCode" && c->args.size() == 1) {
+            return builder_->CreateCall(module_->getFunction("nz_from_char_code"),
+                {coerceValue(genExpr(c->args[0].get()), intTy())}, "fcode");
+        }
+
+        // Path natives
+        if (id->name == "nzPathNormalize" && c->args.size() == 1)
+            return rt("nz_path_normalize", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathJoin" && c->args.size() == 2)
+            return rt("nz_path_join", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                        coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathParent" && c->args.size() == 1)
+            return rt("nz_path_parent", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathFileName" && c->args.size() == 1)
+            return rt("nz_path_filename", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsAbsolute" && c->args.size() == 1)
+            return rt("nz_path_is_absolute", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsFile" && c->args.size() == 1)
+            return rt("nz_path_is_file", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathIsDir" && c->args.size() == 1)
+            return rt("nz_path_is_dir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathMkdir" && c->args.size() == 2)
+            return rt("nz_path_mkdir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzPathRemove" && c->args.size() == 2)
+            return rt("nz_path_remove", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzPathListDir" && c->args.size() == 1)
+            return rt("nz_path_list_dir", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathCwd" && c->args.empty())
+            return rt("nz_path_cwd", {});
+        if (id->name == "nzPathAbsolute" && c->args.size() == 1)
+            return rt("nz_path_absolute", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzPathCopy" && c->args.size() == 2)
+            return rt("nz_path_copy", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                       coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathRename" && c->args.size() == 2)
+            return rt("nz_path_rename", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzPathHome" && c->args.empty())
+            return rt("nz_path_home", {});
+        if (id->name == "nzPathTempDir" && c->args.empty())
+            return rt("nz_path_temp_dir", {});
+
+        // Process natives
+        if (id->name == "nzProcSpawn" && c->args.size() == 3)
+            return rt("nz_proc_spawn", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                        coerceValue(genExpr(c->args[1].get()), ptrTy()),
+                                        coerceValue(genExpr(c->args[2].get()), i8PtrTy())});
+        if (id->name == "nzProcIsRunning" && c->args.size() == 1)
+            return rt("nz_proc_is_running", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcWait" && c->args.size() == 1)
+            return rt("nz_proc_wait", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcKill" && c->args.size() == 1)
+            return rt("nz_proc_kill", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzProcExec" && c->args.size() == 3)
+            return rt("nz_proc_exec", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                       coerceValue(genExpr(c->args[1].get()), ptrTy()),
+                                       coerceValue(genExpr(c->args[2].get()), i8PtrTy())});
+        if (id->name == "nzProcLastStdout" && c->args.empty())
+            return rt("nz_proc_last_stdout", {});
+        if (id->name == "nzProcLastStderr" && c->args.empty())
+            return rt("nz_proc_last_stderr", {});
+        if (id->name == "nzProcGetEnv" && c->args.size() == 1)
+            return rt("nz_proc_get_env", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+        if (id->name == "nzProcSetEnv" && c->args.size() == 2)
+            return rt("nz_proc_set_env", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                          coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzProcCurrentPid" && c->args.empty())
+            return rt("nz_proc_current_pid", {});
+
+        // HTTP socket natives
+        if (id->name == "nzHttpListen" && c->args.size() == 2)
+            return rt("nz_http_listen", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                         coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzHttpAccept" && c->args.size() == 1)
+            return rt("nz_http_accept", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzHttpPeerAddr" && c->args.size() == 1)
+            return rt("nz_http_peer_addr", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzHttpRecv" && c->args.size() == 2)
+            return rt("nz_http_recv", {coerceValue(genExpr(c->args[0].get()), intTy()),
+                                       coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzHttpSend" && c->args.size() == 2)
+            return rt("nz_http_send", {coerceValue(genExpr(c->args[0].get()), intTy()),
+                                       coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+        if (id->name == "nzHttpClose" && c->args.size() == 1)
+            return rt("nz_http_close", {coerceValue(genExpr(c->args[0].get()), intTy())});
+
+        // Console input and strict integer parsing.
+        if (id->name == "readLine" && c->args.empty())
+            return builder_->CreateCall(module_->getFunction("nz_read_line"), {}, "line");
+        if (id->name == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
+            llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
+            if (c->args.size() == 1)
+                return builder_->CreateCall(module_->getFunction("nz_parse_int"), {str}, "pint");
+            llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
+            return builder_->CreateCall(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
+        }
+        if (id->name == "parseDouble" && c->args.size() >= 1) {
+            llvm::Value* s = genExpr(c->args[0].get());
+            return builder_->CreateCall(module_->getFunction("nz_parse_double"),
+                                        {coerceValue(s, i8PtrTy())}, "pdbl");
+        }
+        if (currentInfo_ && !functions_.count(id->name) && !namedValues_.count(id->name)) {
+            if (MethodInfo* sm = findStaticMethod(currentInfo_, id->name))
+                return emitStaticCall(sm, c);
+        }
+        if (currentInfo_ && namedValues_.count("this") && !functions_.count(id->name)) {
+            if (FunctionDecl* sig = findSig(currentInfo_->name, id->name); sig && !sig->isStatic) {
+                std::vector<Expr*> as;
+                for (auto& a : c->args) as.push_back(a.get());
+                return emitVirtualCall(namedValues_["this"], sig, id->name, as);
+            }
+        }
+    }
+
+    if (c->callee->kind == ExprKind::Member) {
+        auto* mem = static_cast<MemberExpr*>(c->callee.get());
+        const std::string& method = mem->member;
+
+        if (mem->object->kind == ExprKind::Ident && static_cast<IdentExpr*>(mem->object.get())->name == "Thread" &&
+            !namedValues_.count("Thread") && !findClass("Thread")) {
+            if (method == "sleep" && c->args.size() == 1)
+                return rt("nz_thread_sleep", {requireValue(coerceValue(genExpr(c->args[0].get()), intTy()))});
+            return codegenError(mem->location, "unknown static method Thread." + method + " (use Thread.sleep(ms))");
+        }
+        {
+            Type bt = typeOf(mem->object.get());
+            const bool isThread = isBuiltinClass(bt.name, "Thread"), isLock = isBuiltinClass(bt.name, "Lock");
+            if (bt.kind != TypeKind::Array && (isThread || isLock)) {
+                const char* fn = nullptr;
+                if (isThread && method == "start") fn = "nz_thread_start";
+                if (isThread && method == "wait") fn = "nz_thread_wait";
+                if (isThread && method == "isAlive") fn = "nz_thread_is_alive";
+                if (isLock && method == "lock") fn = "nz_lock_lock";
+                if (isLock && method == "unlock") fn = "nz_lock_unlock";
+                if (!fn || !c->args.empty())
+                    return codegenError(mem->location, "unknown method " + bt.name + "." + method + "()");
+                return rt(fn, {genExpr(mem->object.get())});
+            }
+        }
+
+        if (mem->object->kind == ExprKind::Ident) {
+            auto* oid = static_cast<IdentExpr*>(mem->object.get());
+            if (oid->name == "Math") {
+                if (method == "seed" && c->args.size() >= 1) {
+                    llvm::Value* s = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_rand_seed"), {s});
+                }
+                if (method == "random" && c->args.empty()) {
+                    return builder_->CreateCall(module_->getFunction("nz_rand_double"), {}, "rnd");
+                }
+                if (method == "randomInt" && c->args.empty()) {
+                    return builder_->CreateCall(module_->getFunction("nz_rand"), {}, "rndi");
+                }
+                if (method == "randomRange" && c->args.size() >= 2) {
+                    llvm::Value* lo = coerceValue(genExpr(c->args[0].get()), intTy());
+                    llvm::Value* hi = coerceValue(genExpr(c->args[1].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_rand_range"), {lo, hi}, "rndr");
+                }
+            }
+            if (!namedValues_.count(oid->name) && !(currentInfo_ && currentInfo_->fields.count(oid->name))) {
+                if (ClassInfo* sc = findClass(oid->name)) {
+                    if (MethodInfo* sm = findStaticMethod(sc, method))
+                        return emitStaticCall(sm, c);
+                }
+            }
+        }
+
+        Type ot = typeOf(mem->object.get());
+        ClassInfo* otCi = classOfType(ot);
+        const bool userType = otCi || (!ot.name.empty() && ifaces_.count(ot.name));
+
+        if (ot.kind != TypeKind::Array) {
+            FunctionDecl* sig = nullptr;
+            if (otCi) sig = findSig(otCi->name, method);
+            if (!sig && userType) sig = findSig(ot.name, method);
+            if (!sig) sig = findSigAnywhere(method);
+            if (sig && !sig->isStatic) {
+                llvm::Value* obj = genExpr(mem->object.get());
+                if (obj) {
+                    if (otCi && !otCi->isTemplate) {
+                        auto mit = otCi->methods.find(method);
+                        if (mit != otCi->methods.end() && mit->second.fn) {
+                            std::vector<llvm::Value*> args{obj};
+                            auto& ps = sig->params;
+                            for (size_t i = 0; i < ps.size(); ++i) {
+                                llvm::Value* v = nullptr;
+                                if (i < c->args.size()) v = genExpr(c->args[i].get());
+                                else if (ps[i].defaultValue) v = genExpr(ps[i].defaultValue.get());
+                                Type pt = ps[i].type;
+                                if (!otCi->typeArgs.empty() && !otCi->typeParams.empty()) {
+                                    auto subst = buildSubst(otCi->typeParams, otCi->typeArgs);
+                                    pt = substituteType(pt, subst);
+                                }
+                                args.push_back(v ? coerceValue(v, toLLVMType(pt)) : nullOf(toLLVMType(pt)));
+                            }
+                            return builder_->CreateCall(mit->second.fn, args);
+                        }
+                    }
+                    std::vector<Expr*> as;
+                    for (auto& a : c->args) as.push_back(a.get());
+                    return emitVirtualCall(obj, sig, method, as);
+                }
+            }
+        }
+
+        if (mem->object->kind == ExprKind::Ident) {
+            auto* oid = static_cast<IdentExpr*>(mem->object.get());
+            const std::string& cls = oid->name;
+            if ((cls == "Int" || cls == "Integer" || cls == "int") && c->args.size() >= 1) {
+                if (method == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
+                    llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
+                    if (c->args.size() == 1)
+                        return builder_->CreateCall(module_->getFunction("nz_parse_int"), {str}, "pint");
+                    llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
+                }
+                if (method == "toBinaryString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_binary_string"), {v}, "bin");
+                }
+                if (method == "toHexString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_hex_string"), {v}, "hex");
+                }
+                if (method == "toOctalString") {
+                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return builder_->CreateCall(module_->getFunction("nz_to_octal_string"), {v}, "oct");
+                }
+            }
+            if ((cls == "Double" || cls == "double") && method == "parseDouble" && c->args.size() >= 1) {
+                llvm::Value* s = genExpr(c->args[0].get());
+                return builder_->CreateCall(module_->getFunction("nz_parse_double"),
+                                            {coerceValue(s, i8PtrTy())}, "pdbl");
+            }
+        }
+
+        llvm::Value* obj = genExpr(mem->object.get());
+        const int strArr = arrayElemIsString(ot);
+
+        const bool isStr = (ot.kind == TypeKind::String) ||
+                           (obj && obj->getType()->isPointerTy() && ot.kind != TypeKind::Array &&
+                            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct);
+        if (isStr && obj) {
+            auto sarg = [&](size_t i) {
+                return coerceValue(genExpr(c->args[i].get()), i8PtrTy());
+            };
+            auto iarg = [&](size_t i) {
+                return coerceValue(genExpr(c->args[i].get()), intTy());
+            };
+            if (method == "startsWith" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_starts_with"), {obj, sarg(0)}, "sw");
+            if (method == "endsWith" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_ends_with"), {obj, sarg(0)}, "ew");
+            if (method == "substring") {
+                if (c->args.size() >= 2)
+                    return builder_->CreateCall(module_->getFunction("nz_str_substring2"),
+                                                {obj, iarg(0), iarg(1)}, "sub");
+                if (c->args.size() >= 1)
+                    return builder_->CreateCall(module_->getFunction("nz_str_substring"),
+                                                {obj, iarg(0)}, "sub");
+            }
+            if (method == "indexOf" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_index_of_from"), {obj, sarg(0), iarg(1)}, "idxf");
+            if (method == "indexOf" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_index_of"), {obj, sarg(0)}, "idx");
+            if (method == "lastIndexOf" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_last_index_of"), {obj, sarg(0)}, "lidx");
+            if (method == "toLowerCase" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_to_lower"), {obj}, "low");
+            if (method == "toUpperCase" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_to_upper"), {obj}, "up");
+            if (method == "trim" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_trim"), {obj}, "trim");
+            if (method == "isEmpty" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_is_empty"), {obj}, "str.empty");
+            if (method == "length" && c->args.empty())
+                return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
+            if (method == "contains" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_contains"), {obj, sarg(0)}, "cont");
+            if (method == "replace" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_replace"), {obj, sarg(0), sarg(1)}, "repl");
+            if (method == "replaceAll" && c->args.size() >= 2)
+                return builder_->CreateCall(module_->getFunction("nz_str_replace_all"), {obj, sarg(0), sarg(1)}, "repla");
+            if (method == "split" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_split"), {obj, sarg(0)}, "split");
+            if (method == "padLeft" && c->args.size() >= 1) {
+                llvm::Value* pad = c->args.size() >= 2 ? sarg(1) : builder_->CreateGlobalStringPtr(" ");
+                return builder_->CreateCall(module_->getFunction("nz_str_pad_left"), {obj, iarg(0), pad}, "padl");
+            }
+            if (method == "padRight" && c->args.size() >= 1) {
+                llvm::Value* pad = c->args.size() >= 2 ? sarg(1) : builder_->CreateGlobalStringPtr(" ");
+                return builder_->CreateCall(module_->getFunction("nz_str_pad_right"), {obj, iarg(0), pad}, "padr");
+            }
+            if (method == "repeat" && c->args.size() >= 1)
+                return builder_->CreateCall(module_->getFunction("nz_str_repeat"), {obj, iarg(0)}, "rep");
+        }
+
+        const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
+        (void)strArr;
+        if ((method == "add" || method == "push") && c->args.size() == 1 && obj) {
+            llvm::Value* val;
+            if (c->args[0]->kind == ExprKind::ArrayLiteral && elem.kind == TypeKind::Array && elem.element)
+                val = genArrayLiteral(static_cast<ArrayLiteralExpr*>(c->args[0].get()),
+                                      elemKindOf(*elem.element), elem.element.get());
+            else
+                val = genExpr(c->args[0].get());
+            if (val) return arrayPush(obj, val, elem);
+        }
+        if (method == "pop" && c->args.empty() && obj) {
+            if (elemKindOf(elem) == 1) return rt("nz_str_array_pop", {obj});
+            if (elemKindOf(elem) == 2) {
+                llvm::Value* w = rt("nz_wide_array_pop", {obj});
+                llvm::Type* t = toLLVMType(elem);
+                return t->isPointerTy() ? builder_->CreateIntToPtr(w, t) : builder_->CreateBitCast(w, t);
+            }
+            llvm::Value* v = rt("nz_int_array_pop", {obj});
+            return elem.kind == TypeKind::Bool ? builder_->CreateTrunc(v, llvm::Type::getInt8Ty(*context_)) : v;
+        }
+        if (method == "remove" && c->args.size() >= 1 && obj) {
+            llvm::Value* idx = coerceValue(genExpr(c->args[0].get()), intTy());
+            const int k = elemKindOf(elem);
+            return rt(k == 1 ? "nz_str_array_remove" : k == 2 ? "nz_wide_array_remove" : "nz_int_array_remove", {obj, idx});
+        }
+        if (method == "length" && obj)
+            return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj});
+        if (method == "isEmpty" && obj)
+            return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj});
+
+        return obj ? obj : llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+    }
+
+    if (c->callee->kind == ExprKind::Ident) {
+        auto* id = static_cast<IdentExpr*>(c->callee.get());
+        auto fit = freeFns_.find(id->name);
+        if (fit != freeFns_.end() && !fit->second->typeParams.empty()) {
+            FunctionDecl* gfn = fit->second;
+            std::unordered_map<std::string, Type> inferred;
+            const auto& tps = gfn->typeParams;
+            auto isTypeParamRef = [&](const Type& t) -> bool {
+                if (t.typeArgs.empty() && !t.name.empty() &&
+                    (t.kind == TypeKind::TypeParam || t.kind == TypeKind::Class || t.kind == TypeKind::Generic))
+                    return std::find(tps.begin(), tps.end(), t.name) != tps.end();
+                return false;
+            };
+            std::function<bool(const Type&, const Type&)> infer =
+                [&](const Type& formal, const Type& actual) -> bool {
+                    if (isTypeParamRef(formal)) {
+                        auto it = inferred.find(formal.name);
+                        if (it == inferred.end()) {
+                            inferred.emplace(formal.name, actual);
+                            return actual.kind != TypeKind::Unknown;
+                        }
+                        return mangleType(it->second) == mangleType(actual);
+                    }
+                    if (formal.kind == TypeKind::Array) {
+                        if (actual.kind != TypeKind::Array || !formal.element || !actual.element) return false;
+                        return infer(*formal.element, *actual.element);
+                    }
+                    if ((formal.kind == TypeKind::Generic || formal.kind == TypeKind::Class ||
+                         formal.isGenericInst()) &&
+                        !formal.typeArgs.empty()) {
+                        if (formal.name != actual.name || formal.typeArgs.size() != actual.typeArgs.size()) return false;
+                        for (size_t j = 0; j < formal.typeArgs.size(); ++j)
+                            if (!infer(formal.typeArgs[j], actual.typeArgs[j])) return false;
+                        return true;
+                    }
+                    return true;
+                };
+            for (size_t i = 0; i < gfn->params.size() && i < c->args.size(); ++i) {
+                Type actual = typeOf(c->args[i].get());
+                if (!infer(gfn->params[i].type, actual))
+                    return codegenError(c->args[i]->location,
+                        "cannot infer consistent generic type arguments for function '" + gfn->name + "'");
+            }
+
+            std::vector<Type> typeArgsForParams;
+            typeArgsForParams.reserve(gfn->typeParams.size());
+            for (const auto& tpName : gfn->typeParams) {
+                auto it = inferred.find(tpName);
+                if (it == inferred.end())
+                    return codegenError(c->location,
+                        "cannot infer generic type parameter '" + tpName + "' for function '" + gfn->name + "'");
+                typeArgsForParams.push_back(it->second);
+            }
+            llvm::Function* spec = getOrSpecializeFreeFn(gfn, typeArgsForParams);
+            if (!spec) return nullptr;
+            std::vector<llvm::Value*> args;
+            size_t i = 0;
+            for (auto argIt = spec->arg_begin(); argIt != spec->arg_end(); ++argIt, ++i) {
+                llvm::Value* v = nullptr;
+                if (i < c->args.size()) v = genExpr(c->args[i].get());
+                else if (i < gfn->params.size() && gfn->params[i].defaultValue)
+                    v = genExpr(gfn->params[i].defaultValue.get());
+                args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+            }
+            return builder_->CreateCall(spec, args);
+        }
+    }
+
+    llvm::Value* callee = genExpr(c->callee.get());
+    if (!callee) return nullptr;
+    if (auto* f = llvm::dyn_cast<llvm::Function>(callee)) {
+        std::vector<llvm::Value*> args;
+        FunctionDecl* decl = nullptr;
+        if (c->callee->kind == ExprKind::Ident) {
+            auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
+            if (it != freeFns_.end()) decl = it->second;
+        }
+        size_t i = 0;
+        for (auto argIt = f->arg_begin(); argIt != f->arg_end(); ++argIt, ++i) {
+            llvm::Value* v = nullptr;
+            if (i < c->args.size()) v = genExpr(c->args[i].get());
+            else if (decl && i < decl->params.size() && decl->params[i].defaultValue)
+                v = genExpr(decl->params[i].defaultValue.get());
+            args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+        }
+        return builder_->CreateCall(f, args);
+    }
+    return nullptr;
+}
+
+llvm::Value* Codegen::genMember(MemberExpr* m) {
+    if (int base = builtinBase(m)) return llvm::ConstantInt::get(intTy(), base);
+    if (FieldDecl* sc = staticConst(m)) return genExpr(sc->initializer.get());
+    llvm::Value* obj = genExpr(m->object.get());
+    if (!obj) return nullptr;
+    Type ot = typeOf(m->object.get());
+
+    ClassInfo* ci = classOfType(ot);
+    if (ci && ci->fields.count(m->member)) {
+        llvm::Type* fty = nullptr;
+        requireObject(obj);
+        llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
+        return builder_->CreateLoad(fty, addr, m->member);
+    }
+    if (m->member == "length") {
+        if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&
+            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct))
+            return builder_->CreateCall(module_->getFunction("nz_str_length"), {obj}, "slen");
+        return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj}, "len");
+    }
+    if (m->member == "isEmpty") {
+        if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&
+            ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct))
+            return builder_->CreateCall(module_->getFunction("nz_str_is_empty"), {obj}, "str.empty");
+        return builder_->CreateCall(module_->getFunction("nz_int_array_is_empty"), {obj}, "empty");
+    }
+
+    if (!ci) {
+        if (ClassInfo* any = classWithField(m->member)) {
+            llvm::Type* fty = nullptr;
+            llvm::Value* addr = fieldAddr(obj, any, m->member, nullptr, &fty);
+            return builder_->CreateLoad(fty, addr, m->member);
+        }
+    }
+    return obj;
+}
+
+llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
+    ClassInfo* ci = findClass(n->typeName);
+    if (ci && (!n->typeArgs.empty() || (ci->isTemplate && !ci->typeParams.empty()))) {
+        std::vector<Type> args = n->typeArgs;
+        if (!args.empty() || ci->typeParams.empty()) {
+            ci = getOrSpecializeClass(n->typeName, args);
+        }
+    }
+    if (!ci && n->typeName == "Thread") return genThread(n);
+    if (!ci && n->typeName == "Lock") return rt("nz_lock_new", {});
+    if (!ci) {
+        llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
+        return builder_->CreateCall(mallocFn_, {size}, "newobj");
+    }
+    if (!ci->ctorFn) {
+        llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
+        return builder_->CreateCall(mallocFn_, {size}, "newobj");
+    }
+
+    auto buildArgs = [&](llvm::Function* fn, size_t skip) {
+        std::vector<llvm::Value*> args;
+        auto argIt = fn->arg_begin();
+        std::advance(argIt, skip);
+        const std::vector<Param>* ps = ci->ctor ? &ci->ctor->params : nullptr;
+        for (size_t i = 0; argIt != fn->arg_end(); ++argIt, ++i) {
+            llvm::Value* v = nullptr;
+            if (i < n->args.size()) v = genExpr(n->args[i].get());
+            else if (ps && i < ps->size() && (*ps)[i].defaultValue) v = genExpr((*ps)[i].defaultValue.get());
+            args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+        }
+        return args;
+    };
+
+    if (inInit_ && currentInfo_ && currentInfo_->base == n->typeName && namedValues_.count("this")) {
+        std::vector<llvm::Value*> args{namedValues_["this"]};
+        for (auto* a : buildArgs(ci->init, 1)) args.push_back(a);
+        builder_->CreateCall(ci->init, args);
+        return namedValues_["this"];
+    }
+
+    return builder_->CreateCall(ci->ctorFn, buildArgs(ci->ctorFn, 0), "newobj");
+}
+
+bool Codegen::isBuiltinClass(const std::string& n, const char* which) {
+    return n == which && !findClass(n);
+}
+
+llvm::Value* Codegen::genThread(ConstructExpr* n) {
+    FunctionDecl* decl = nullptr;
+    if (!n->args.empty() && n->args[0]->kind == ExprKind::Ident) {
+        auto it = freeFns_.find(static_cast<IdentExpr*>(n->args[0].get())->name);
+        if (it != freeFns_.end() && it->first != "main") decl = it->second;
+    }
+    if (!decl) return codegenError(n->location, "Thread(...) expects a top-level function as first argument");
+    llvm::Function* target = functions_[decl->name];
+    const size_t given = n->args.size() - 1;
+    if (given > decl->params.size())
+        return codegenError(n->location, "too many arguments for thread function '" + decl->name + "'");
+
+    std::vector<llvm::Type*> tys;
+    for (auto& a : target->args()) tys.push_back(a.getType());
+    auto* envTy = llvm::StructType::get(*context_, tys);
+
+    llvm::Function*& tramp = trampolines_[decl->name];
+    if (!tramp) {
+        auto saved = builder_->saveIP();
+        tramp = llvm::Function::Create(llvm::FunctionType::get(voidTy(), {ptrTy()}, false),
+                                       llvm::Function::InternalLinkage, "__nz_thread_" + decl->name, *module_);
+        builder_->SetInsertPoint(llvm::BasicBlock::Create(*context_, "entry", tramp));
+        std::vector<llvm::Value*> args;
+        for (unsigned i = 0; i < tys.size(); ++i)
+            args.push_back(builder_->CreateLoad(tys[i], builder_->CreateStructGEP(envTy, tramp->getArg(0), i)));
+        builder_->CreateCall(target, args);
+        builder_->CreateRetVoid();
+        builder_->restoreIP(saved);
+    }
+
+    llvm::Constant* size = llvm::ConstantExpr::getSizeOf(envTy);
+    llvm::Value* env = builder_->CreateCall(mallocFn_, {size}, "targs");
+    for (unsigned i = 0; i < tys.size(); ++i) {
+        llvm::Value* v = nullptr;
+        if (i < given) v = genExpr(n->args[i + 1].get());
+        else if (decl->params[i].defaultValue) v = genExpr(decl->params[i].defaultValue.get());
+        else return codegenError(n->location, "missing argument for thread function '" + decl->name + "'");
+        if (!v) return nullptr;
+        builder_->CreateStore(coerceValue(v, tys[i]), builder_->CreateStructGEP(envTy, env, i));
+    }
+    return rt("nz_thread_new", {tramp, env});
+}
+
+llvm::Value* Codegen::genTernary(TernaryExpr* t) {
+    llvm::Value* cond = toConditionI1(genExpr(t->cond.get()));
+    if (!cond) cond = llvm::ConstantInt::getFalse(*context_);
+
+    auto* thenBB  = llvm::BasicBlock::Create(*context_, "tern.then", currentFn_);
+    auto* elseBB  = llvm::BasicBlock::Create(*context_, "tern.else", currentFn_);
+    auto* mergeBB = llvm::BasicBlock::Create(*context_, "tern.merge", currentFn_);
+
+    builder_->CreateCondBr(cond, thenBB, elseBB);
+
+    builder_->SetInsertPoint(thenBB);
+    llvm::Value* thenV = genExpr(t->thenExpr.get());
+    llvm::BasicBlock* thenEndBB = builder_->GetInsertBlock();
+    bool thenBranchesToMerge = !thenEndBB->getTerminator();
+    if (thenBranchesToMerge) {
+        builder_->CreateBr(mergeBB);
+    }
+
+    builder_->SetInsertPoint(elseBB);
+    llvm::Value* elseV = genExpr(t->elseExpr.get());
+    llvm::BasicBlock* elseEndBB = builder_->GetInsertBlock();
+    bool elseBranchesToMerge = !elseEndBB->getTerminator();
+    if (elseBranchesToMerge) {
+        builder_->CreateBr(mergeBB);
+    }
+
+    builder_->SetInsertPoint(mergeBB);
+    if (!thenBranchesToMerge && !elseBranchesToMerge) {
+        builder_->CreateUnreachable();
+        return nullptr;
+    }
+
+    llvm::Type* phiTy = nullptr;
+    if (thenBranchesToMerge && thenV) phiTy = thenV->getType();
+    if (elseBranchesToMerge && elseV) {
+        if (!phiTy) {
+            phiTy = elseV->getType();
+        } else if (phiTy != elseV->getType()) {
+            if (phiTy->isFloatingPointTy() || elseV->getType()->isFloatingPointTy()) {
+                phiTy = doubleTy();
+            } else if (phiTy->isIntegerTy() && elseV->getType()->isIntegerTy()) {
+                phiTy = (phiTy->getIntegerBitWidth() >= elseV->getType()->getIntegerBitWidth())
+                    ? phiTy : elseV->getType();
+            }
+        }
+    }
+
+    if (!phiTy) return nullptr;
+    if (phiTy->isPointerTy() && thenV && elseV && thenV->getType() != elseV->getType())
+        phiTy = thenV->getType()->isPointerTy() ? elseV->getType() : thenV->getType();
+
+    if (thenBranchesToMerge && thenV && thenV->getType() != phiTy) {
+        builder_->SetInsertPoint(thenEndBB->getTerminator());
+        thenV = coerceValue(thenV, phiTy);
+    }
+    if (elseBranchesToMerge && elseV && elseV->getType() != phiTy) {
+        builder_->SetInsertPoint(elseEndBB->getTerminator());
+        elseV = coerceValue(elseV, phiTy);
+    }
+
+    builder_->SetInsertPoint(mergeBB);
+    auto* phi = builder_->CreatePHI(phiTy, 2, "tern.phi");
+    if (thenBranchesToMerge && thenV) phi->addIncoming(thenV, thenEndBB);
+    if (elseBranchesToMerge && elseV) phi->addIncoming(elseV, elseEndBB);
+    return phi;
+}
+
+// ------------------------------------------------------------
+// Emit
+// ------------------------------------------------------------
+
+} // namespace nz
