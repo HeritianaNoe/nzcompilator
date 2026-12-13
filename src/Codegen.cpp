@@ -481,7 +481,8 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
         if (a.isGenericInst() || (a.kind == TypeKind::Generic && !a.typeArgs.empty())) {
             ClassInfo* nested = getOrSpecializeClass(a.name, a.typeArgs);
             Type ct(TypeKind::Class, nested ? nested->name : a.name);
-            ct.typeArgs = a.typeArgs;
+            // Concrete specialization: do NOT keep original typeArgs (prevents infinite re-specialization / stack overflow).
+            if (!nested) ct.typeArgs = a.typeArgs;
             concreteArgs.push_back(ct);
         } else if (a.kind == TypeKind::Array && a.element &&
                    (a.element->isGenericInst() || a.element->kind == TypeKind::TypeParam)) {
@@ -490,7 +491,7 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
             if (elem.isGenericInst()) {
                 ClassInfo* nested = getOrSpecializeClass(elem.name, elem.typeArgs);
                 elem = Type(TypeKind::Class, nested ? nested->name : elem.name);
-                elem.typeArgs = a.element->typeArgs;
+                if (!nested) elem.typeArgs = a.element->typeArgs;
             } else if (elem.kind == TypeKind::TypeParam && !currentSubst_.empty()) {
                 elem = substituteType(elem, currentSubst_);
             }
