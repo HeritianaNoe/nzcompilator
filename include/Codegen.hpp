@@ -260,6 +260,10 @@ private:
     // Element kind helpers (shared by Class / Stmt / Expr)
     static int elemKindOf(const Type& e);
     static int arrayElemIsString(const Type& t);
+    // Element kind helpers (shared by Class / Stmt / Expr)
+    static int elemKindOf(const Type& e);
+    static int arrayElemIsString(const Type& t);
+    static bool isBoolTy(llvm::Type* t) { return t->isIntegerTy(1) || t->isIntegerTy(8); }
 };
 
 

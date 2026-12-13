@@ -1,4 +1,6 @@
 #include "Codegen.hpp"
+#include "Lexer.hpp"
+#include "Parser.hpp"
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/GlobalVariable.h>
