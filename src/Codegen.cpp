@@ -214,7 +214,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, i32}, false));
     declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
-                          "nz_str_ends_with", "nz_int_array_is_empty",
+                          "nz_str_ends_with", "nz_int_array_is_empty", "nz_str_contains",
                           "nz_path_is_absolute", "nz_path_is_file", "nz_path_is_dir",
                           "nz_path_mkdir", "nz_path_remove", "nz_path_copy", "nz_path_rename",
                           "nz_proc_is_running", "nz_proc_kill", "nz_proc_set_env"})
