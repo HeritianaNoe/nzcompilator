@@ -238,11 +238,9 @@ llvm::AllocaInst* Codegen::createEntryBlockAlloca(llvm::Function* fn, llvm::Type
     return tmp.CreateAlloca(ty, nullptr, name);
 }
 
-static constexpr uint64_t kNullDoubleBits = 0x7FF8000000004E5AULL;   // reserved NaN payload
 //static bool isBoolTy(llvm::Type* t) { return t->isIntegerTy(1) || t->isIntegerTy(8); }
 
 static constexpr uint64_t kNullDoubleBits = 0x7FF8000000004E5AULL;   // reserved NaN payload
-// isBoolTy dia efa voafaritra ao amin'ny include/Codegen.hpp
 
 llvm::Value* Codegen::rt(const char* name, std::vector<llvm::Value*> args) {
     return builder_->CreateCall(module_->getFunction(name), args);
