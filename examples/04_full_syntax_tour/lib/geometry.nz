@@ -19,7 +19,7 @@ abstract class Figure implements Shape {
     // méthode abstraite : pas de corps
     double perimeter();
 
-    override string area() => 0.0;
+    override double area() => 0.0;
     override string name() => this.label;
 
     string summary() {
