@@ -56,13 +56,8 @@ else()
 endif()
 
 # Runtime (C)
-add_library(nz_runtime STATIC
-    runtime/nz_runtime_core.c
-    runtime/nz_runtime_string.c
-    runtime/nz_runtime_io.c
-    runtime/nz_runtime_sys.c
-)
-# Amalgamation runtime/nz_runtime.c is kept for the nzc driver and packaging scripts.
+add_library(nz_runtime STATIC runtime/nz_runtime.c)
+# Split modules (nz_runtime_*.c) kept for readability; build uses amalgamation nz_runtime.c.
 target_include_directories(nz_runtime PUBLIC runtime)
 
 # Core compiler library

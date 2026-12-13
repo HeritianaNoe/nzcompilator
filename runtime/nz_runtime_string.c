@@ -25,6 +25,7 @@
 #endif
 
 /* ================================================================
+ /* ================================================================
  * String methods
  * ================================================================ */
 #include <ctype.h>
@@ -127,6 +128,7 @@ char* nz_str_to_upper(const char* s) {
 }
 
 /* ================================================================
+ /* ================================================================
  * parseInt / parseDouble / radix strings
  * ================================================================ */
 int32_t nz_parse_int_base(const char* s, int32_t base) {
@@ -224,6 +226,7 @@ char* nz_int_to_base(int32_t v, int32_t base) {
     return nz_str_dup(p);
 }
 
+ /* ================================================================
  * Additional string methods
  * ================================================================ */
 bool nz_str_contains(const char* s, const char* needle) {
@@ -384,7 +387,9 @@ char* nz_str_repeat(const char* s, int32_t times) {
 }
 
 /* ================================================================
+ /* ================================================================
  * Simple Regex (basic glob-like / literal + * and ? support for demo)
+ /* ================================================================
  * For production would use POSIX regex or PCRE. Here a simple matcher.
  * ================================================================ */
 struct NzRegex {
@@ -458,6 +463,7 @@ char* nz_regex_replace(NzRegex* re, const char* text, const char* replacement) {
 }
 
 /* ================================================================
+ /* ================================================================
  * DateTime format / parse (subset of patterns: yyyy MM dd HH mm ss)
  * ================================================================ */
 char* nz_dt_format(int32_t y, int32_t m, int32_t d, int32_t h, int32_t mi, int32_t s, const char* fmt) {

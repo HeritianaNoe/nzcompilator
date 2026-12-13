@@ -30,7 +30,7 @@ void SemanticAnalyzer::warn(const Token& loc, const std::string& msg) {
     warnings_.push_back({loc, msg});
 }
 
-static size_t editDistance(const std::string& a, const std::string& b) {
+size_t editDistance(const std::string& a, const std::string& b) {
     std::vector<size_t> prev(b.size() + 1), cur(b.size() + 1);
     for (size_t j = 0; j <= b.size(); ++j) prev[j] = j;
     for (size_t i = 1; i <= a.size(); ++i) {
@@ -46,7 +46,7 @@ static size_t editDistance(const std::string& a, const std::string& b) {
 }
 
 // Closest candidate (typo detection): "cuont" -> "count". Empty when nothing is close enough.
-static std::string closest(const std::string& name, const std::vector<std::string>& candidates) {
+std::string closest(const std::string& name, const std::vector<std::string>& candidates) {
     std::string best;
     size_t bestD = std::max<size_t>(1, name.size() / 3) + 1;
     for (const auto& c : candidates) {

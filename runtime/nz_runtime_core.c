@@ -298,6 +298,7 @@ char* nz_read_line(void) {
 }
 
 /* ================================================================
+ /* ================================================================
  * Exceptions – setjmp / longjmp stack
  * ================================================================ */
 #include <setjmp.h>
@@ -313,6 +314,7 @@ static NZ_TLS NzTryFrame nz_try_stack[NZ_MAX_TRY];   /* one stack per thread */
 static NZ_TLS int        nz_try_sp = 0;
 
 /* setjmp() must be called by the function that owns the try block (the generated
+ /* ================================================================
  * code), never by a helper that returns: this only hands out the jmp_buf. */
 void* nz_try_push(void) {
     if (nz_try_sp >= NZ_MAX_TRY) {
@@ -350,6 +352,7 @@ const char* nz_caught_message(void) {
 }
 
 /* ================================================================
+ /* ================================================================
  * Pseudo-random – Linear Congruential Generator
  * ================================================================ */
 static uint32_t nz_rng_state = 1u;
@@ -379,6 +382,7 @@ int32_t nz_rand_range(int32_t lo, int32_t hi) {
     return lo + (nz_rand() % span);
 }
 
+ /* ================================================================
  * Null checks, array pop, 64-bit arrays
  * ================================================================ */
 void nz_check_int(int32_t v)    { if (v == INT32_MIN) nz_throw("NullPointerException: int is null"); }

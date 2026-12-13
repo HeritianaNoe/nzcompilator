@@ -10,6 +10,11 @@
 
 namespace nz {
 
+// Shared helpers used across Semantic* translation units
+size_t editDistance(const std::string& a, const std::string& b);
+std::string closest(const std::string& name, const std::vector<std::string>& candidates);
+
+
 struct SemanticError {
     Token location;
     std::string message;
