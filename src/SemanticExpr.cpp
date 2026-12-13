@@ -1,0 +1,669 @@
+#include "SemanticAnalyzer.hpp"
+#include "Diagnostics.hpp"
+#include "IntLiteral.hpp"
+#include <algorithm>
+#include <map>
+#include <set>
+#include <sstream>
+#include <functional>
+
+namespace nz {
+
+void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+    if (!expr) return;
+
+    switch (expr->kind) {
+        case ExprKind::Literal:
+            // already typed
+            break;
+        case ExprKind::Ident: {
+            auto* id = static_cast<IdentExpr*>(expr);
+            Symbol* s = symbols_.resolve(id->name);
+            if (!s) {
+                // Type name as static receiver (String.valueOf, Int.parseInt, …)
+                // or unresolved
+                static const char* builtinStatic[] = {
+                    "String", "string", "Int", "Integer", "int", "Double", "double", "Math", "Base", nullptr
+                };
+                bool builtin = false;
+                for (int i = 0; builtinStatic[i]; ++i) {
+                    if (id->name == builtinStatic[i]) { builtin = true; break; }
+                }
+                if (!builtin && !symbols_.resolveType(id->name)) {
+                    std::string hint;
+                    const std::string& n = id->name;
+                    if (n == "print" || n == "println" || n == "printf" || n == "echo" || n == "puts" ||
+                        n == "printLn" || n == "writeln" || n == "writeLine" || n == "console")
+                        hint = " (to print, use write(...))";
+                    else if (n == "scan" || n == "input" || n == "scanf" || n == "gets" || n == "cin")
+                        hint = " (to read a line from the keyboard, use readLine())";
+                    else if (n == "None" || n == "nil" || n == "NULL" || n == "undefined")
+                        hint = " (the empty value is written null)";
+                    else {
+                        std::string s = suggestName(n);
+                        if (!s.empty()) hint = " (did you mean '" + s + "'?)";
+                    }
+                    error(id->location, std::string(calleeContext_ ? "Undefined function '" : "Undefined identifier '") +
+                                        n + "'" + hint);
+                }
+            } else {
+                ensureInitialized(s, id->location);
+            }
+            break;
+        }
+        case ExprKind::This: {
+            checkThisUsage(expr->location);
+            break;
+        }
+        case ExprKind::Unary: {
+            auto* u = static_cast<UnaryExpr*>(expr);
+            analyzeExpr(u->operand.get());
+            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus)
+                checkConstAssignment(u->operand.get(), u->location);
+            {
+                Type ot = typeOf(u->operand.get());
+                const std::string opName = u->location.lexeme;
+                if (isKnownPrimitive(ot)) {
+                    if (u->op == TokenType::Not && ot.kind != TypeKind::Bool)
+                        error(u->location, "Operator '!' needs a bool operand, got " + typeToString(ot) +
+                                           (isNumeric(ot) ? " (compare it instead, e.g. x == 0)" : ""));
+                    else if (u->op == TokenType::Minus && !isNumeric(ot))
+                        error(u->location, "Operator '-' needs a number, got " + typeToString(ot));
+                    else if (u->op == TokenType::BitNot && ot.kind != TypeKind::Int)
+                        error(u->location, "Operator '~' needs an int, got " + typeToString(ot));
+                    else if ((u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) && !isNumeric(ot))
+                        error(u->location, "Operator '" + opName + "' needs a number variable, got " + typeToString(ot));
+                }
+            }
+            break;
+        }
+        case ExprKind::Binary: {
+            auto* b = static_cast<BinaryExpr*>(expr);
+            analyzeExpr(b->left.get());
+            analyzeExpr(b->right.get());
+            // Simple type check for arithmetic
+            Type lt = typeOf(b->left.get());
+            Type rt = typeOf(b->right.get());
+            const std::string op = b->location.lexeme;
+            auto bad = [&](const std::string& why) {
+                error(b->location, "Operator '" + op + "' cannot be applied to " + typeToString(lt) + " and " +
+                                   typeToString(rt) + (why.empty() ? "" : ": " + why));
+            };
+            const bool lk = isKnownPrimitive(lt), rk = isKnownPrimitive(rt);
+            switch (b->op) {
+                case TokenType::Plus:
+                    if (lk && rk && lt.kind != TypeKind::String && rt.kind != TypeKind::String &&
+                        !(isNumeric(lt) && isNumeric(rt)))
+                        bad("'+' adds numbers or concatenates strings");
+                    break;
+                case TokenType::Minus: case TokenType::Star: case TokenType::Slash: case TokenType::Percent:
+                    if ((lk && !isNumeric(lt)) || (rk && !isNumeric(rt)))
+                        bad("both operands must be numbers" +
+                            std::string(lt.kind == TypeKind::String || rt.kind == TypeKind::String
+                                        ? " (convert a string with parseInt / parseDouble)" : ""));
+                    break;
+                case TokenType::Lt: case TokenType::Le: case TokenType::Gt: case TokenType::Ge:
+                    if (lk && rk && !((isNumeric(lt) && isNumeric(rt)) ||
+                                      (lt.kind == TypeKind::String && rt.kind == TypeKind::String)))
+                        bad("compare two numbers or two strings");
+                    break;
+                case TokenType::AndAnd: case TokenType::OrOr:
+                    if ((lk && lt.kind != TypeKind::Bool) || (rk && rt.kind != TypeKind::Bool))
+                        bad("both sides must be bool (use a comparison such as x != 0)");
+                    break;
+                case TokenType::EqEq: case TokenType::NotEq:
+                    if (lk && rk && !typesCompatible(lt, rt))
+                        error(b->location, "Cannot compare " + typeToString(lt) + " with " + typeToString(rt) +
+                                           " using '" + op + "': the types are different");
+                    break;
+                case TokenType::BitAnd: case TokenType::BitOr: case TokenType::BitXor:
+                    if ((lk && rk) && !((lt.kind == TypeKind::Int && rt.kind == TypeKind::Int) ||
+                                        (lt.kind == TypeKind::Bool && rt.kind == TypeKind::Bool)))
+                        bad("bitwise operators work on two ints");
+                    break;
+                case TokenType::Shl: case TokenType::Shr:
+                    if ((lk && lt.kind != TypeKind::Int) || (rk && rt.kind != TypeKind::Int))
+                        bad("shift operators work on ints");
+                    break;
+                default: break;
+            }
+            // constant division by zero: it always throws at runtime
+            if ((b->op == TokenType::Slash || b->op == TokenType::Percent) && b->right->kind == ExprKind::Literal) {
+                auto* lit = static_cast<LiteralExpr*>(b->right.get());
+                if (lit->litKind == LiteralExpr::LitKind::Int || lit->litKind == LiteralExpr::LitKind::Double) {
+                    try {
+                        if (std::stod(lit->value) == 0.0)
+                            warn(b->location, "Division by zero: this operation always throws 'division by zero' at runtime");
+                    } catch (...) {}
+                }
+            }
+            break;
+        }
+        case ExprKind::Assign: {
+            auto* a = static_cast<AssignExpr*>(expr);
+            analyzeExpr(a->target.get());
+            analyzeExpr(a->value.get());
+            checkConstAssignment(a->target.get(), a->location);
+            markMutated(a->target.get());          // `a = [...]` changes the length of array `a`
+            if (a->value->kind == ExprKind::Ident) markMutated(a->value.get());   // alias
+
+            Type tt = typeOf(a->target.get());
+            Type vt = typeOf(a->value.get());
+            if (!isAssignable(tt, vt)) {
+                bool atValue = a->value->kind == ExprKind::Literal || a->value->kind == ExprKind::Ident;
+                std::string what = a->target->kind == ExprKind::Ident
+                    ? " to variable '" + static_cast<IdentExpr*>(a->target.get())->name + "' of type "
+                    : " to a target of type ";
+                error(atValue ? a->value->location : a->location,
+                      "Cannot assign " + typeToString(vt) + what + typeToString(tt) + mismatchHint(tt, vt));
+            }
+            if ((a->location.type == TokenType::SlashEq || a->location.type == TokenType::PercentEq) &&
+                a->value->kind == ExprKind::Literal) {
+                auto* lit = static_cast<LiteralExpr*>(a->value.get());
+                if (lit->litKind == LiteralExpr::LitKind::Int || lit->litKind == LiteralExpr::LitKind::Double) {
+                    try {
+                        if (std::stod(lit->value) == 0.0)
+                            warn(a->location, "Division by zero: this operation always throws 'division by zero' at runtime");
+                    } catch (...) {}
+                }
+            }
+            break;
+        }
+        case ExprKind::Call: {
+            auto* c = static_cast<CallExpr*>(expr);
+            bool calleeDone = false;
+            if (c->callee->kind == ExprKind::Ident) {
+                auto* id = static_cast<IdentExpr*>(c->callee.get());
+                if (!symbols_.resolve(id->name) && !symbols_.resolveType(id->name)) {
+                    // reuse the identifier message, worded as a function
+                    calleeContext_ = true;
+                    analyzeExpr(c->callee.get());
+                    calleeContext_ = false;
+                    calleeDone = true;
+                }
+            }
+            if (!calleeDone) analyzeExpr(c->callee.get());
+            for (auto& arg : c->args) {
+                analyzeExpr(arg.get());
+                markMutated(arg.get());            // an array passed to a function may be resized there
+            }
+            if (c->callee->kind == ExprKind::Member)
+                markMutated(static_cast<MemberExpr*>(c->callee.get())->object.get());   // a.push(...), a.pop()
+            if (c->callee->kind == ExprKind::Member) {
+                auto* cm = static_cast<MemberExpr*>(c->callee.get());
+                Type at = typeOf(cm->object.get());
+                if (at.kind == TypeKind::Array) {
+                    const std::string& f = cm->member;
+                    const size_t n = c->args.size();
+                    const std::string arrName = typeToString(at);
+                    if (f == "push" || f == "add") {
+                        if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument (the element to append) but " +
+                                                       std::to_string(n) + " were given");
+                        else if (at.element) {
+                            Type vt = typeOf(c->args[0].get());
+                            if (vt.kind != TypeKind::Unknown && at.element->kind != TypeKind::Unknown && !isAssignable(*at.element, vt))
+                                error(c->args[0]->location, "Cannot " + f + " " + typeToString(vt) + " to " + arrName +
+                                      ": the elements are " + typeToString(*at.element) + mismatchHint(*at.element, vt));
+                        }
+                    } else if (f == "pop") {
+                        if (n != 0) error(c->location, arrName + ".pop() takes no argument (it removes and returns the last element)");
+                    } else if (f == "remove") {
+                        if (n != 1) error(c->location, arrName + ".remove() takes exactly one argument (the index) but " +
+                                                       std::to_string(n) + " were given");
+                        else {
+                            Type it = typeOf(c->args[0].get());
+                            if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown)
+                                error(c->args[0]->location, arrName + ".remove() needs an int index, got " + typeToString(it));
+                        }
+                    } else if (f == "length" || f == "isEmpty") {
+                        if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
+                    }
+                }
+            }
+
+            if (c->callee->kind == ExprKind::Ident) {
+                auto* id = static_cast<IdentExpr*>(c->callee.get());
+                Symbol* s = symbols_.resolve(id->name);
+                if (s && s->kind == SymbolKind::Function) {
+                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<FunctionDecl*>(s->declNode);
+                        checkArguments("function " + signatureOf(fn->name, fn->params), fn->params, c->args, c->location);
+                    } else if (id->name == "write") {
+                        if (c->args.size() != 1)
+                            error(c->location, "write() takes exactly one argument but " + std::to_string(c->args.size()) +
+                                  " were given (build the text with interpolation: write(\"a={a}, b={b}\"))");
+                    } else if (id->name == "readLine") {
+                        if (!c->args.empty()) error(c->location, "readLine() takes no argument");
+                    } else if (id->name == "parseInt" || id->name == "parseDouble") {
+                        const size_t maxArgs = id->name == "parseInt" ? 2 : 1;      // parseInt(text, Base.Hex)
+                        if (c->args.empty() || c->args.size() > maxArgs)
+                            error(c->location, id->name + "() takes " + (maxArgs == 2 ? "the string to convert and an optional base (Base.Bin / Oct / Dec / Hex)"
+                                                                                       : "exactly one argument (the string to convert)"));
+                        else {
+                            Type at = typeOf(c->args[0].get());
+                            if (at.kind != TypeKind::String && at.kind != TypeKind::Unknown && at.kind != TypeKind::Null)
+                                error(c->args[0]->location, id->name + "() needs a string, got " + typeToString(at));
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        case ExprKind::Member: {
+            auto* m = static_cast<MemberExpr*>(expr);
+            analyzeExpr(m->object.get());
+            if (m->member == "valueOf" && m->object->kind == ExprKind::Ident) {
+                const std::string& n = static_cast<IdentExpr*>(m->object.get())->name;
+                if (n == "String" || n == "string")
+                    error(m->location, "String.valueOf(x) was removed: use toString(x)");
+            }
+            if (m->object->kind == ExprKind::Ident &&
+                static_cast<IdentExpr*>(m->object.get())->name == "Base" && !symbols_.resolveType("Base") &&
+                !symbols_.resolve("Base") && m->member != "Bin" && m->member != "Oct" &&
+                m->member != "Dec" && m->member != "Hex") {
+                error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
+            }
+            {   // arrays: length, isEmpty, push, add, pop, remove
+                Type at = typeOf(m->object.get());
+                if (at.kind == TypeKind::Array) {
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "push", "add", "pop", "remove"};
+                    if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
+                        std::string s = closest(m->member, arrayMembers);
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, push, add, pop, remove)" +
+                                           (s.empty() ? "" : " - did you mean '" + s + "'?"));
+                    }
+                }
+            }
+            {   // field / method existence on user-defined classes and structs
+                Type ot = typeOf(m->object.get());
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, m->member, mi);
+                    if (!mi.found && !mi.unknown) {
+                        std::string s = closest(m->member, mi.allNames);
+                        error(m->location, "'" + ot.name + "' has no member '" + m->member + "'" +
+                                           (s.empty() ? "" : " (did you mean '" + s + "'?)"));
+                    }
+                }
+            }
+            break;
+        }
+        case ExprKind::Index: {
+            auto* i = static_cast<IndexExpr*>(expr);
+            analyzeExpr(i->object.get());
+            analyzeExpr(i->index.get());
+            Type ot = typeOf(i->object.get());
+            if (ot.kind != TypeKind::Array && ot.kind != TypeKind::Map &&
+                ot.kind != TypeKind::Unknown && ot.kind != TypeKind::String) {
+                error(i->location, "Cannot index type " + typeToString(ot) + ": only arrays and strings can be indexed with [...]");
+            }
+            if (ot.kind == TypeKind::Array || ot.kind == TypeKind::String) {
+                Type it = typeOf(i->index.get());
+                if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown && it.kind != TypeKind::Null)
+                    error(i->index->location.line ? i->index->location : i->location,
+                          std::string(ot.kind == TypeKind::Array ? "Array" : "String") + " index must be an int, got " +
+                          typeToString(it));
+            }
+            // constant index on an array literal variable: remember it, decided when the function ends
+            if (ot.kind == TypeKind::Array && i->object->kind == ExprKind::Ident) {
+                const std::string& name = static_cast<IdentExpr*>(i->object.get())->name;
+                auto len = arrLen_.find(name);
+                if (len != arrLen_.end()) {
+                    const Expr* ix = i->index.get();
+                    bool neg = false;
+                    if (ix->kind == ExprKind::Unary && static_cast<const UnaryExpr*>(ix)->op == TokenType::Minus) {
+                        neg = true;
+                        ix = static_cast<const UnaryExpr*>(ix)->operand.get();
+                    }
+                    if (ix->kind == ExprKind::Literal &&
+                        static_cast<const LiteralExpr*>(ix)->litKind == LiteralExpr::LitKind::Int) {
+                        try {
+                            unsigned long long uv = 0; int lb = 10;
+                            if (!parseIntLiteral(static_cast<const LiteralExpr*>(ix)->value, uv, lb)) throw 1;
+                            long long v = static_cast<long long>(uv);
+                            probes_.push_back({name, neg ? -v : v, len->second, i->index->location.line ? i->index->location : i->location});
+                        } catch (...) {}
+                    }
+                }
+            }
+            break;
+        }
+        case ExprKind::Construct: {
+            auto* n = static_cast<ConstructExpr*>(expr);
+            Symbol* t = symbols_.resolveType(n->typeName);
+            if (!t) {
+                error(n->location, "Unknown type '" + n->typeName + "' in constructor call");
+            } else if (t->kind != SymbolKind::Class && t->kind != SymbolKind::Struct) {
+                error(n->location, "'" + n->typeName + "' is not a constructible type");
+            }
+            for (auto& a : n->args) analyzeExpr(a.get());
+            if (t && t->kind == SymbolKind::Class && t->declNode) {
+                auto* cd = static_cast<ClassDecl*>(t->declNode);
+                std::vector<ConstructorDecl*> ctors;
+                for (auto& m : cd->members)
+                    if (m->kind == DeclKind::Constructor) ctors.push_back(static_cast<ConstructorDecl*>(m.get()));
+                auto fits = [&](ConstructorDecl* k) {
+                    size_t minA = 0;
+                    for (size_t i = 0; i < k->params.size(); ++i) if (!k->params[i].defaultValue) minA = i + 1;
+                    return n->args.size() >= minA && n->args.size() <= k->params.size();
+                };
+                if (ctors.empty()) {
+                    if (!n->args.empty())
+                        error(n->location, "Class '" + n->typeName + "' has no constructor taking arguments: it is called with " +
+                                           std::to_string(n->args.size()) + " (write " + n->typeName + "() or add a constructor)");
+                } else if (std::none_of(ctors.begin(), ctors.end(), fits)) {
+                    std::string avail;
+                    for (auto* k : ctors) avail += (avail.empty() ? "" : ", ") + signatureOf(n->typeName, k->params);
+                    error(n->location, "No constructor of '" + n->typeName + "' takes " + std::to_string(n->args.size()) +
+                                       " argument" + (n->args.size() == 1 ? "" : "s") + " (available: " + avail + ")");
+                } else if (ctors.size() == 1) {
+                    checkArguments("constructor " + signatureOf(n->typeName, ctors[0]->params), ctors[0]->params, n->args, n->location);
+                }
+            }
+            break;
+        }
+        case ExprKind::Ternary: {
+            auto* t = static_cast<TernaryExpr*>(expr);
+            analyzeExpr(t->cond.get());
+            checkCondition(t->cond.get(), "?:", t->location);
+            analyzeExpr(t->thenExpr.get());
+            analyzeExpr(t->elseExpr.get());
+            break;
+        }
+        case ExprKind::ArrayLiteral: {
+            auto* a = static_cast<ArrayLiteralExpr*>(expr);
+            for (auto& e : a->elements) analyzeExpr(e.get());
+            Type first;
+            for (size_t k = 0; k < a->elements.size(); ++k) {
+                Type et = typeOf(a->elements[k].get());
+                if (!isKnownPrimitive(et)) continue;
+                if (!isKnownPrimitive(first)) { first = et; continue; }
+                if (!(first.kind == et.kind || (isNumeric(first) && isNumeric(et))))
+                    error(a->elements[k]->location, "Array elements must all have the same type: this one is " +
+                          typeToString(et) + " but the array holds " + typeToString(first));
+            }
+            break;
+        }
+        case ExprKind::MapLiteral: {
+            auto* m = static_cast<MapLiteralExpr*>(expr);
+            for (auto& [k, v] : m->entries) {
+                analyzeExpr(k.get());
+                analyzeExpr(v.get());
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+// ------------------------------------------------------------
+// Generic free functions: the type of  identity(42)  is int, not T.
+// T is inferred from the arguments (T, T[], List<T>, nested...). If a type parameter
+// cannot be inferred the result is Unknown (codegen reports the real diagnostic).
+// ------------------------------------------------------------
+namespace {
+bool isTypeParamRef(const Type& t, const std::vector<std::string>& tps) {
+    if (t.kind != TypeKind::TypeParam && t.kind != TypeKind::Class) return false;
+    if (!t.typeArgs.empty()) return false;
+    return std::find(tps.begin(), tps.end(), t.name) != tps.end();
+}
+
+void unifyGeneric(const Type& param, const Type& arg, const std::vector<std::string>& tps,
+                  std::map<std::string, Type>& out) {
+    if (arg.kind == TypeKind::Unknown || arg.kind == TypeKind::Null) return;
+    if (isTypeParamRef(param, tps)) {
+        out.emplace(param.name, arg);            // first binding wins
+        return;
+    }
+    if (param.kind == TypeKind::Array && param.element) {
+        if (arg.kind == TypeKind::Array && arg.element) unifyGeneric(*param.element, *arg.element, tps, out);
+        return;
+    }
+    if (!param.typeArgs.empty() && param.name == arg.name && param.typeArgs.size() == arg.typeArgs.size()) {
+        for (size_t i = 0; i < param.typeArgs.size(); ++i)
+            unifyGeneric(param.typeArgs[i], arg.typeArgs[i], tps, out);
+    }
+}
+
+Type substituteGeneric(const Type& t, const std::vector<std::string>& tps,
+                       const std::map<std::string, Type>& map, bool& unresolved) {
+    if (isTypeParamRef(t, tps)) {
+        auto it = map.find(t.name);
+        if (it == map.end()) { unresolved = true; return Type(TypeKind::Unknown); }
+        return it->second;
+    }
+    Type r = t;
+    if (t.kind == TypeKind::Array && t.element)
+        r.element = std::make_shared<Type>(substituteGeneric(*t.element, tps, map, unresolved));
+    for (size_t i = 0; i < t.typeArgs.size(); ++i)
+        r.typeArgs[i] = substituteGeneric(t.typeArgs[i], tps, map, unresolved);
+    return r;
+}
+} // namespace
+
+Type SemanticAnalyzer::inferGenericCallType(const FunctionDecl* fn, const CallExpr* call) {
+    std::map<std::string, Type> bound;
+    const size_t n = std::min(fn->params.size(), call->args.size());
+    for (size_t i = 0; i < n; ++i)
+        unifyGeneric(fn->params[i].type, typeOf(call->args[i].get()), fn->typeParams, bound);
+    bool unresolved = false;
+    Type r = substituteGeneric(fn->returnType, fn->typeParams, bound, unresolved);
+    return unresolved ? Type(TypeKind::Unknown) : r;
+}
+
+Type SemanticAnalyzer::typeOf(const Expr* expr) {
+    if (!expr) return makeBuiltin(TypeKind::Unknown);
+
+    switch (expr->kind) {
+        case ExprKind::Literal: {
+            auto* l = static_cast<const LiteralExpr*>(expr);
+            switch (l->litKind) {
+                case LiteralExpr::LitKind::Int: {
+                    // Audit fix: out-of-range integer literals used to wrap silently
+                    // (99999999999 -> 1215752191). Decimal literals must fit in int32;
+                    // hex/binary/octal literals may use the full 32-bit pattern.
+                    const std::string& v = l->value;
+                    unsigned long long n = 0;
+                    int base = 10;
+                    bool tooBig = !parseIntLiteral(v, n, base) || n > (base == 10 ? 2147483647ULL : 4294967295ULL);
+                    if (tooBig) error(l->location, "Integer literal '" + v + "' is out of range for int (max " +
+                                      (base == 10 ? "2147483647" : "FFFFFFFFh") + ")");
+                    return makeBuiltin(TypeKind::Int);
+                }
+                case LiteralExpr::LitKind::Double: return makeBuiltin(TypeKind::Double);
+                case LiteralExpr::LitKind::Bool:   return makeBuiltin(TypeKind::Bool);
+                case LiteralExpr::LitKind::String: return makeBuiltin(TypeKind::String);
+                case LiteralExpr::LitKind::Null:   return makeBuiltin(TypeKind::Null);
+            }
+            break;
+        }
+        case ExprKind::Ident: {
+            auto* id = static_cast<const IdentExpr*>(expr);
+            Symbol* s = symbols_.resolve(id->name);
+            if (s) return s->type;
+            Symbol* t = symbols_.resolveType(id->name);
+            if (t) return t->type;
+            return makeBuiltin(TypeKind::Unknown);
+        }
+        case ExprKind::This: {
+            if (currentClass_) return Type(TypeKind::Class, currentClass_->name);
+            return makeBuiltin(TypeKind::Unknown);
+        }
+        case ExprKind::Binary: {
+            auto* b = static_cast<const BinaryExpr*>(expr);
+            Type lt = typeOf(b->left.get());
+            // comparisons → bool
+            if (b->op == TokenType::EqEq || b->op == TokenType::NotEq ||
+                b->op == TokenType::Lt || b->op == TokenType::Le ||
+                b->op == TokenType::Gt || b->op == TokenType::Ge ||
+                b->op == TokenType::AndAnd || b->op == TokenType::OrOr) {
+                return makeBuiltin(TypeKind::Bool);
+            }
+            Type rt = typeOf(b->right.get());
+            if (b->op == TokenType::Plus && (lt.kind == TypeKind::String || rt.kind == TypeKind::String))
+                return makeBuiltin(TypeKind::String);                    // "a" + 1  /  1 + "a"
+            if (isNumeric(lt) && isNumeric(rt))
+                return makeBuiltin(lt.kind == TypeKind::Double || rt.kind == TypeKind::Double
+                                   ? TypeKind::Double : TypeKind::Int);  // 1 + 2.5 is a double
+            if (lt.kind == TypeKind::Unknown || rt.kind == TypeKind::Unknown) {
+                // one side unknown: only claim a type when the known side already decides it
+                if (lt.kind == TypeKind::Double || rt.kind == TypeKind::Double) return makeBuiltin(TypeKind::Double);
+                return makeBuiltin(TypeKind::Unknown);
+            }
+            return lt;
+        }
+        case ExprKind::Unary: {
+            auto* u = static_cast<const UnaryExpr*>(expr);
+            if (u->op == TokenType::Not) return makeBuiltin(TypeKind::Bool);
+            return typeOf(u->operand.get());
+        }
+        case ExprKind::Assign:
+            return typeOf(static_cast<const AssignExpr*>(expr)->value.get());
+        case ExprKind::Call: {
+            auto* c = static_cast<const CallExpr*>(expr);
+            if (c->callee->kind == ExprKind::Ident) {
+                Symbol* s = symbols_.resolve(static_cast<const IdentExpr*>(c->callee.get())->name);
+                if (s && s->kind == SymbolKind::Function) {
+                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<const FunctionDecl*>(s->declNode);
+                        if (!fn->typeParams.empty()) return inferGenericCallType(fn, c);
+                    }
+                    return s->returnType;
+                }
+            } else if (c->callee->kind == ExprKind::Member) {
+                auto* m = static_cast<const MemberExpr*>(c->callee.get());
+                Type ot = typeOf(m->object.get());
+                if (ot.kind == TypeKind::Array) {
+                    if (m->member == "pop" && ot.element) return *ot.element;
+                    if (m->member == "push" || m->member == "add" || m->member == "remove") return makeBuiltin(TypeKind::Void);
+                    if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                    if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+                    return makeBuiltin(TypeKind::Unknown);
+                }
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, m->member, mi);
+                    // only when every overload with this argument count agrees on the return type
+                    Type rt; bool have = false, conflict = false;
+                    for (FunctionDecl* fn : mi.methods) {
+                        size_t minA = 0;
+                        for (size_t i = 0; i < fn->params.size(); ++i) if (!fn->params[i].defaultValue) minA = i + 1;
+                        if (c->args.size() < minA || c->args.size() > fn->params.size()) continue;
+                        if (!have) { rt = fn->returnType; have = true; }
+                        else if (typeToString(rt) != typeToString(fn->returnType)) conflict = true;
+                    }
+                    if (have && !conflict && !mi.unknown) return rt;
+                }
+            }
+            return makeBuiltin(TypeKind::Unknown);
+        }
+        case ExprKind::Member: {
+            auto* m = static_cast<const MemberExpr*>(expr);
+            Type ot = typeOf(m->object.get());
+            if (ot.kind == TypeKind::Array) {
+                if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+            }
+            if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                MemberInfo mi;
+                lookupMember(ot.name, m->member, mi);
+                if (mi.found && mi.methods.empty() && !mi.unknown) return mi.type;     // a field
+            }
+            return makeBuiltin(TypeKind::Unknown);
+        }
+        case ExprKind::Index: {
+            auto* i = static_cast<const IndexExpr*>(expr);
+            Type ot = typeOf(i->object.get());
+            if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
+            return makeBuiltin(TypeKind::Unknown);
+        }
+        case ExprKind::Construct: {
+            auto* n = static_cast<const ConstructExpr*>(expr);
+            return Type(TypeKind::Class, n->typeName);
+        }
+        case ExprKind::Ternary: {
+            auto* t = static_cast<const TernaryExpr*>(expr);
+            Type a = typeOf(t->thenExpr.get());
+            Type b = typeOf(t->elseExpr.get());
+            if (a.kind == TypeKind::Null) return b;
+            if (isNumeric(a) && isNumeric(b) && a.kind != b.kind) return makeBuiltin(TypeKind::Double);
+            return a;
+        }
+        case ExprKind::ArrayLiteral: {
+            auto* al = static_cast<const ArrayLiteralExpr*>(expr);
+            Type t(TypeKind::Array);
+            Type elem(TypeKind::Unknown);
+            for (auto& e : al->elements) {
+                Type et = typeOf(e.get());
+                if (et.kind == TypeKind::Array) {                  // [[1, 2], [3]] : array of arrays
+                    if (elem.kind == TypeKind::Unknown) elem = et;
+                    continue;
+                }
+                if (!isKnownPrimitive(et)) { elem = Type(TypeKind::Unknown); break; }
+                if (elem.kind == TypeKind::Unknown) elem = et;
+                else if (elem.kind != et.kind) {
+                    if (isNumeric(elem) && isNumeric(et)) elem = Type(TypeKind::Double);
+                    else { elem = Type(TypeKind::Unknown); break; }          // mixed: reported elsewhere
+                }
+            }
+            t.element = std::make_shared<Type>(elem);
+            return t;
+        }
+        case ExprKind::MapLiteral:
+            return Type(TypeKind::Map);
+        default:
+            break;
+    }
+    return makeBuiltin(TypeKind::Unknown);
+}
+
+void SemanticAnalyzer::checkThisUsage(const Token& loc) {
+    if (!currentClass_) {
+        error(loc, "'this' can only be used inside a class method or constructor");
+        return;
+    }
+    if (inStaticContext_) {
+        error(loc, "'this' cannot be used in a static context");
+    }
+}
+
+void SemanticAnalyzer::checkConstAssignment(const Expr* target, const Token& loc) {
+    if (!target) return;
+    if (target->kind == ExprKind::Ident) {
+        auto* id = static_cast<const IdentExpr*>(target);
+        Symbol* s = symbols_.resolve(id->name);
+        if (s && s->isConst) {
+            error(loc, "Cannot assign to const variable '" + id->name + "'");
+        }
+    }
+    if (target->kind == ExprKind::Member) {          // FileMode.Write = ...
+        auto* m = static_cast<const MemberExpr*>(target);
+        if (m->object->kind != ExprKind::Ident) return;
+        Symbol* t = symbols_.resolveType(static_cast<const IdentExpr*>(m->object.get())->name);
+        if (!t || t->kind != SymbolKind::Class || !t->declNode) return;
+        for (auto& d : static_cast<ClassDecl*>(t->declNode)->members) {
+            if (d->kind != DeclKind::Field) continue;
+            auto* f = static_cast<FieldDecl*>(d.get());
+            if (f->name == m->member && f->isConst) error(loc, "Cannot assign to const field '" + f->name + "'");
+        }
+    }
+}
+
+void SemanticAnalyzer::ensureInitialized(Symbol* sym, const Token& loc) {
+    if (!sym) return;
+    // Language rule: uninitialized → null, so we treat them as initialized
+    // with the default. No hard error for now.
+    (void)loc;
+}
+
+Symbol* SemanticAnalyzer::resolveOverload(const std::string& /*name*/,
+                                          const std::vector<ExprPtr>& /*args*/,
+                                          const std::vector<Symbol*>& candidates) {
+    // Placeholder – return first match for now
+    if (!candidates.empty()) return candidates[0];
+    return nullptr;
+}
+
+
+} // namespace nz

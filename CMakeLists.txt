@@ -56,7 +56,13 @@ else()
 endif()
 
 # Runtime (C)
-add_library(nz_runtime STATIC runtime/nz_runtime.c)
+add_library(nz_runtime STATIC
+    runtime/nz_runtime_core.c
+    runtime/nz_runtime_string.c
+    runtime/nz_runtime_io.c
+    runtime/nz_runtime_sys.c
+)
+# Amalgamation runtime/nz_runtime.c is kept for the nzc driver and packaging scripts.
 target_include_directories(nz_runtime PUBLIC runtime)
 
 # Core compiler library
@@ -66,6 +72,9 @@ add_library(nz_core
     src/Parser.cpp
     src/Symbol.cpp
     src/SemanticAnalyzer.cpp
+    src/SemanticDecl.cpp
+    src/SemanticStmt.cpp
+    src/SemanticExpr.cpp
     src/Codegen.cpp
     src/CodegenGenerics.cpp
     src/CodegenClass.cpp
@@ -90,7 +99,14 @@ endforeach()
 
 # Install: nzc + runtime sources (nzc compiles nz_runtime.c on demand)
 install(TARGETS nzc RUNTIME DESTINATION bin)
-install(FILES runtime/nz_runtime.c runtime/nz_runtime.h DESTINATION runtime)
+install(FILES
+    runtime/nz_runtime.c
+    runtime/nz_runtime.h
+    runtime/nz_runtime_core.c
+    runtime/nz_runtime_string.c
+    runtime/nz_runtime_io.c
+    runtime/nz_runtime_sys.c
+  DESTINATION runtime)
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
 

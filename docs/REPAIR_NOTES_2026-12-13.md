@@ -1,59 +1,66 @@
-# Repair 2026-12-13 — Nested generics + structure split
+# Repair 2026-12-13 — Nested generics + full structure split
 
 ## 1. Critical bugfix: nested generics infinite recursion
 
 ### Symptom
-- Linux / macOS: Segmentation fault while running examples (stack overflow).
+- Linux / macOS: Segmentation fault (stack overflow).
 - Windows: `compile failed: generics`.
 
 ### Root cause
 In `Codegen::getOrSpecializeClass`, after specializing a nested argument
-(e.g. inner `List<int>` of `List<List<int>>`), the code still copied the
-original `typeArgs` onto the concrete Class type:
+(e.g. inner `List<int>` of `List<List<int>>`), the original `typeArgs` were
+still copied onto the concrete Class type, causing infinite re-specialization
+(`List_int` → `List_int_int` → …).
 
+### Fix
 ```cpp
-Type ct(TypeKind::Class, nested->name);  // "List_int"
-ct.typeArgs = a.typeArgs;                // still [int]
+if (!nested) ct.typeArgs = a.typeArgs;   // only when specialization failed
 ```
+Same for array element types. Lives in `src/CodegenGenerics.cpp`.
 
-Later passes saw `List_int<int>` and produced `List_int_int`, then
-`List_int_int_int`, … until stack overflow.
+## 2. Codegen split (was ~2913 lines)
 
-### Fix (structure, not a patch)
-Only keep `typeArgs` when specialization failed:
+| File | Role | ~lines |
+|------|------|--------|
+| `Codegen.cpp` | Core types, helpers, emitIR/Object | ~410 |
+| `CodegenGenerics.cpp` | Monomorphization | ~305 |
+| `CodegenClass.cpp` | Class layout, generate(), ctors | ~475 |
+| `CodegenStmt.cpp` | Statements | ~375 |
+| `CodegenExpr.cpp` | Expressions | ~1450 |
 
-```cpp
-if (!nested) ct.typeArgs = a.typeArgs;
-```
+Shared helpers `elemKindOf` / `arrayElemIsString` are static members of `Codegen`.
 
-Same change for array element types. Applied in `src/CodegenGenerics.cpp`
-(extracted from the former monolithic Codegen.cpp).
+## 3. SemanticAnalyzer split (was ~1829 lines)
 
-## 2. File structure split (maintainability)
+| File | Role | ~lines |
+|------|------|--------|
+| `SemanticAnalyzer.cpp` | Core, types, analyze entry, collectTypes, analyzeDecl | ~610 |
+| `SemanticDecl.cpp` | Class / interface / struct / field / ctor / function + override | ~360 |
+| `SemanticStmt.cpp` | Statement analysis | ~230 |
+| `SemanticExpr.cpp` | Expression analysis, typeOf, generic inference | ~670 |
 
-`src/Codegen.cpp` was ~2913 lines. It is now split into focused units:
+## 4. Runtime split (was ~2019 lines)
 
-| File                    | Responsibility                          | ~lines |
-|-------------------------|-----------------------------------------|--------|
-| `Codegen.cpp`           | Core: types, helpers, emitIR/Object     | ~410   |
-| `CodegenGenerics.cpp`   | Monomorphization / specialization       | ~305   |
-| `CodegenClass.cpp`      | Class layout, generate(), ctors, methods| ~475   |
-| `CodegenStmt.cpp`       | Statement generation                    | ~375   |
-| `CodegenExpr.cpp`       | Expression generation                   | ~1450  |
+| File | Role | ~lines |
+|------|------|--------|
+| `nz_runtime_core.c` | Objects, arrays, try/throw, rand, null, wide arrays | ~450 |
+| `nz_runtime_string.c` | String methods, parse, regex | ~530 |
+| `nz_runtime_io.c` | File I/O + Path API | ~490 |
+| `nz_runtime_sys.c` | Threads, locks, time, process, HTTP | ~630 |
+| `nz_runtime.c` | **Amalgamation** (full original) for nzc driver & packaging | ~2020 |
 
-`CMakeLists.txt` updated: all five files are listed in `nz_core`.
+- CMake `nz_runtime` static library links the **four modules**.
+- Packaging scripts and the nzc driver still use the single amalgamation
+  `runtime/nz_runtime.c` (no change required to CI packaging paths).
 
-Shared helpers `elemKindOf` / `arrayElemIsString` are now static members of
-`Codegen` (declared in `Codegen.hpp`, defined in `Codegen.cpp`).
+## 5. CMakeLists.txt
 
-## 3. Not yet split (next steps)
-
-- `SemanticAnalyzer.cpp` (~1830 lines) — candidate for SemanticTypes /
-  SemanticGenerics / SemanticCheck.
-- `runtime/nz_runtime.c` (~2020 lines) — candidate for runtime_file.c,
-  runtime_string.c, runtime_array.c, etc.
+`nz_core` lists all Codegen + SemanticAnalyzer units.  
+`nz_runtime` lists the four runtime modules.  
+Install ships both the amalgamation and the split sources.
 
 ## Validation
-Rebuild with the usual CI matrix (Windows / Linux / macOS Intel+ARM).
-The generics example and nested `List<List<int>>` must pass without
-segfault or "cannot infer" diagnostics.
+
+Rebuild the usual CI matrix. Required green:
+- unit tests (`test_generics`, `test_semantic`, `test_runtime`, …)
+- examples including `generics` and `file` (no segfault)
