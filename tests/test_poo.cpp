@@ -10,7 +10,8 @@ using namespace nz;
 
 // ---------------------------------------------------------------------------
 // Java-like class / interface rules (override signatures, inherited members,
-// abstract methods, abstract instantiation). Every case is a tiny .nz program.
+// abstract methods, abstract instantiation, interface inheritance, visibility).
+// Every case is a tiny .nz program.
 // ---------------------------------------------------------------------------
 static int g_failures = 0;
 
@@ -23,15 +24,22 @@ static std::vector<std::string> analyzeErrors(const std::string& src, bool* pars
     if (!unit) return out;
     SemanticAnalyzer sema;
     sema.analyze(*unit);
-    for (const auto& e : sema.errors())
-        if (e.message.find("[note]") == std::string::npos) out.push_back(e.message);
+    for (const auto& e : sema.errors()) {
+        if (e.message.find("[note]") == std::string::npos) {
+            out.push_back(e.message);
+        }
+    }
     return out;
 }
 
 static void expectOk(const char* name, const std::string& src) {
     bool parsed = false;
     auto errs = analyzeErrors(src, &parsed);
-    if (!parsed) { std::cout << "  FAIL " << name << ": test source does not parse\n"; ++g_failures; return; }
+    if (!parsed) {
+        std::cout << "  FAIL " << name << ": test source does not parse\n";
+        ++g_failures;
+        return;
+    }
     if (!errs.empty()) {
         std::cout << "  FAIL " << name << ": unexpected error: " << errs[0] << "\n";
         ++g_failures;
@@ -43,9 +51,16 @@ static void expectOk(const char* name, const std::string& src) {
 static void expectError(const char* name, const std::string& src, const std::string& fragment) {
     bool parsed = false;
     auto errs = analyzeErrors(src, &parsed);
-    if (!parsed) { std::cout << "  FAIL " << name << ": test source does not parse\n"; ++g_failures; return; }
+    if (!parsed) {
+        std::cout << "  FAIL " << name << ": test source does not parse\n";
+        ++g_failures;
+        return;
+    }
     for (const auto& e : errs) {
-        if (e.find(fragment) != std::string::npos) { std::cout << "  ok   " << name << "\n"; return; }
+        if (e.find(fragment) != std::string::npos) {
+            std::cout << "  ok   " << name << "\n";
+            return;
+        }
     }
     std::cout << "  FAIL " << name << ": expected an error containing \"" << fragment << "\", got "
               << (errs.empty() ? std::string("none") : "\"" + errs[0] + "\"") << "\n";
@@ -160,7 +175,7 @@ class Rect extends Figure { }
 
     expectOk("grand-parent implementation satisfies the requirement", shape + R"(
 abstract class Figure implements Shape {
-    override double area() => 0.0;
+    override double area() => 30.0;
     override string name() => "figure";
 }
 class Rect extends Figure { }
@@ -191,8 +206,7 @@ class Rect extends Figure {
 void main() { Rect r = Rect(); }
 )");
 
-
-    // ---- interface A extends B, C -------------------------------------------------------------
+    // 5. interface A extends B, C
     const std::string chain = "interface A { void a(); }\ninterface B extends A { void b(); }\n";
 
     expectOk("class implements a sub-interface and all its parents", chain + R"(
@@ -249,7 +263,7 @@ interface A { int size(); }
 interface B extends A { string size(); }
 )", "returns string but interface A declares it as int");
 
-    // ---- private / protected ------------------------------------------------------------------
+    // 6. private / protected / public visibility
     const std::string acct = R"(
 class Acct {
     private double bal;
@@ -259,7 +273,7 @@ class Acct {
     private void audit() { }
     protected void log() { }
     public double balance() => this.bal;
-    void touch(Acct other) { other.bal = 1.0; this.audit(); }
+    public void touch(Acct other) { other.bal = 1.0; this.audit(); }
 }
 )";
 
@@ -279,13 +293,17 @@ void main() { Acct a = Acct(); int x = a.pin; }
 void main() { Acct a = Acct(); a.log(); }
 )", "'log' has protected access in 'Acct'");
 
-    expectOk("public, unmarked and own-class access are allowed", acct + R"(
-void main() { Acct a = Acct(); a.owner = "x"; a.label = "y"; write("{a.balance()}"); a.touch(a); }
+    expectError("unmarked field defaults to protected and is not reachable from outside", acct + R"(
+void main() { Acct a = Acct(); a.label = "y"; }
+)", "'label' has protected access in 'Acct'");
+
+    expectOk("public and own-class access are allowed", acct + R"(
+void main() { Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a); }
 )");
 
-    expectOk("a subclass may use protected members", acct + R"(
+    expectOk("a subclass may use protected and unmarked members", acct + R"(
 class Sav extends Acct {
-    void bump() { this.pin = 1; this.log(); log(); pin = 2; }
+    void bump() { this.pin = 1; this.label = "ok"; this.log(); log(); pin = 2; }
 }
 )");
 
@@ -335,38 +353,39 @@ void main() { Base b = Base(1); }
 
 int main() {
     const char* source = R"(
-import "std.nz";
+import nz.io;
 
 interface Printable {
     void print();
 }
 
 class Personne {
-    string nom;
-    int age = 20;
-    static int count = 0;
+    public string nom;
+    public int age = 20;
+    public static int count = 0;
 
     Personne(string n, int a = 20) {
         this.nom = n;
         this.age = a;
     }
 
-    string getNom() => nom;
-    void setNom(string n) => nom = n;
+    public string getNom() => nom;
+    public void setNom(string n) => nom = n;
 
-    void print() {
+    public void print() {
         write(nom);
     }
 }
 
 class Etudiant extends Personne implements Printable {
-    int niveau;
+    public int niveau;
 
     Etudiant(string n, int a, int niv) {
+        Personne(n, a);
         this.niveau = niv;
     }
 
-    override void print() {
+    public override void print() {
         write("etudiant");
     }
 }
@@ -403,8 +422,6 @@ void main() {
         std::cout << "  " << e.toString() << "\n";
     }
 
-    // We expect some notes (import) but no hard fatal errors for this sample.
-    // The sample is intentionally mostly correct.
     bool hasHardError = false;
     for (const auto& e : sema.errors()) {
         if (e.message.find("[note]") == std::string::npos) {
@@ -413,10 +430,9 @@ void main() {
         }
     }
 
-    // Basic assertions
+    assert(ok && !hasHardError && "Sample .nz should pass semantic analysis without hard errors");
     assert(unit->declarations.size() >= 3);
 
-    // Check that types were registered
     auto* personne = sema.symbols().resolveType("Personne");
     assert(personne != nullptr && "Personne type should be registered");
     assert(personne->kind == SymbolKind::Class);
@@ -432,12 +448,7 @@ void main() {
     std::cout << "  Printable → " << (printable ? "OK" : "MISSING") << "\n";
     std::cout << "  Etudiant  → " << (etudiant ? "OK" : "MISSING") << "\n";
 
-    if (!hasHardError) {
-        std::cout << "\n✅ Semantic analyzer unit tests passed (no hard errors).\n";
-    } else {
-        std::cout << "\n⚠ Semantic analysis finished with some errors (see above).\n";
-        // The sample above is informative only; the OOP rule tests below are strict.
-    }
+    std::cout << "\n✅ Semantic analyzer unit tests passed (no hard errors).\n";
 
     return runOopTests() == 0 ? 0 : 1;
 }

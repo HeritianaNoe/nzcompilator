@@ -85,7 +85,7 @@ target_link_libraries(nzc PRIVATE nz_core)
 
 # Tests
 enable_testing()
-foreach(t lexer parser semantic codegen audit generics)
+foreach(t lexer parser semantic codegen audit generics poo)
     add_executable(test_${t} tests/test_${t}.cpp)
     target_link_libraries(test_${t} PRIVATE nz_core)
     target_compile_options(test_${t} PRIVATE $<IF:$<C_COMPILER_ID:MSVC>,/UNDEBUG,-UNDEBUG>)   # keep assert() in Release
