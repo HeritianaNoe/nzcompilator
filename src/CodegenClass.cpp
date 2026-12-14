@@ -262,7 +262,11 @@ bool Codegen::generate(CompilationUnit& unit) {
         std::vector<llvm::Type*> tys;
         for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
         auto* fty = llvm::FunctionType::get(toLLVMType(fn->returnType), tys, false);
-        functions_[name] = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, name, *module_);
+        // Whole-program compilation: NZ free functions are never part of a C ABI.
+        // Internal linkage + "nz_fn_" prefix so a user-level `exit`, `qsort`, `write`...
+        // can never interpose a libc/runtime symbol (cf. exit -> nz_exit -> exit recursion).
+        functions_[name] = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
+                                                  "nz_fn_" + name, *module_);
     }
 
     for (auto* g : globals_) {
@@ -314,7 +318,7 @@ bool Codegen::generate(CompilationUnit& unit) {
 
 void Codegen::declareClassFunctions(ClassInfo& ci) {
     auto mk = [&](const std::string& n, llvm::FunctionType* t) {
-        return llvm::Function::Create(t, llvm::Function::ExternalLinkage, n, *module_);
+        return llvm::Function::Create(t, llvm::Function::InternalLinkage, "nz_m_" + n, *module_);
     };
     for (auto& [mname, mi] : ci.methods) {
         if (!mi.decl->body) continue;

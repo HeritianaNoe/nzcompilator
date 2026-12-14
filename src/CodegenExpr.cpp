@@ -1031,9 +1031,13 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             FunctionDecl* sig = nullptr;
             if (otCi) sig = findSig(otCi->name, method);
             if (!sig && userType) sig = findSig(ot.name, method);
-            // Never resolve a built-in string method (isEmpty, trim, ...) against an unrelated
-            // user class that happens to declare a method with the same name.
-            if (!sig && ot.kind != TypeKind::String) sig = findSigAnywhere(method);
+            // Fallback by method name only when the receiver's static type is unknown. A value
+            // of a built-in type (string, int, double, bool) must never be dispatched to a
+            // same-named user-class method (List.contains, Regex.replace, ...): it is not an
+            // object and the virtual call would read a vtable from a C string / integer.
+            const bool builtinValue = ot.kind == TypeKind::String || ot.kind == TypeKind::Int ||
+                                      ot.kind == TypeKind::Double || ot.kind == TypeKind::Bool;
+            if (!sig && !builtinValue) sig = findSigAnywhere(method);
             if (sig && !sig->isStatic) {
                 llvm::Value* obj = genExpr(mem->object.get());
                 if (obj) {
