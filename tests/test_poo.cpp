@@ -370,7 +370,9 @@ class Personne {
     }
 
     public string getNom() => nom;
-    public void setNom(string n) => nom = n;
+    public void setNom(string n) {
+        nom = n;
+    }
 
     public void print() {
         write(nom);
