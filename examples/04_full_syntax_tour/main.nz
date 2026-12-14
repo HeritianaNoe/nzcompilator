@@ -606,7 +606,7 @@ void section14() {
     write("  école : {SCHOOL}");
 }
 
-void main() {
+int main() {
     write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
     section01();
     section02();
@@ -623,5 +623,5 @@ void main() {
     section13();
     section14();
     write("");
-    write("########## FIN ##########");
+    write("########## FIN ##########"); return 0;
 }
