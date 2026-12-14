@@ -1,0 +1,162 @@
+--- orig/src/Parser.cpp	2026-12-11 14:22:26.000000000 +0000
++++ nzc/src/Parser.cpp	2026-12-11 15:10:29.927322951 +0000
+@@ -88,6 +88,22 @@
+ }
+ 
+ // Like consume() for a closing ')' ']' '}' : names the opening token that is never closed.
++// Closes a type-argument list. A '>>' token (List<List<int>>) is split in two: the first '>'
++// is consumed here and the second one stays as the current token for the enclosing list.
++Token Parser::consumeTypeArgsClose(const std::string& message) {
++    if (check(TokenType::Shr)) {
++        Token first = current_;
++        first.type = TokenType::Gt;
++        first.lexeme = ">";
++        current_.type = TokenType::Gt;
++        current_.lexeme = ">";
++        current_.column += 1;
++        previous_ = first;
++        return first;
++    }
++    return consume(TokenType::Gt, message);
++}
++
+ Token Parser::consumeClosing(TokenType type, const Token& open, const std::string& what) {
+     if (check(type)) {
+         advance();
+@@ -612,9 +628,10 @@
+             for (; k < 64; ++k) {
+                 Token t = lexer_.peekAhead(k);
+                 if (t.type == TokenType::Lt) ++angleDepth;
+-                else if (t.type == TokenType::Gt) {
+-                    --angleDepth;
+-                    if (angleDepth == 0) { ++k; closed = true; break; }
++                else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
++                    // '>>' closes two levels (List<List<int>> x)
++                    angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
++                    if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
+                 } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
+                            t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
+                     break;
+@@ -1114,7 +1131,7 @@
+                 do {
+                     targs.push_back(parseType());
+                 } while (match(TokenType::Comma));
+-                consume(TokenType::Gt, "Expected '>' after type arguments");
++                consumeTypeArgsClose("Expected '>' after type arguments");
+             }
+             if (check(TokenType::LParen)) {
+                 std::vector<ExprPtr> args;
+@@ -1231,7 +1248,7 @@
+             do {
+                 t.typeArgs.push_back(parseType());
+             } while (match(TokenType::Comma));
+-            consume(TokenType::Gt, "Expected '>' after type arguments");
++            consumeTypeArgsClose("Expected '>' after type arguments");
+             t.kind = TypeKind::Generic;
+         }
+     } else {
+--- orig/src/SemanticAnalyzer.cpp	2026-12-11 14:22:26.000000000 +0000
++++ nzc/src/SemanticAnalyzer.cpp	2026-12-11 15:10:29.928310376 +0000
+@@ -1,4 +1,5 @@
+ #include "SemanticAnalyzer.hpp"
++#include <map>
+ #include "Diagnostics.hpp"
+ #include "IntLiteral.hpp"
+ #include <algorithm>
+@@ -1477,6 +1478,61 @@
+     }
+ }
+ 
++// ------------------------------------------------------------
++// Generic free functions: the type of  identity(42)  is int, not T.
++// T is inferred from the arguments (T, T[], List<T>, nested...). If a type parameter
++// cannot be inferred the result is Unknown (codegen reports the real diagnostic).
++// ------------------------------------------------------------
++namespace {
++bool isTypeParamRef(const Type& t, const std::vector<std::string>& tps) {
++    if (t.kind != TypeKind::TypeParam && t.kind != TypeKind::Class) return false;
++    if (!t.typeArgs.empty()) return false;
++    return std::find(tps.begin(), tps.end(), t.name) != tps.end();
++}
++
++void unifyGeneric(const Type& param, const Type& arg, const std::vector<std::string>& tps,
++                  std::map<std::string, Type>& out) {
++    if (arg.kind == TypeKind::Unknown || arg.kind == TypeKind::Null) return;
++    if (isTypeParamRef(param, tps)) {
++        out.emplace(param.name, arg);            // first binding wins
++        return;
++    }
++    if (param.kind == TypeKind::Array && param.element) {
++        if (arg.kind == TypeKind::Array && arg.element) unifyGeneric(*param.element, *arg.element, tps, out);
++        return;
++    }
++    if (!param.typeArgs.empty() && param.name == arg.name && param.typeArgs.size() == arg.typeArgs.size()) {
++        for (size_t i = 0; i < param.typeArgs.size(); ++i)
++            unifyGeneric(param.typeArgs[i], arg.typeArgs[i], tps, out);
++    }
++}
++
++Type substituteGeneric(const Type& t, const std::vector<std::string>& tps,
++                       const std::map<std::string, Type>& map, bool& unresolved) {
++    if (isTypeParamRef(t, tps)) {
++        auto it = map.find(t.name);
++        if (it == map.end()) { unresolved = true; return Type(TypeKind::Unknown); }
++        return it->second;
++    }
++    Type r = t;
++    if (t.kind == TypeKind::Array && t.element)
++        r.element = std::make_shared<Type>(substituteGeneric(*t.element, tps, map, unresolved));
++    for (size_t i = 0; i < t.typeArgs.size(); ++i)
++        r.typeArgs[i] = substituteGeneric(t.typeArgs[i], tps, map, unresolved);
++    return r;
++}
++} // namespace
++
++Type SemanticAnalyzer::inferGenericCallType(const FunctionDecl* fn, const CallExpr* call) {
++    std::map<std::string, Type> bound;
++    const size_t n = std::min(fn->params.size(), call->args.size());
++    for (size_t i = 0; i < n; ++i)
++        unifyGeneric(fn->params[i].type, typeOf(call->args[i].get()), fn->typeParams, bound);
++    bool unresolved = false;
++    Type r = substituteGeneric(fn->returnType, fn->typeParams, bound, unresolved);
++    return unresolved ? Type(TypeKind::Unknown) : r;
++}
++
+ Type SemanticAnalyzer::typeOf(const Expr* expr) {
+     if (!expr) return makeBuiltin(TypeKind::Unknown);
+ 
+@@ -1549,7 +1605,13 @@
+             auto* c = static_cast<const CallExpr*>(expr);
+             if (c->callee->kind == ExprKind::Ident) {
+                 Symbol* s = symbols_.resolve(static_cast<const IdentExpr*>(c->callee.get())->name);
+-                if (s && s->kind == SymbolKind::Function) return s->returnType;
++                if (s && s->kind == SymbolKind::Function) {
++                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
++                        auto* fn = static_cast<const FunctionDecl*>(s->declNode);
++                        if (!fn->typeParams.empty()) return inferGenericCallType(fn, c);
++                    }
++                    return s->returnType;
++                }
+             } else if (c->callee->kind == ExprKind::Member) {
+                 auto* m = static_cast<const MemberExpr*>(c->callee.get());
+                 Type ot = typeOf(m->object.get());
+--- orig/include/Parser.hpp	2026-12-11 14:22:26.000000000 +0000
++++ nzc/include/Parser.hpp	2026-12-11 15:10:29.927552366 +0000
+@@ -56,6 +56,7 @@
+     bool match(TokenType type);
+     bool matchAny(std::initializer_list<TokenType> types);
+     Token consume(TokenType type, const std::string& message);
++    Token consumeTypeArgsClose(const std::string& message);   // '>' or the first half of '>>'
+     [[noreturn]] void error(const Token& token, const std::string& message);
+     void synchronize();
+     Token consumeClosing(TokenType type, const Token& open, const std::string& what);
+--- orig/include/SemanticAnalyzer.hpp	2026-12-11 14:22:26.000000000 +0000
++++ nzc/include/SemanticAnalyzer.hpp	2026-12-11 15:10:29.927701548 +0000
+@@ -80,6 +80,7 @@
+     bool typesCompatible(const Type& a, const Type& b) const;
+     bool isAssignable(const Type& target, const Type& value) const;
+     Type typeOf(const Expr* expr);
++    Type inferGenericCallType(const FunctionDecl* fn, const CallExpr* call);   // identity(42) -> int
+     std::string typeToString(const Type& t) const;
+     Type makeBuiltin(TypeKind k) const;
+     Type resolveTypeName(const std::string& name);

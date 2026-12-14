@@ -1,0 +1,829 @@
+diff -ruN a/examples/http_client/main.nz b/examples/http_client/main.nz
+--- a/examples/http_client/main.nz	1970-01-01 00:00:00.000000000 +0000
++++ b/examples/http_client/main.nz	2026-12-14 03:25:13.000000000 +0000
+@@ -0,0 +1,27 @@
++// http_client/main.nz – nz.io HttpClient (plain http:// only)
++import nz.io;
++
++void main() {
++    HttpClient client = HttpClient("127.0.0.1", 8080);
++    client.setTimeout(3000);
++    client.setHeader("Accept", "application/json");
++
++    HttpResponse res = client.get("/");
++    if (res.status == 0) {
++        // transport failure: DNS, connection refused, timeout, malformed reply
++        write("Request failed: " + client.lastError);
++        write("Start a server on 127.0.0.1:8080 (e.g. nz.io HttpServer) and retry.");
++        return;
++    }
++
++    write("Status: " + toString(res.status) + " " + res.reasonPhrase);
++    write("Content-Type: " + res.header("Content-Type", "(none)"));
++    write(res.body);
++
++    HttpResponse created = client.post("/items", "{\"name\":\"nz\"}");
++    write("POST -> " + toString(created.status));
++
++    // One-shot request on a full URL
++    HttpResponse other = HttpClient.fetch("http://127.0.0.1:8080/health");
++    write("fetch -> " + toString(other.status));
++}
+diff -ruN a/lib/nz/io.nz b/lib/nz/io.nz
+--- a/lib/nz/io.nz	2026-12-14 03:25:34.379511514 +0000
++++ b/lib/nz/io.nz	2026-12-14 03:19:37.000000000 +0000
+@@ -673,6 +673,10 @@
+         return this;
+     }
+ 
++    bool isSuccess() {
++        return this.status >= 200 && this.status < 300;
++    }
++
+     string serialize() {
+         string hdrs = "";
+         bool hasLen = false;
+@@ -815,24 +819,278 @@
+     }
+ }
+ 
+-/** Minimal HTTP client (request/response over the same socket primitives). */
++/**
++ * HTTP/1.1 client over plain TCP (http:// only; TLS/https is not supported).
++ *
++ *   HttpClient c = HttpClient("example.com", 80);
++ *   HttpResponse r = c.get("/");
++ *   if (r.status == 0) write(c.lastError);   // transport failure
++ *   else write(r.body);
++ *
++ * Transport failures (DNS, refused, timeout, malformed reply) yield a response
++ * with status 0 and a description in lastError. Redirects (301/302/303/307/308)
++ * are followed up to maxRedirects; https:// targets are never followed.
++ */
+ class HttpClient {
+     string host;
+     int port;
+-    int timeoutMs; // reserved for future non-blocking use
++    int timeoutMs;
++    int maxRedirects;
++    int maxResponseBytes;
++    string userAgent;
++    string lastError;
++    string[] defaultHeaderNames;
++    string[] defaultHeaderValues;
+ 
+     HttpClient(string hostName, int portNum = 80) {
+         this.host = hostName != null ? hostName : "127.0.0.1";
+         this.port = portNum;
+         this.timeoutMs = 30000;
++        this.maxRedirects = 5;
++        this.maxResponseBytes = 16777216;
++        this.userAgent = "nz-http-client/0.1";
++        this.lastError = "";
++        this.defaultHeaderNames = [];
++        this.defaultHeaderValues = [];
++    }
++
++    /** Header sent with every request (replaces an existing one of the same name). */
++    void setHeader(string name, string value) {
++        if (name == null || name.isEmpty()) return;
++        int idx = this.indexOfHeader(this.defaultHeaderNames, name);
++        if (idx >= 0) {
++            this.defaultHeaderValues[idx] = value != null ? value : "";
++            return;
++        }
++        this.defaultHeaderNames.add(name);
++        this.defaultHeaderValues.add(value != null ? value : "");
++    }
++
++    void setTimeout(int ms) {
++        this.timeoutMs = ms > 0 ? ms : 30000;
++    }
++
++    int indexOfHeader(string[] names, string name) {
++        string target = name.toLowerCase();
++        for (int i = 0; i < names.length; i++) {
++            if (names[i].toLowerCase() == target) return i;
++        }
++        return -1;
++    }
++
++    HttpResponse failure(string message) {
++        this.lastError = message;
++        HttpResponse res = HttpResponse(0, message);
++        res.reasonPhrase = "Transport Error";
++        return res;
+     }
+ 
+     HttpResponse request(string method, string path, string body = "", string[] headerNames = null, string[] headerValues = null) {
+-        // Build a minimal client using listen/accept is not ideal; for now we document
+-        // that full client needs outbound connect. Placeholder returns a synthetic response
+-        // until nz_http_connect is added. Server-side is fully functional.
+-        HttpResponse res = HttpResponse(HttpStatus.NotImplemented,
+-            "HttpClient outbound connect not yet implemented in runtime; use HttpServer for now.");
++        this.lastError = "";
++        string m = (method != null && !method.isEmpty()) ? method.toUpperCase() : "GET";
++        string curHost = this.host;
++        int curPort = this.port;
++        string curPath = (path != null && !path.isEmpty()) ? path : "/";
++        string curBody = body != null ? body : "";
++
++        // Absolute URL given as path: http://host[:port]/path
++        if (curPath.startsWith("http://") || curPath.startsWith("https://")) {
++            if (curPath.startsWith("https://")) {
++                return this.failure("https:// is not supported (plain http only)");
++            }
++            string rest = curPath.substring(7);
++            int slash = rest.indexOf("/");
++            string authority = slash >= 0 ? rest.substring(0, slash) : rest;
++            curPath = slash >= 0 ? rest.substring(slash) : "/";
++            int colon = authority.lastIndexOf(":");
++            if (colon > 0) {
++                curHost = authority.substring(0, colon);
++                try {
++                    curPort = parseInt(authority.substring(colon + 1));
++                } catch (string e) {
++                    return this.failure("invalid port in URL");
++                }
++            } else {
++                curHost = authority;
++                curPort = 80;
++            }
++        }
++
++        int redirects = 0;
++        while (true) {
++            HttpResponse res = this.sendOnce(curHost, curPort, m, curPath, curBody, headerNames, headerValues);
++            if (res.status == 0) return res;
++
++            bool isRedirect = res.status == 301 || res.status == 302 || res.status == 303
++                           || res.status == 307 || res.status == 308;
++            string loc = res.header("Location", "");
++            if (!isRedirect || loc.isEmpty() || redirects >= this.maxRedirects) return res;
++            redirects = redirects + 1;
++
++            if (loc.startsWith("https://")) {
++                this.lastError = "redirect to https:// not followed (plain http only)";
++                return res;
++            }
++            if (loc.startsWith("http://")) {
++                string rest2 = loc.substring(7);
++                int slash2 = rest2.indexOf("/");
++                string authority2 = slash2 >= 0 ? rest2.substring(0, slash2) : rest2;
++                curPath = slash2 >= 0 ? rest2.substring(slash2) : "/";
++                int colon2 = authority2.lastIndexOf(":");
++                if (colon2 > 0) {
++                    curHost = authority2.substring(0, colon2);
++                    try {
++                        curPort = parseInt(authority2.substring(colon2 + 1));
++                    } catch (string e2) {
++                        return res;
++                    }
++                } else {
++                    curHost = authority2;
++                    curPort = 80;
++                }
++            } else if (loc.startsWith("/")) {
++                curPath = loc;
++            } else {
++                curPath = "/" + loc;
++            }
++
++            // 303 always becomes GET; 301/302 turn POST into GET (browser behaviour).
++            if (res.status == 303 || ((res.status == 301 || res.status == 302) && m == "POST")) {
++                m = "GET";
++                curBody = "";
++            }
++        }
++        return this.failure("unreachable");
++    }
++
++    /** One request/response exchange on a fresh connection (Connection: close). */
++    HttpResponse sendOnce(string hostName, int portNum, string method, string path, string body,
++                          string[] headerNames, string[] headerValues) {
++        // ---- assemble headers: defaults, then per-request overrides ----
++        string[] names = [];
++        string[] values = [];
++        for (int i = 0; i < this.defaultHeaderNames.length; i++) {
++            names.add(this.defaultHeaderNames[i]);
++            values.add(this.defaultHeaderValues[i]);
++        }
++        if (headerNames != null && headerValues != null) {
++            int n = headerNames.length < headerValues.length ? headerNames.length : headerValues.length;
++            for (int j = 0; j < n; j++) {
++                if (headerNames[j] == null || headerNames[j].isEmpty()) continue;
++                int at = this.indexOfHeader(names, headerNames[j]);
++                if (at >= 0) {
++                    values[at] = headerValues[j];
++                } else {
++                    names.add(headerNames[j]);
++                    values.add(headerValues[j]);
++                }
++            }
++        }
++
++        string hostHeader = portNum == 80 ? hostName : hostName + ":" + toString(portNum);
++        string reqHead = method + " " + path + " HTTP/1.1\r\n";
++        reqHead = reqHead + "Host: " + hostHeader + "\r\n";
++        for (int k = 0; k < names.length; k++) {
++            string lname = names[k].toLowerCase();
++            // managed by the client itself
++            if (lname == "host" || lname == "connection" || lname == "content-length") continue;
++            reqHead = reqHead + names[k] + ": " + values[k] + "\r\n";
++        }
++        if (this.indexOfHeader(names, "User-Agent") < 0) reqHead = reqHead + "User-Agent: " + this.userAgent + "\r\n";
++        if (this.indexOfHeader(names, "Accept") < 0) reqHead = reqHead + "Accept: */*\r\n";
++        bool hasBody = !body.isEmpty();
++        if (hasBody && this.indexOfHeader(names, "Content-Type") < 0) {
++            reqHead = reqHead + "Content-Type: text/plain; charset=utf-8\r\n";
++        }
++        if (hasBody || method == "POST" || method == "PUT" || method == "PATCH") {
++            reqHead = reqHead + "Content-Length: " + toString(body.length) + "\r\n";
++        }
++        reqHead = reqHead + "Connection: close\r\n\r\n";
++
++        // ---- transport ----
++        int fd = nzHttpConnect(hostName, portNum, this.timeoutMs);
++        if (fd < 0) {
++            return this.failure("cannot connect to " + hostName + ":" + toString(portNum));
++        }
++        nzHttpSend(fd, reqHead + body);
++        string raw = nzHttpRecvAll(fd, this.maxResponseBytes);
++        nzHttpClose(fd);
++        if (raw.isEmpty()) {
++            return this.failure("no response from " + hostName + ":" + toString(portNum) + " (timeout or connection closed)");
++        }
++        return this.parseResponse(raw, method);
++    }
++
++    HttpResponse parseResponse(string raw, string method) {
++        int sep = raw.indexOf("\r\n\r\n");
++        string headPart = raw;
++        string bodyPart = "";
++        if (sep >= 0) {
++            headPart = raw.substring(0, sep);
++            bodyPart = raw.substring(sep + 4);
++        }
++
++        string[] lines = headPart.split("\r\n");
++        string statusLine = lines[0];
++        if (!statusLine.startsWith("HTTP/")) {
++            return this.failure("malformed response (no HTTP status line)");
++        }
++        int sp1 = statusLine.indexOf(" ");
++        if (sp1 < 0) return this.failure("malformed status line");
++        string afterVersion = statusLine.substring(sp1 + 1);
++        int sp2 = afterVersion.indexOf(" ");
++        string codeText = sp2 >= 0 ? afterVersion.substring(0, sp2) : afterVersion;
++        string reasonText = sp2 >= 0 ? afterVersion.substring(sp2 + 1) : "";
++        int code = 0;
++        try {
++            code = parseInt(codeText.trim());
++        } catch (string e) {
++            return this.failure("malformed status code: " + codeText);
++        }
++        if (code < 100 || code > 599) return this.failure("status code out of range: " + codeText);
++
++        HttpResponse res = HttpResponse(code, "");
++        res.headerNames = [];
++        res.headerValues = [];
++        res.reasonPhrase = reasonText;
++        if (reasonText.isEmpty()) {
++            res.reasonPhrase = HttpStatus.reason(code);
++        }
++        for (int i = 1; i < lines.length; i++) {
++            string ln = lines[i];
++            int colon = ln.indexOf(":");
++            if (colon > 0) {
++                res.headerNames.add(ln.substring(0, colon).trim());
++                res.headerValues.add(ln.substring(colon + 1).trim());
++            }
++        }
++
++        // Responses that never carry a body.
++        if (method == "HEAD" || code == 204 || code == 304 || (code >= 100 && code < 200)) {
++            res.body = "";
++            return res;
++        }
++
++        string te = res.header("Transfer-Encoding", "").toLowerCase();
++        if (te.contains("chunked")) {
++            res.body = nzHttpDechunk(bodyPart);
++            return res;
++        }
++        string cl = res.header("Content-Length", "");
++        if (!cl.isEmpty()) {
++            int want = -1;
++            try {
++                want = parseInt(cl.trim());
++            } catch (string e2) {
++                want = -1;
++            }
++            if (want >= 0 && bodyPart.length > want) {
++                bodyPart = bodyPart.substring(0, want);
++            } else if (want >= 0 && bodyPart.length < want) {
++                this.lastError = "truncated body: got " + toString(bodyPart.length) + " of " + toString(want) + " bytes";
++            }
++        }
++        res.body = bodyPart;
+         return res;
+     }
+ 
+@@ -840,7 +1098,35 @@
+         return this.request("GET", path);
+     }
+ 
++    HttpResponse head(string path) {
++        return this.request("HEAD", path);
++    }
++
+     HttpResponse post(string path, string body, string contentType = "application/json; charset=utf-8") {
+         return this.request("POST", path, body, ["Content-Type"], [contentType]);
+     }
++
++    HttpResponse put(string path, string body, string contentType = "application/json; charset=utf-8") {
++        return this.request("PUT", path, body, ["Content-Type"], [contentType]);
++    }
++
++    HttpResponse patch(string path, string body, string contentType = "application/json; charset=utf-8") {
++        return this.request("PATCH", path, body, ["Content-Type"], [contentType]);
++    }
++
++    HttpResponse remove(string path) {
++        return this.request("DELETE", path);
++    }
++
++    /** One-shot GET on a full URL: HttpClient.fetch("http://host:8080/path?q=1"). */
++    static HttpResponse fetch(string url) {
++        HttpClient c = HttpClient("127.0.0.1", 80);
++        return c.request("GET", url, "");
++    }
++
++    /** One-shot request with any method on a full URL. */
++    static HttpResponse send(string method, string url, string body) {
++        HttpClient c = HttpClient("127.0.0.1", 80);
++        return c.request(method, url, body);
++    }
+ }
+diff -ruN a/runtime/nz_runtime.c b/runtime/nz_runtime.c
+--- a/runtime/nz_runtime.c	2026-12-14 03:25:34.379606515 +0000
++++ b/runtime/nz_runtime.c	2026-12-14 03:15:22.000000000 +0000
+@@ -2017,3 +2017,151 @@
+     close(fd);
+ #endif
+ }
++
++/* ----------------------------------------------------------------
++ * HTTP client transport (outbound connect, read-until-close, dechunk)
++ * ---------------------------------------------------------------- */
++
++/* Connect to host:port (IPv4/IPv6, DNS resolved). Returns a socket fd or -1.
++ * timeoutMs bounds connect(); it is also applied as send/recv timeout. */
++int32_t nz_http_connect(const char* host, int32_t port, int32_t timeoutMs) {
++    nz_http_ensure_wsa();
++    if (!host || !*host || port <= 0 || port > 65535) return -1;
++    if (timeoutMs <= 0) timeoutMs = 30000;
++
++#ifndef _WIN32
++    /* A write to a peer that already closed must fail with EPIPE, not kill us. */
++    signal(SIGPIPE, SIG_IGN);
++#endif
++
++    char portStr[16];
++    snprintf(portStr, sizeof(portStr), "%d", (int)port);
++
++    struct addrinfo hints, *res = NULL, *rp;
++    memset(&hints, 0, sizeof(hints));
++    hints.ai_family = AF_UNSPEC;
++    hints.ai_socktype = SOCK_STREAM;
++    if (getaddrinfo(host, portStr, &hints, &res) != 0 || !res) return -1;
++
++    int32_t result = -1;
++    for (rp = res; rp != NULL; rp = rp->ai_next) {
++#ifdef _WIN32
++        SOCKET s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
++        if (s == INVALID_SOCKET) continue;
++        u_long nb = 1;
++        ioctlsocket(s, FIONBIO, &nb);
++        int rc = connect(s, rp->ai_addr, (int)rp->ai_addrlen);
++        int inProgress = (rc != 0 && WSAGetLastError() == WSAEWOULDBLOCK);
++#else
++        int s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
++        if (s < 0) continue;
++        int flags = fcntl(s, F_GETFL, 0);
++        fcntl(s, F_SETFL, flags | O_NONBLOCK);
++        int rc = connect(s, rp->ai_addr, rp->ai_addrlen);
++        int inProgress = (rc != 0 && errno == EINPROGRESS);
++#endif
++        int connected = (rc == 0);
++        if (!connected && inProgress) {
++            fd_set wfds;
++            FD_ZERO(&wfds);
++            FD_SET(s, &wfds);
++            struct timeval tv;
++            tv.tv_sec = timeoutMs / 1000;
++            tv.tv_usec = (timeoutMs % 1000) * 1000;
++            int sel = select((int)s + 1, NULL, &wfds, NULL, &tv);
++            if (sel > 0) {
++                int soErr = 0;
++                socklen_t soLen = sizeof(soErr);
++#ifdef _WIN32
++                getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soErr, &soLen);
++#else
++                getsockopt(s, SOL_SOCKET, SO_ERROR, &soErr, &soLen);
++#endif
++                connected = (soErr == 0);
++            }
++        }
++        if (!connected) {
++#ifdef _WIN32
++            closesocket(s);
++#else
++            close(s);
++#endif
++            continue;
++        }
++
++        /* back to blocking mode with I/O timeouts */
++#ifdef _WIN32
++        nb = 0;
++        ioctlsocket(s, FIONBIO, &nb);
++        DWORD tmo = (DWORD)timeoutMs;
++        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
++        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof(tmo));
++#else
++        fcntl(s, F_SETFL, flags);
++        struct timeval io;
++        io.tv_sec = timeoutMs / 1000;
++        io.tv_usec = (timeoutMs % 1000) * 1000;
++        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &io, sizeof(io));
++        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &io, sizeof(io));
++#endif
++        result = (int32_t)s;
++        break;
++    }
++    freeaddrinfo(res);
++    return result;
++}
++
++/* Read until the peer closes the connection (or maxBytes / timeout). */
++char* nz_http_recv_all(int32_t connFd, int32_t maxBytes) {
++    if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
++    if (maxBytes > 64 * 1024 * 1024) maxBytes = 64 * 1024 * 1024;
++    size_t cap = 8192, total = 0;
++    char* buf = (char*)malloc(cap + 1);
++    if (!buf) return nz_str_dup("");
++    while (total < (size_t)maxBytes) {
++        if (total == cap) {
++            size_t ncap = cap * 2;
++            if (ncap > (size_t)maxBytes) ncap = (size_t)maxBytes;
++            char* nb = (char*)realloc(buf, ncap + 1);
++            if (!nb) break;
++            buf = nb;
++            cap = ncap;
++        }
++#ifdef _WIN32
++        int n = recv(connFd, buf + total, (int)(cap - total), 0);
++#else
++        ssize_t n = recv(connFd, buf + total, cap - total, 0);
++#endif
++        if (n <= 0) break;
++        total += (size_t)n;
++    }
++    buf[total] = '\0';
++    return buf;
++}
++
++/* Decode an HTTP/1.1 "Transfer-Encoding: chunked" body. */
++char* nz_http_dechunk(const char* body) {
++    if (!body) return nz_str_dup("");
++    char* out = (char*)malloc(strlen(body) + 1);
++    if (!out) return nz_str_dup("");
++    size_t o = 0;
++    const char* p = body;
++    while (*p) {
++        char* end = NULL;
++        unsigned long sz = strtoul(p, &end, 16);
++        if (end == p) break;                    /* not a chunk-size line */
++        const char* eol = strstr(end, "\r\n");  /* skip chunk extensions */
++        if (!eol) break;
++        p = eol + 2;
++        if (sz == 0) break;                     /* last chunk (trailers ignored) */
++        size_t avail = strlen(p);
++        size_t take = (size_t)sz < avail ? (size_t)sz : avail;
++        memcpy(out + o, p, take);
++        o += take;
++        p += take;
++        if (take < (size_t)sz) break;           /* truncated body */
++        if (p[0] == '\r' && p[1] == '\n') p += 2;
++    }
++    out[o] = '\0';
++    return out;
++}
+diff -ruN a/runtime/nz_runtime.h b/runtime/nz_runtime.h
+--- a/runtime/nz_runtime.h	2026-12-14 03:25:34.379626547 +0000
++++ b/runtime/nz_runtime.h	2026-12-14 03:15:22.000000000 +0000
+@@ -129,13 +129,16 @@
+ bool        nz_proc_set_env(const char* key, const char* value);
+ int32_t     nz_proc_current_pid(void);
+ 
+-/* ---- HTTP socket transport (nz.io.HttpServer) ---- */
++/* ---- HTTP socket transport (nz.io.HttpServer / HttpClient) ---- */
+ int32_t     nz_http_listen(const char* host, int32_t port);
+ int32_t     nz_http_accept(int32_t listenFd);
+ char*       nz_http_peer_addr(int32_t connFd);
+ char*       nz_http_recv(int32_t connFd, int32_t maxBytes);
+ void        nz_http_send(int32_t connFd, const char* data);
+ void        nz_http_close(int32_t fd);
++int32_t     nz_http_connect(const char* host, int32_t port, int32_t timeoutMs);
++char*       nz_http_recv_all(int32_t connFd, int32_t maxBytes);
++char*       nz_http_dechunk(const char* body);
+ 
+ /* ---- Exceptions (setjmp / longjmp) ---- */
+ void*       nz_try_push(void);
+diff -ruN a/runtime/nz_runtime_sys.c b/runtime/nz_runtime_sys.c
+--- a/runtime/nz_runtime_sys.c	2026-12-14 03:25:34.379664604 +0000
++++ b/runtime/nz_runtime_sys.c	2026-12-14 03:15:22.000000000 +0000
+@@ -630,3 +630,151 @@
+     close(fd);
+ #endif
+ }
++
++/* ----------------------------------------------------------------
++ * HTTP client transport (outbound connect, read-until-close, dechunk)
++ * ---------------------------------------------------------------- */
++
++/* Connect to host:port (IPv4/IPv6, DNS resolved). Returns a socket fd or -1.
++ * timeoutMs bounds connect(); it is also applied as send/recv timeout. */
++int32_t nz_http_connect(const char* host, int32_t port, int32_t timeoutMs) {
++    nz_http_ensure_wsa();
++    if (!host || !*host || port <= 0 || port > 65535) return -1;
++    if (timeoutMs <= 0) timeoutMs = 30000;
++
++#ifndef _WIN32
++    /* A write to a peer that already closed must fail with EPIPE, not kill us. */
++    signal(SIGPIPE, SIG_IGN);
++#endif
++
++    char portStr[16];
++    snprintf(portStr, sizeof(portStr), "%d", (int)port);
++
++    struct addrinfo hints, *res = NULL, *rp;
++    memset(&hints, 0, sizeof(hints));
++    hints.ai_family = AF_UNSPEC;
++    hints.ai_socktype = SOCK_STREAM;
++    if (getaddrinfo(host, portStr, &hints, &res) != 0 || !res) return -1;
++
++    int32_t result = -1;
++    for (rp = res; rp != NULL; rp = rp->ai_next) {
++#ifdef _WIN32
++        SOCKET s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
++        if (s == INVALID_SOCKET) continue;
++        u_long nb = 1;
++        ioctlsocket(s, FIONBIO, &nb);
++        int rc = connect(s, rp->ai_addr, (int)rp->ai_addrlen);
++        int inProgress = (rc != 0 && WSAGetLastError() == WSAEWOULDBLOCK);
++#else
++        int s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
++        if (s < 0) continue;
++        int flags = fcntl(s, F_GETFL, 0);
++        fcntl(s, F_SETFL, flags | O_NONBLOCK);
++        int rc = connect(s, rp->ai_addr, rp->ai_addrlen);
++        int inProgress = (rc != 0 && errno == EINPROGRESS);
++#endif
++        int connected = (rc == 0);
++        if (!connected && inProgress) {
++            fd_set wfds;
++            FD_ZERO(&wfds);
++            FD_SET(s, &wfds);
++            struct timeval tv;
++            tv.tv_sec = timeoutMs / 1000;
++            tv.tv_usec = (timeoutMs % 1000) * 1000;
++            int sel = select((int)s + 1, NULL, &wfds, NULL, &tv);
++            if (sel > 0) {
++                int soErr = 0;
++                socklen_t soLen = sizeof(soErr);
++#ifdef _WIN32
++                getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soErr, &soLen);
++#else
++                getsockopt(s, SOL_SOCKET, SO_ERROR, &soErr, &soLen);
++#endif
++                connected = (soErr == 0);
++            }
++        }
++        if (!connected) {
++#ifdef _WIN32
++            closesocket(s);
++#else
++            close(s);
++#endif
++            continue;
++        }
++
++        /* back to blocking mode with I/O timeouts */
++#ifdef _WIN32
++        nb = 0;
++        ioctlsocket(s, FIONBIO, &nb);
++        DWORD tmo = (DWORD)timeoutMs;
++        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
++        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof(tmo));
++#else
++        fcntl(s, F_SETFL, flags);
++        struct timeval io;
++        io.tv_sec = timeoutMs / 1000;
++        io.tv_usec = (timeoutMs % 1000) * 1000;
++        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &io, sizeof(io));
++        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &io, sizeof(io));
++#endif
++        result = (int32_t)s;
++        break;
++    }
++    freeaddrinfo(res);
++    return result;
++}
++
++/* Read until the peer closes the connection (or maxBytes / timeout). */
++char* nz_http_recv_all(int32_t connFd, int32_t maxBytes) {
++    if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
++    if (maxBytes > 64 * 1024 * 1024) maxBytes = 64 * 1024 * 1024;
++    size_t cap = 8192, total = 0;
++    char* buf = (char*)malloc(cap + 1);
++    if (!buf) return nz_str_dup("");
++    while (total < (size_t)maxBytes) {
++        if (total == cap) {
++            size_t ncap = cap * 2;
++            if (ncap > (size_t)maxBytes) ncap = (size_t)maxBytes;
++            char* nb = (char*)realloc(buf, ncap + 1);
++            if (!nb) break;
++            buf = nb;
++            cap = ncap;
++        }
++#ifdef _WIN32
++        int n = recv(connFd, buf + total, (int)(cap - total), 0);
++#else
++        ssize_t n = recv(connFd, buf + total, cap - total, 0);
++#endif
++        if (n <= 0) break;
++        total += (size_t)n;
++    }
++    buf[total] = '\0';
++    return buf;
++}
++
++/* Decode an HTTP/1.1 "Transfer-Encoding: chunked" body. */
++char* nz_http_dechunk(const char* body) {
++    if (!body) return nz_str_dup("");
++    char* out = (char*)malloc(strlen(body) + 1);
++    if (!out) return nz_str_dup("");
++    size_t o = 0;
++    const char* p = body;
++    while (*p) {
++        char* end = NULL;
++        unsigned long sz = strtoul(p, &end, 16);
++        if (end == p) break;                    /* not a chunk-size line */
++        const char* eol = strstr(end, "\r\n");  /* skip chunk extensions */
++        if (!eol) break;
++        p = eol + 2;
++        if (sz == 0) break;                     /* last chunk (trailers ignored) */
++        size_t avail = strlen(p);
++        size_t take = (size_t)sz < avail ? (size_t)sz : avail;
++        memcpy(out + o, p, take);
++        o += take;
++        p += take;
++        if (take < (size_t)sz) break;           /* truncated body */
++        if (p[0] == '\r' && p[1] == '\n') p += 2;
++    }
++    out[o] = '\0';
++    return out;
++}
+diff -ruN a/src/Codegen.cpp b/src/Codegen.cpp
+--- a/src/Codegen.cpp	2026-12-14 03:25:34.379747485 +0000
++++ b/src/Codegen.cpp	2026-12-14 03:15:39.000000000 +0000
+@@ -186,6 +186,9 @@
+     declare("nz_http_recv", llvm::FunctionType::get(i8p, {i32, i32}, false));
+     declare("nz_http_send", llvm::FunctionType::get(voidT, {i32, i8p}, false));
+     declare("nz_http_close", llvm::FunctionType::get(voidT, {i32}, false));
++    declare("nz_http_connect", llvm::FunctionType::get(i32, {i8p, i32, i32}, false));
++    declare("nz_http_recv_all", llvm::FunctionType::get(i8p, {i32, i32}, false));
++    declare("nz_http_dechunk", llvm::FunctionType::get(i8p, {i8p}, false));
+ 
+     // random (LCG)
+     declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));
+diff -ruN a/src/CodegenExpr.cpp b/src/CodegenExpr.cpp
+--- a/src/CodegenExpr.cpp	2026-12-14 03:25:34.379771950 +0000
++++ b/src/CodegenExpr.cpp	2026-12-14 03:20:27.000000000 +0000
+@@ -99,7 +99,8 @@
+                     fname == "nzPathFileName" || fname == "nzPathCwd" || fname == "nzPathAbsolute" ||
+                     fname == "nzPathHome" || fname == "nzPathTempDir" ||
+                     fname == "nzProcLastStdout" || fname == "nzProcLastStderr" ||
+-                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv"))
++                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv" ||
++                    fname == "nzHttpRecvAll" || fname == "nzHttpDechunk"))
+                     return Type(TypeKind::String);
+                 if (!freeFns_.count(fname) && (fname == "nzPathIsAbsolute" || fname == "nzPathIsFile" ||
+                     fname == "nzPathIsDir" || fname == "nzPathMkdir" || fname == "nzPathRemove" ||
+@@ -108,7 +109,7 @@
+                     return Type(TypeKind::Bool);
+                 if (!freeFns_.count(fname) && (fname == "nzProcSpawn" || fname == "nzProcWait" ||
+                     fname == "nzProcExec" || fname == "nzProcCurrentPid" ||
+-                    fname == "nzHttpListen" || fname == "nzHttpAccept"))
++                    fname == "nzHttpListen" || fname == "nzHttpAccept" || fname == "nzHttpConnect"))
+                     return Type(TypeKind::Int);
+                 if (!freeFns_.count(fname) && fname == "nzPathListDir") {
+                     Type arr(TypeKind::Array);
+@@ -913,6 +914,15 @@
+                                        coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+         if (id->name == "nzHttpClose" && c->args.size() == 1)
+             return rt("nz_http_close", {coerceValue(genExpr(c->args[0].get()), intTy())});
++        if (id->name == "nzHttpConnect" && c->args.size() == 3)
++            return rt("nz_http_connect", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
++                                          coerceValue(genExpr(c->args[1].get()), intTy()),
++                                          coerceValue(genExpr(c->args[2].get()), intTy())});
++        if (id->name == "nzHttpRecvAll" && c->args.size() == 2)
++            return rt("nz_http_recv_all", {coerceValue(genExpr(c->args[0].get()), intTy()),
++                                           coerceValue(genExpr(c->args[1].get()), intTy())});
++        if (id->name == "nzHttpDechunk" && c->args.size() == 1)
++            return rt("nz_http_dechunk", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
+ 
+         // Console input and strict integer parsing.
+         if (id->name == "readLine" && c->args.empty())
+@@ -1003,7 +1013,9 @@
+             FunctionDecl* sig = nullptr;
+             if (otCi) sig = findSig(otCi->name, method);
+             if (!sig && userType) sig = findSig(ot.name, method);
+-            if (!sig) sig = findSigAnywhere(method);
++            // Never resolve a built-in string method (isEmpty, trim, ...) against an unrelated
++            // user class that happens to declare a method with the same name.
++            if (!sig && ot.kind != TypeKind::String) sig = findSigAnywhere(method);
+             if (sig && !sig->isStatic) {
+                 llvm::Value* obj = genExpr(mem->object.get());
+                 if (obj) {
+diff -ruN a/src/SemanticAnalyzer.cpp b/src/SemanticAnalyzer.cpp
+--- a/src/SemanticAnalyzer.cpp	2026-12-14 03:25:34.379886821 +0000
++++ b/src/SemanticAnalyzer.cpp	2026-12-14 03:15:39.000000000 +0000
+@@ -450,6 +450,8 @@
+             {"nzHttpListen", TypeKind::Int}, {"nzHttpAccept", TypeKind::Int},
+             {"nzHttpPeerAddr", TypeKind::String}, {"nzHttpRecv", TypeKind::String},
+             {"nzHttpSend", TypeKind::Void}, {"nzHttpClose", TypeKind::Void},
++            {"nzHttpConnect", TypeKind::Int}, {"nzHttpRecvAll", TypeKind::String},
++            {"nzHttpDechunk", TypeKind::String},
+         };
+         for (auto& [name, kind] : natives) {
+             Symbol fs(SymbolKind::Function, name, Type(kind), Token{});
+diff -ruN a/tests/test_codegen.cpp b/tests/test_codegen.cpp
+--- a/tests/test_codegen.cpp	2026-12-14 03:25:34.379972126 +0000
++++ b/tests/test_codegen.cpp	2026-12-14 03:25:28.000000000 +0000
+@@ -2,7 +2,9 @@
+ #include "Parser.hpp"
+ #include "SemanticAnalyzer.hpp"
+ #include "Codegen.hpp"
++#include <fstream>
+ #include <iostream>
++#include <sstream>
+ 
+ using namespace nz;
+ 
+@@ -72,6 +74,43 @@
+         std::cout << "\nIR written to sample.ll\n";
+     }
+ 
++    // Regression: a string's built-in isEmpty() must not be dispatched virtually just
++    // because an unrelated class declares a method named isEmpty().
++    {
++        const char* src2 = R"(
++class Box {
++    string raw;
++    Box(string r) { this.raw = r; }
++    bool isEmpty() { return this.raw.isEmpty(); }
++}
++void main() {
++    string s = "OK";
++    write(s.isEmpty());
++}
++)";
++        Lexer lx2(src2);
++        Parser ps2(lx2);
++        auto u2 = ps2.parseCompilationUnit("strempty.nz");
++        if (!u2) { std::cerr << "Parse failed (isEmpty regression)\n"; return 1; }
++        SemanticAnalyzer sa2;
++        sa2.analyze(*u2);
++        Codegen cg2("nz_test_strempty");
++        if (!cg2.generate(*u2) || !cg2.emitIR("strempty.ll")) {
++            std::cerr << "Codegen failed (isEmpty regression)\n";
++            return 1;
++        }
++        std::ifstream f("strempty.ll");
++        std::stringstream ss;
++        ss << f.rdbuf();
++        const std::string ir = ss.str();
++        const size_t mainPos = ir.find("define i32 @main");
++        const std::string mainBody = mainPos == std::string::npos ? "" : ir.substr(mainPos);
++        if (mainBody.find("nz_str_is_empty") == std::string::npos) {
++            std::cerr << "string.isEmpty() was not lowered to nz_str_is_empty\n";
++            return 1;
++        }
++    }
++
+     std::cout << "\n✅ Codegen test finished.\n";
+     return 0;
+ }

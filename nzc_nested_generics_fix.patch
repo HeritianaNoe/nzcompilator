@@ -1,0 +1,51 @@
+--- a/src/Codegen.cpp	2026-12-12 13:58:22.000000000 +0000
++++ b/src/Codegen.cpp	2026-12-12 15:29:00.704737509 +0000
+@@ -480,8 +480,11 @@
+     for (const auto& a : typeArgs) {
+         if (a.isGenericInst() || (a.kind == TypeKind::Generic && !a.typeArgs.empty())) {
+             ClassInfo* nested = getOrSpecializeClass(a.name, a.typeArgs);
++            // The argument is now the concrete specialization (e.g. "List_int"): keep its
++            // typeArgs only if it could not be specialized. Keeping them on a resolved name
++            // makes classOfType() re-specialize "List_int<int>" -> "List_int_int" -> ... forever.
+             Type ct(TypeKind::Class, nested ? nested->name : a.name);
+-            ct.typeArgs = a.typeArgs;
++            if (!nested) ct.typeArgs = a.typeArgs;
+             concreteArgs.push_back(ct);
+         } else if (a.kind == TypeKind::Array && a.element &&
+                    (a.element->isGenericInst() || a.element->kind == TypeKind::TypeParam)) {
+@@ -490,7 +493,7 @@
+             if (elem.isGenericInst()) {
+                 ClassInfo* nested = getOrSpecializeClass(elem.name, elem.typeArgs);
+                 elem = Type(TypeKind::Class, nested ? nested->name : elem.name);
+-                elem.typeArgs = a.element->typeArgs;
++                if (!nested) elem.typeArgs = a.element->typeArgs;
+             } else if (elem.kind == TypeKind::TypeParam && !currentSubst_.empty()) {
+                 elem = substituteType(elem, currentSubst_);
+             }
+--- a/lib/nz/collections.nz	2026-12-12 09:34:56.000000000 +0000
++++ b/lib/nz/collections.nz	2026-12-12 14:31:54.348066507 +0000
+@@ -16,9 +16,6 @@
+         this.data = [];
+     }
+ 
+-    List(T[] initial) {
+-        this.data = initial;
+-    }
+ 
+     int size() => this.data.length;
+     bool isEmpty() => this.data.length == 0;
+@@ -31,6 +28,14 @@
+         this.data.push(value);
+     }
+ 
++    // Add every item of an array (replaces the former List(T[]) constructor:
++    // nzc keeps a single constructor per class, so overloads are not allowed here).
++    void addArray(T[] items) {
++        for (int i = 0; i < items.length; i = i + 1) {
++            this.data.push(items[i]);
++        }
++    }
++
+     // Add every item from another list without exposing the backing array.
+     void addAll(List<T> other) {
+         for (int i = 0; i < other.size(); i = i + 1) {
