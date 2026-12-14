@@ -245,29 +245,6 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
     fn->returnType = resolveDeclaredType(fn->returnType);
     checkTypeExists(fn->returnType, fn->location);
 
-    // Validate main() signature if this is the entry function
-    if (fn->name == "main" && !isMethod) {
-        bool retOk = (fn->returnType.kind == TypeKind::Void || fn->returnType.kind == TypeKind::Int);
-        bool paramsOk = false;
-        if (fn->params.empty()) {
-            paramsOk = true;
-        } else if (fn->params.size() == 1) {
-            const Type& pt = fn->params[0].type;
-            // Allow unresolved string[] (Array of String) or already resolved
-            Type resolved = resolveDeclaredType(pt);
-            if (resolved.kind == TypeKind::Array && resolved.element &&
-                resolved.element->kind == TypeKind::String)
-                paramsOk = true;
-            else if (pt.kind == TypeKind::Array && pt.element &&
-                     (pt.element->kind == TypeKind::String || pt.element->name == "string"))
-                paramsOk = true;
-        }
-        if (!retOk || !paramsOk) {
-            error(fn->location,
-                  "main must be one of: void main(), int main(), void main(string[] args), int main(string[] args)");
-        }
-    }
-
     // Parameters
     for (auto& p : fn->params) {
         Type pt = resolveDeclaredType(p.type);
@@ -280,6 +257,23 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
             error(fn->location, "Duplicate parameter '" + p.name + "'");
         }
         if (p.defaultValue) analyzeExpr(p.defaultValue.get());
+    }
+
+    // Validate main() signature AFTER params are resolved (safe, no early type walk)
+    if (fn->name == "main" && !isMethod) {
+        const bool retOk = (fn->returnType.kind == TypeKind::Void ||
+                            fn->returnType.kind == TypeKind::Int);
+        bool paramsOk = fn->params.empty();
+        if (!paramsOk && fn->params.size() == 1) {
+            const Type& pt = fn->params[0].type;
+            paramsOk = (pt.kind == TypeKind::Array && pt.element &&
+                        pt.element->kind == TypeKind::String);
+        }
+        if (!retOk || !paramsOk) {
+            error(fn->location,
+                  "main must be one of: void main(), int main(), "
+                  "void main(string[] args), int main(string[] args)");
+        }
     }
 
     // Register the function/method in the *outer* scope (class or global)
