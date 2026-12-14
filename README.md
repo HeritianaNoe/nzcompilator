@@ -1,6 +1,70 @@
-# nz-compiler
+# NZ Programming Language (`nzc`)
 
-Compiler for the **`.nz`** language 
+**NZ** (`.nz`) is a statically-typed, garbage-collected, compiled programming language powered by **C++** and **LLVM**, featuring a C runtime (`nz_runtime`) and a modular standard library (`nz.*`).
+
+---
+
+## Features
+
+- **Static Typing & Generics**: Primitive types, arrays (1D & 2D), nullable types (`?`), `struct` map-like structures, and generic types/classes (`<T>`).
+- **Object-Oriented Programming**: `class`, `abstract class`, `interface`, single inheritance (`extends`), interface implementation (`implements`), `static` members, visibility modifiers (`public`, `private`, `protected`), and method overriding.
+- **Error Handling**: Structured `try` / `catch` / `finally` exception handling with custom exceptions.
+- **Concurrency**: Native multithreading (`Thread`) and synchronization (`lock`).
+- **Standard Library (`lib/nz/`)**:
+  - `nz.io` — File system, console I/O, processes, and HTTP client/server
+  - `nz.collections` — Dynamic lists, maps, sets, and generic collections
+  - `nz.math` — Mathematical functions and constants
+  - `nz.datetime` — Date, time, and duration utilities
+  - `nz.json` & `nz.xml` — Serialization and parsing
+  - `nz.security` — Hashing and cryptographic helpers
+  - `nz.system` — Environment variables, OS metadata, and runtime utilities
+  - `nz.exception` — Base exception definitions
+
+---
+
+## Project Structure
+
+```text
+├── include/          # Compiler headers (Lexer, Parser, AST, SemanticAnalyzer, Codegen)
+├── src/              # C++ compiler implementation (LLVM IR generation)
+├── runtime/          # C runtime library (GC, strings, I/O, threading, HTTP)
+├── lib/              # Standard library entry points & lib/nz/ modules
+├── tools/            # CLI compiler driver (tools/nzc.cpp)
+├── tests/            # C++ & C unit test suite (CTest)
+├── examples/         # Sample .nz programs covering language features
+├── scripts/          # Packaging scripts (Windows PowerShell & Unix shell)
+├── docs/             # Language documentation & syntax reference
+└── CMakeLists.txt    # CMake build configuration
+```
+
+---
+
+## Building from Source
+
+### Prerequisites
+- C++17 compatible compiler (MSVC, GCC, or Clang)
+- **LLVM** (development headers & libraries)
+- **CMake** (3.16+)
+
+### Build & Run Unit Tests
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure
+```
+
+---
+
+## Usage
+
+Compile and run a `.nz` source file using `nzc`:
+
+```bash
+nzc examples/hello/main.nz -o hello
+./hello
+```
+
+Explore `examples/` for demonstrations of OOP, generics, 2D arrays, JSON/XML parsing, HTTP networking, regex, bitwise operations, and multithreading.
 
 ---
 
