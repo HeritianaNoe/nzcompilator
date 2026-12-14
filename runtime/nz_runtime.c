@@ -664,8 +664,6 @@ bool nz_file_exists(const char* path) {
 #endif
 }
 
-
-
 /* ---- Binary file (int[] of 0..255) ---- */
 void nz_file_write_bytes(const char* path, NzIntArray* bytes, int32_t mode) {
     if (!path) nz_file_error("cannot write", path);
@@ -756,9 +754,18 @@ char* nz_str_array_pop(NzStrArray* a) {
 /* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
 typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacity; } NzWideArray;
 
+static void nz_wide_array_destroy(NzObject* obj) {
+    NzWideArray* a = (NzWideArray*)obj;
+    free(a->data);
+    free(a);
+}
+
 void* nz_wide_array_new(void) {
     NzWideArray* a = (NzWideArray*)calloc(1, sizeof(NzWideArray));
-    if (a) a->header.refcount = 1;
+    if (a) {
+        a->header.refcount = 1;
+        a->header.destroy = nz_wide_array_destroy;
+    }
     return a;
 }
 
@@ -1296,30 +1303,51 @@ char* nz_regex_replace(NzRegex* re, const char* text, const char* replacement) {
  * ================================================================ */
 char* nz_dt_format(int32_t y, int32_t m, int32_t d, int32_t h, int32_t mi, int32_t s, const char* fmt) {
     if (!fmt) fmt = "yyyy-MM-dd HH:mm:ss";
-    char buf[128];
-    char* out = (char*)malloc(256);
+    size_t cap = strlen(fmt) * 4 + 16;
+    if (cap < 256) cap = 256;
+    char* out = (char*)malloc(cap);
     if (!out) return nz_str_dup("");
     out[0] = '\0';
+    size_t used = 0;
     const char* p = fmt;
     while (*p) {
+        char buf[32];
+        int n = 0;
         if (strncmp(p, "yyyy", 4) == 0) {
-            sprintf(buf, "%04d", y); strcat(out, buf); p += 4;
+            n = snprintf(buf, sizeof(buf), "%04d", y);
+            p += 4;
         } else if (strncmp(p, "MM", 2) == 0) {
-            sprintf(buf, "%02d", m); strcat(out, buf); p += 2;
+            n = snprintf(buf, sizeof(buf), "%02d", m);
+            p += 2;
         } else if (strncmp(p, "dd", 2) == 0) {
-            sprintf(buf, "%02d", d); strcat(out, buf); p += 2;
+            n = snprintf(buf, sizeof(buf), "%02d", d);
+            p += 2;
         } else if (strncmp(p, "HH", 2) == 0) {
-            sprintf(buf, "%02d", h); strcat(out, buf); p += 2;
+            n = snprintf(buf, sizeof(buf), "%02d", h);
+            p += 2;
         } else if (strncmp(p, "mm", 2) == 0) {
-            sprintf(buf, "%02d", mi); strcat(out, buf); p += 2;
+            n = snprintf(buf, sizeof(buf), "%02d", mi);
+            p += 2;
         } else if (strncmp(p, "ss", 2) == 0) {
-            sprintf(buf, "%02d", s); strcat(out, buf); p += 2;
+            n = snprintf(buf, sizeof(buf), "%02d", s);
+            p += 2;
         } else {
-            size_t len = strlen(out);
-            out[len] = *p;
-            out[len+1] = '\0';
-            ++p;
+            buf[0] = *p++;
+            buf[1] = '\0';
+            n = 1;
         }
+        if (n < 0) n = 0;
+        if (used + (size_t)n + 1 > cap) {
+            size_t new_cap = cap * 2;
+            while (new_cap < used + (size_t)n + 1) new_cap *= 2;
+            char* grown = (char*)realloc(out, new_cap);
+            if (!grown) break;
+            out = grown;
+            cap = new_cap;
+        }
+        memcpy(out + used, buf, (size_t)n);
+        used += (size_t)n;
+        out[used] = '\0';
     }
     return out;
 }
@@ -1361,11 +1389,6 @@ int32_t nz_tz_offset_minutes(void) {
 /* ================================================================
  * Path API (nz.io.Path) — UTF-8 paths, POSIX + Win32
  * ================================================================ */
-static char* nz_path_dup_clean(const char* p) {
-    if (!p) return nz_str_dup("");
-    return nz_str_dup(p);
-}
-
 char* nz_path_normalize(const char* path) {
     if (!path || !*path) return nz_str_dup(".");
     size_t len = strlen(path);
@@ -1756,7 +1779,7 @@ int32_t nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir) {
     if (pid < 0) { nz_proc_free_slot(id); return -1; }
     if (pid == 0) {
         /* child */
-        if (workDir && *workDir) chdir(workDir);
+        if (workDir && *workDir && chdir(workDir) != 0) _exit(127);
         int argc = 1 + (args ? args->length : 0);
         char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
         argv[0] = (char*)cmd;
@@ -1877,7 +1900,7 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
     pid_t pid = fork();
     if (pid < 0) return -1;
     if (pid == 0) {
-        if (workDir && *workDir) chdir(workDir);
+        if (workDir && *workDir && chdir(workDir) != 0) _exit(127);
         int fdout = open(outPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         int fderr = open(errPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fdout >= 0) { dup2(fdout, STDOUT_FILENO); close(fdout); }
