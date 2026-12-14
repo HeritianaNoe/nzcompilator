@@ -277,8 +277,10 @@ void SemanticAnalyzer::lookupMember(const std::string& typeName, const std::stri
 }
 
 void SemanticAnalyzer::note(const Token& loc, const std::string& msg) {
-    // For now treat notes as non-fatal errors so tests can see them
-    errors_.push_back({loc, "[note] " + msg});
+    // Notes are informational only: never fail analyze() / hasErrors().
+    // Stored in warnings_ with a [note] prefix so tests can still print them.
+    if (!diagKeys_.insert(diagKey("N", loc, msg)).second) return;
+    warnings_.push_back({loc, "[note] " + msg});
 }
 
 Type SemanticAnalyzer::makeBuiltin(TypeKind k) const {

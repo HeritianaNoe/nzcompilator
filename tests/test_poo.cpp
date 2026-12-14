@@ -353,8 +353,7 @@ void main() { Base b = Base(1); }
 
 int main() {
     const char* source = R"(
-import nz.io;
-
+// write() is a language builtin — no import required for this sample
 interface Printable {
     void print();
 }
@@ -419,19 +418,20 @@ void main() {
     SemanticAnalyzer sema;
     bool ok = sema.analyze(*unit);
 
-    std::cout << "Errors / notes found: " << sema.errors().size() << "\n";
+    std::cout << "Errors found: " << sema.errors().size() << "\n";
     for (const auto& e : sema.errors()) {
         std::cout << "  " << e.toString() << "\n";
     }
-
-    bool hasHardError = false;
-    for (const auto& e : sema.errors()) {
-        if (e.message.find("[note]") == std::string::npos) {
-            hasHardError = true;
-            std::cout << "Hard error: " << e.message << "\n";
-        }
+    for (const auto& w : sema.warnings()) {
+        std::cout << "  " << w.toString() << "\n";
     }
 
+    bool hasHardError = !sema.errors().empty();
+    for (const auto& e : sema.errors()) {
+        std::cout << "Hard error: " << e.message << "\n";
+    }
+
+    // notes/warnings must not fail analyze(); only real errors do
     assert(ok && !hasHardError && "Sample .nz should pass semantic analysis without hard errors");
     assert(unit->declarations.size() >= 3);
 
