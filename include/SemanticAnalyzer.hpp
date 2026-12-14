@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <unordered_set>
+#include <set>
 #include <unordered_map>
 #include <memory>
 #include <iostream>
@@ -68,6 +69,13 @@ private:
     FunctionDecl* currentFunction_ = nullptr;
     bool inStaticContext_ = false;
     bool inConstructor_ = false;
+    bool systemImported_ = true;        // `import nz.system;` seen (Thread / Lock / Future)
+    static bool isSystemType(const std::string& n) { return n == "Thread" || n == "Lock" || n == "Future"; }
+    std::string systemHint(const std::string& n) const {
+        return (!systemImported_ && isSystemType(n))
+            ? " (" + n + " is part of the package nz.system: add 'import nz.system;' at the top of the file)" : "";
+    }
+    void checkFutureConstruct(ConstructExpr* n);
     bool calleeContext_ = false;        // analysing the callee of a call: "Undefined function"
     int loopDepth_ = 0;
     int switchDepth_ = 0;
@@ -105,7 +113,35 @@ private:
 
     // Specific checks
     void checkOverride(FunctionDecl* method, ClassDecl* cls);
+    void checkInheritedContract(FunctionDecl* method, ClassDecl* cls);   // return type vs inherited method
     void checkImplements(ClassDecl* cls);
+
+    // Inherited methods of a class: every method of its base-class chain and every method of the
+    // interfaces implemented along that chain (Java-like member lookup).
+    struct InheritedMethod {
+        FunctionDecl* fn = nullptr;
+        std::string owner;                  // declaring class / interface
+        bool fromInterface = false;
+        bool abstract = false;              // must be implemented by a concrete class
+        std::vector<std::string> typeParams;   // type parameters in scope for fn (wildcards)
+    };
+    void collectInherited(ClassDecl* cls, std::vector<InheritedMethod>& out);
+    // Methods of interface `name` and of all its parent interfaces (extends), each once.
+    void collectIfaceMethods(const std::string& name, std::vector<InheritedMethod>& out,
+                             std::set<std::string>& seen, int depth = 0);
+    // true if class/interface `sub` is `super`, extends it or implements it (transitively)
+    bool derivesFrom(const std::string& sub, const std::string& super) const;
+    // Java-like visibility: may the code being analysed use a member declared in `owner`?
+    bool canAccess(AccessLevel level, const std::string& owner) const;
+    void checkMemberAccess(const Token& loc, const std::string& member, AccessLevel level, const std::string& owner);
+    bool sameParams(const std::vector<Param>& a, const std::vector<std::string>& tpA,
+                    const std::vector<Param>& b, const std::vector<std::string>& tpB) const;
+    bool sameSigType(const Type& a, const std::vector<std::string>& tpA,
+                     const Type& b, const std::vector<std::string>& tpB) const;
+    std::string methodSig(const FunctionDecl* fn) const;
+    // `Base(...)` statements of constructors: they chain to the parent constructor, they do not
+    // instantiate the (possibly abstract) base class.
+    std::unordered_set<const Expr*> superCalls_;
     void checkThisUsage(const Token& loc);
     void checkConstAssignment(const Expr* target, const Token& loc);
     Symbol* resolveOverload(const std::string& name, const std::vector<ExprPtr>& args,
@@ -131,6 +167,8 @@ private:
         bool unknown = false;          // hierarchy not fully known: do not report anything
         Type type;                     // field type (or method return type)
         std::vector<FunctionDecl*> methods;
+        AccessLevel access = AccessLevel::Public;   // of the member that was found
+        std::string owner;                           // class that declares it ("" = no visibility rule)
         std::vector<std::string> allNames;   // for "did you mean"
     };
     void lookupMember(const std::string& typeName, const std::string& member, MemberInfo& out, int depth = 0);

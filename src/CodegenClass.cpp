@@ -211,6 +211,27 @@ bool Codegen::generate(CompilationUnit& unit) {
         }
     }
 
+    // 1b. interface B extends A, C : B's table also answers for the methods of its parents
+    {
+        std::map<std::string, InterfaceDecl*> ifaceDecls;
+        for (auto& d : unit.declarations)
+            if (d->kind == DeclKind::Interface) ifaceDecls[static_cast<InterfaceDecl*>(d.get())->name] = static_cast<InterfaceDecl*>(d.get());
+        std::function<void(InterfaceDecl*, InterfaceDecl*, int)> addParents = [&](InterfaceDecl* target, InterfaceDecl* cur, int depth) {
+            if (depth > 32) return;
+            for (const auto& pn : cur->parents) {
+                auto it = ifaceDecls.find(pn);
+                if (it == ifaceDecls.end()) continue;
+                auto& tbl = ifaces_[target->name];
+                for (auto* fd : methodsOf(it->second->members)) {
+                    tbl.emplace(fd->name, fd);
+                    registerSlot(fd->name);
+                }
+                addParents(target, it->second, depth + 1);
+            }
+        };
+        for (auto& [n, decl] : ifaceDecls) addParents(decl, decl, 0);
+    }
+
     // 2. Methods, constructors, vtable slots
     for (auto& [name, ci] : classes_) {
         for (auto* fd : methodsOf(*ci.members)) {

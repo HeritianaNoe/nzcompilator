@@ -318,7 +318,7 @@ struct FunctionDecl : Decl {
     bool isStatic = false;
     bool isOverride = false;
     bool isExpressionBody = false;  // => style
-    AccessLevel access = AccessLevel::Protected;   // default protected (inside class)
+    AccessLevel access = AccessLevel::Public;      // methods default public (set by the parser)
 
     FunctionDecl(Token loc, Type ret, std::string n, std::vector<Param> p, StmtPtr b)
         : Decl(DeclKind::Function, std::move(loc)), returnType(std::move(ret)),
@@ -371,6 +371,7 @@ struct ClassDecl : Decl {
 struct InterfaceDecl : Decl {
     std::string name;
     std::vector<std::string> typeParams;
+    std::vector<std::string> parents;           // extends A, B  (interface inheritance)
     std::vector<DeclPtr> members;               // method signatures only
 
     InterfaceDecl(Token loc, std::string n)
@@ -392,6 +393,10 @@ struct StructDecl : Decl {
 struct CompilationUnit {
     std::vector<DeclPtr> declarations;
     std::string filename;
+    // Thread, Lock and Future<T> belong to the package nz.system: programs must `import nz.system;`.
+    // The nzc driver sets this to false when the import is missing; true (the default) keeps them
+    // available to code that embeds the analyzer / code generator directly (unit tests...).
+    bool systemImported = true;
 };
 
 } // namespace nz

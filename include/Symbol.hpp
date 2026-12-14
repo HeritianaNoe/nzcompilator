@@ -35,6 +35,10 @@ struct Symbol {
     Type returnType;
     bool isAbstract = false;        // interface / abstract method
 
+    // Visibility of a class member (Field / Method) and the class that declares it
+    AccessLevel access = AccessLevel::Public;
+    std::string ownerClass;         // empty for locals, globals and built-ins
+
     // Source location for diagnostics
     Token location;
 

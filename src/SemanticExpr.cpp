@@ -39,6 +39,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         hint = " (to read a line from the keyboard, use readLine())";
                     else if (n == "None" || n == "nil" || n == "NULL" || n == "undefined")
                         hint = " (the empty value is written null)";
+                    else if (!systemHint(n).empty())
+                        hint = systemHint(n);
                     else {
                         std::string s = suggestName(n);
                         if (!s.empty()) hint = " (did you mean '" + s + "'?)";
@@ -48,6 +50,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 }
             } else {
                 ensureInitialized(s, id->location);
+                if ((s->kind == SymbolKind::Field || s->kind == SymbolKind::Method) && !s->ownerClass.empty())
+                    checkMemberAccess(id->location, id->name, s->access, s->ownerClass);
             }
             break;
         }
@@ -276,13 +280,16 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             }
             {   // field / method existence on user-defined classes and structs
                 Type ot = typeOf(m->object.get());
-                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct || ot.kind == TypeKind::Interface) &&
+                    !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);
                     if (!mi.found && !mi.unknown) {
                         std::string s = closest(m->member, mi.allNames);
                         error(m->location, "'" + ot.name + "' has no member '" + m->member + "'" +
                                            (s.empty() ? "" : " (did you mean '" + s + "'?)"));
+                    } else if (mi.found && !mi.owner.empty()) {
+                        checkMemberAccess(m->location, m->member, mi.access, mi.owner);
                     }
                 }
             }
@@ -332,13 +339,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             auto* n = static_cast<ConstructExpr*>(expr);
             Symbol* t = symbols_.resolveType(n->typeName);
             if (!t) {
-                error(n->location, "Unknown type '" + n->typeName + "' in constructor call");
+                error(n->location, "Unknown type '" + n->typeName + "' in constructor call" + systemHint(n->typeName));
             } else if (t->kind != SymbolKind::Class && t->kind != SymbolKind::Struct) {
                 error(n->location, "'" + n->typeName + "' is not a constructible type");
             }
             for (auto& a : n->args) analyzeExpr(a.get());
+            if (t && n->typeName == "Future" && !t->declNode) checkFutureConstruct(n);
             if (t && t->kind == SymbolKind::Class && t->declNode) {
                 auto* cd = static_cast<ClassDecl*>(t->declNode);
+                if (cd->isAbstract && !superCalls_.count(n))
+                    error(n->location, "Cannot instantiate abstract class '" + n->typeName +
+                                       "' (create an instance of a concrete subclass instead)");
                 std::vector<ConstructorDecl*> ctors;
                 for (auto& m : cd->members)
                     if (m->kind == DeclKind::Constructor) ctors.push_back(static_cast<ConstructorDecl*>(m.get()));
@@ -356,8 +367,18 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     for (auto* k : ctors) avail += (avail.empty() ? "" : ", ") + signatureOf(n->typeName, k->params);
                     error(n->location, "No constructor of '" + n->typeName + "' takes " + std::to_string(n->args.size()) +
                                        " argument" + (n->args.size() == 1 ? "" : "s") + " (available: " + avail + ")");
-                } else if (ctors.size() == 1) {
-                    checkArguments("constructor " + signatureOf(n->typeName, ctors[0]->params), ctors[0]->params, n->args, n->location);
+                } else {
+                    if (ctors.size() == 1)
+                        checkArguments("constructor " + signatureOf(n->typeName, ctors[0]->params), ctors[0]->params, n->args, n->location);
+                    // private / protected constructors (Java rules)
+                    for (auto* k : ctors) {
+                        if (!fits(k)) continue;
+                        if (!canAccess(k->access, cd->name))
+                            error(n->location, "Constructor of '" + n->typeName + "' has " +
+                                  (k->access == AccessLevel::Private ? "private" : "protected") +
+                                  " access in '" + cd->name + "'");
+                        break;
+                    }
                 }
             }
             break;
@@ -541,6 +562,14 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
                     return makeBuiltin(TypeKind::Unknown);
                 }
+                if (ot.name == "Future" && ot.kind == TypeKind::Generic && !ot.typeArgs.empty()) {   // nz.system Future<T>
+                    Symbol* fs = symbols_.resolveType("Future");
+                    if (fs && !fs->declNode) {
+                        if (m->member == "get") return ot.typeArgs[0];
+                        if (m->member == "isDone") return makeBuiltin(TypeKind::Bool);
+                        return makeBuiltin(TypeKind::Void);
+                    }
+                }
                 if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);
@@ -580,6 +609,11 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         }
         case ExprKind::Construct: {
             auto* n = static_cast<const ConstructExpr*>(expr);
+            if (!n->typeArgs.empty()) {                      // Future<int>(...) keeps its type argument
+                Type g(TypeKind::Generic, n->typeName);
+                g.typeArgs = n->typeArgs;
+                return g;
+            }
             return Type(TypeKind::Class, n->typeName);
         }
         case ExprKind::Ternary: {

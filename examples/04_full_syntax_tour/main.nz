@@ -27,6 +27,7 @@ import "lib/geometry.nz";      // import relatif (fichier .nz)
 import nz.math;                // import de paquet (lib/nz/math.nz)
 import nz.collections;
 import nz.system;
+import nz.system;
 import nz.json;
 import nz.xml;
 import nz.security;
@@ -81,7 +82,7 @@ abstract class Member {
 
 class Student extends Member implements Gradable {
     private int[] marks;
-    Address address;
+    public Address address;
 
     Student(string name, int age) {
         Member(name, age);

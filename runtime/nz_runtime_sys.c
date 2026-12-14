@@ -160,6 +160,47 @@ NzStrArray* nz_args_from_argv(int argc, char** argv) {
     return a;
 }
 
+/* ---- Future<T>: a thread that returns a value (nz.system) ----
+   The result travels as a 64-bit slot (int, bool, double bits or a pointer). */
+typedef struct {
+    void* thread;
+    int64_t value;
+} NzFuture;
+
+void* nz_future_new(void) {
+    NzFuture* f = (NzFuture*)calloc(1, sizeof(NzFuture));
+    if (!f) nz_throw("ThreadException: out of memory");
+    return f;
+}
+
+/* Called before the task starts: creates the thread and starts it immediately. */
+void nz_future_run(void* p, void (*entry)(void*), void* args) {
+    NzFuture* f = (NzFuture*)p;
+    nz_check_object(f);
+    f->thread = nz_thread_new(entry, args);
+    nz_thread_start(f->thread);
+}
+
+/* Called by the task itself when the function returns. */
+void nz_future_set(void* p, int64_t v) {
+    NzFuture* f = (NzFuture*)p;
+    f->value = v;
+}
+
+/* Waits for the task to finish and returns its result (may be called several times). */
+int64_t nz_future_get(void* p) {
+    NzFuture* f = (NzFuture*)p;
+    nz_check_object(f);
+    nz_thread_wait(f->thread);
+    return f->value;
+}
+
+bool nz_future_is_done(void* p) {
+    NzFuture* f = (NzFuture*)p;
+    nz_check_object(f);
+    return !nz_thread_is_alive(f->thread);
+}
+
 void nz_thread_sleep(int32_t ms) {
     if (ms < 0) nz_throw("ThreadException: negative sleep time");
 #ifdef _WIN32

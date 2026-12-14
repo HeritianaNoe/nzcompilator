@@ -1,3 +1,5 @@
+import nz.system;
+
 int kaonty = 0;
 Lock lock = Lock();
 

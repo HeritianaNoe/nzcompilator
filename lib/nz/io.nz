@@ -4,8 +4,8 @@
 package nz.io;
 
 class FileMode {
-    static const int Write = 0;
-    static const int Append = 1;
+    public static const int Write = 0;
+    public static const int Append = 1;
 }
 
 class File {
@@ -367,36 +367,36 @@ class Process {
 // HttpStatus, HttpRequest, HttpResponse, HttpServer, HttpClient
 // ============================================================
 class HttpStatus {
-    static const int Continue = 100;
-    static const int SwitchingProtocols = 101;
-    static const int OK = 200;
-    static const int Created = 201;
-    static const int Accepted = 202;
-    static const int NoContent = 204;
-    static const int PartialContent = 206;
-    static const int MovedPermanently = 301;
-    static const int Found = 302;
-    static const int SeeOther = 303;
-    static const int NotModified = 304;
-    static const int TemporaryRedirect = 307;
-    static const int PermanentRedirect = 308;
-    static const int BadRequest = 400;
-    static const int Unauthorized = 401;
-    static const int Forbidden = 403;
-    static const int NotFound = 404;
-    static const int MethodNotAllowed = 405;
-    static const int Conflict = 409;
-    static const int Gone = 410;
-    static const int LengthRequired = 411;
-    static const int PayloadTooLarge = 413;
-    static const int UnsupportedMediaType = 415;
-    static const int Teapot = 418;
-    static const int TooManyRequests = 429;
-    static const int InternalServerError = 500;
-    static const int NotImplemented = 501;
-    static const int BadGateway = 502;
-    static const int ServiceUnavailable = 503;
-    static const int GatewayTimeout = 504;
+    public static const int Continue = 100;
+    public static const int SwitchingProtocols = 101;
+    public static const int OK = 200;
+    public static const int Created = 201;
+    public static const int Accepted = 202;
+    public static const int NoContent = 204;
+    public static const int PartialContent = 206;
+    public static const int MovedPermanently = 301;
+    public static const int Found = 302;
+    public static const int SeeOther = 303;
+    public static const int NotModified = 304;
+    public static const int TemporaryRedirect = 307;
+    public static const int PermanentRedirect = 308;
+    public static const int BadRequest = 400;
+    public static const int Unauthorized = 401;
+    public static const int Forbidden = 403;
+    public static const int NotFound = 404;
+    public static const int MethodNotAllowed = 405;
+    public static const int Conflict = 409;
+    public static const int Gone = 410;
+    public static const int LengthRequired = 411;
+    public static const int PayloadTooLarge = 413;
+    public static const int UnsupportedMediaType = 415;
+    public static const int Teapot = 418;
+    public static const int TooManyRequests = 429;
+    public static const int InternalServerError = 500;
+    public static const int NotImplemented = 501;
+    public static const int BadGateway = 502;
+    public static const int ServiceUnavailable = 503;
+    public static const int GatewayTimeout = 504;
 
     static string reason(int code) {
         switch (code) {
@@ -436,14 +436,14 @@ class HttpStatus {
 }
 
 class HttpRequest {
-    string method;
-    string path;
-    string query;
-    string version;
-    string[] headerNames;
-    string[] headerValues;
-    string body;
-    string remoteAddr;
+    public string method;
+    public string path;
+    public string query;
+    public string version;
+    public string[] headerNames;
+    public string[] headerValues;
+    public string body;
+    public string remoteAddr;
 
     HttpRequest() {
         this.method = "GET";
@@ -560,11 +560,11 @@ class HttpRequest {
 }
 
 class HttpResponse {
-    int status;
-    string reasonPhrase;
-    string[] headerNames;
-    string[] headerValues;
-    string body;
+    public int status;
+    public string reasonPhrase;
+    public string[] headerNames;
+    public string[] headerValues;
+    public string body;
 
     HttpResponse(int statusCode = 200, string bodyText = "", string contentType = "text/plain; charset=utf-8") {
         this.status = statusCode;
@@ -838,7 +838,7 @@ class HttpClient {
     int maxRedirects;
     int maxResponseBytes;
     string userAgent;
-    string lastError;
+    public string lastError;
     string[] defaultHeaderNames;
     string[] defaultHeaderValues;
 

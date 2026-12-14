@@ -1,5 +1,20 @@
 package nz.system;
 
+// ---------------------------------------------------------------------------
+// Concurrency (part of nz.system: `import nz.system;` is required)
+//
+//   Thread  : Thread t = Thread(function, argument);   t.start(); t.wait(); t.isAlive();
+//             Thread.sleep(ms);
+//   Lock    : Lock lock = Lock();   lock.lock(); ... lock.unlock();   (re-entrant)
+//   Future<T>: a thread that returns a value. It starts immediately.
+//             Future<int> f = Future<int>(compute, 5);   // T = int, double, bool, string, ...
+//             int r = f.get();      // waits for the end and returns the result
+//             bool d = f.isDone();  // true when the function has finished
+//
+// These types take a function as argument, so nzc implements them natively (they have no
+// .nz source here); without `import nz.system;` they are unknown types.
+// ---------------------------------------------------------------------------
+
 string nzPad2(int n) {
     if (n < 10) { return "0{n}"; }
     return "{n}";

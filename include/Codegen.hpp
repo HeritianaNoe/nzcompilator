@@ -173,6 +173,9 @@ private:
 
     // Threads / locks
     llvm::Value* genThread(ConstructExpr* n);
+    llvm::Value* genFuture(ConstructExpr* n);          // Future<T>(function, args...)
+    llvm::Value* toFutureSlot(llvm::Value* v);         // any value -> i64
+    llvm::Value* fromFutureSlot(llvm::Value* slot, llvm::Type* ty);
     bool isBuiltinClass(const std::string& n, const char* which);
     llvm::Value* codegenError(const Token& at, const std::string& msg);
 

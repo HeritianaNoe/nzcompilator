@@ -9,7 +9,7 @@
 - **Static Typing & Generics**: Primitive types, arrays (1D & 2D), nullable types (`?`), `struct` map-like structures, and generic types/classes (`<T>`).
 - **Object-Oriented Programming**: `class`, `abstract class`, `interface`, single inheritance (`extends`), interface implementation (`implements`), `static` members, visibility modifiers (`public`, `private`, `protected`), and method overriding.
 - **Error Handling**: Structured `try` / `catch` / `finally` exception handling with custom exceptions.
-- **Concurrency**: Native multithreading (`Thread`) and synchronization (`lock`).
+- **Concurrency** (`import nz.system;`): native multithreading (`Thread`), synchronization (`Lock`) and `Future<T>` (a thread that returns a value: `Future<int> f = Future<int>(fn, 5); int r = f.get();`).
 - **Standard Library (`lib/nz/`)**:
   - `nz.io` — File system, console I/O, processes, and HTTP client/server
   - `nz.collections` — Dynamic lists, maps, sets, and generic collections
@@ -17,7 +17,7 @@
   - `nz.datetime` — Date, time, and duration utilities
   - `nz.json` & `nz.xml` — Serialization and parsing
   - `nz.security` — Hashing and cryptographic helpers
-  - `nz.system` — Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), OS utilities
+  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), OS utilities
   - `nz.exception` — Base exception definitions
 
 ---

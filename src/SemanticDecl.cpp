@@ -31,11 +31,15 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
                     auto* fn = static_cast<FunctionDecl*>(m.get());
                     Symbol sym(SymbolKind::Method, fn->name, fn->returnType, fn->location);
                     sym.params = fn->params;
+                    sym.access = fn->access;
+                    sym.ownerClass = c->name;
                     symbols_.define(fn->name, std::move(sym));
                 } else if (m->kind == DeclKind::Field && c != cls) {
                     auto* f = static_cast<FieldDecl*>(m.get());
                     Symbol sym(SymbolKind::Field, f->name, f->type, f->location);
                     sym.isConst = f->isConst;
+                    sym.access = f->access;
+                    sym.ownerClass = c->name;
                     symbols_.define(f->name, std::move(sym));
                 }
             }
@@ -75,6 +79,7 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
             if (fn->isOverride) {
                 checkOverride(fn, cls);
             }
+            checkInheritedContract(fn, cls);
         }
     }
 
@@ -84,7 +89,105 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
     currentClass_ = nullptr;
 }
 
+void SemanticAnalyzer::collectIfaceMethods(const std::string& name, std::vector<InheritedMethod>& out,
+                                           std::set<std::string>& seen, int depth) {
+    if (depth > 32 || !seen.insert(name).second) return;          // diamond / cycle: visit once
+    Symbol* isym = symbols_.resolveType(name);
+    if (!isym || isym->kind != SymbolKind::Interface || !isym->declNode) return;
+    auto* iface = static_cast<InterfaceDecl*>(isym->declNode);
+    for (auto& m : iface->members) {
+        if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
+        auto* fn = static_cast<FunctionDecl*>(m.get());
+        InheritedMethod im;
+        im.fn = fn; im.owner = iface->name; im.fromInterface = true; im.abstract = true;
+        im.typeParams = iface->typeParams;
+        im.typeParams.insert(im.typeParams.end(), fn->typeParams.begin(), fn->typeParams.end());
+        out.push_back(std::move(im));
+    }
+    for (const auto& p : iface->parents) collectIfaceMethods(p, out, seen, depth + 1);
+}
+
+// Future<T>(function, args...) : runs `function(args...)` on a new thread, get() returns its result.
+void SemanticAnalyzer::checkFutureConstruct(ConstructExpr* n) {
+    if (n->typeArgs.size() != 1) {
+        error(n->location, "Future needs exactly one type argument: Future<int>(function, args...)");
+        return;
+    }
+    if (n->args.empty() || n->args[0]->kind != ExprKind::Ident) {
+        error(n->location, "Future<T>(...) expects the name of a top-level function as first argument");
+        return;
+    }
+    const std::string& fname = static_cast<IdentExpr*>(n->args[0].get())->name;
+    Symbol* fs = symbols_.resolve(fname);
+    if (!fs || fs->kind != SymbolKind::Function || !fs->declNode || fs->declNode->kind != DeclKind::Function) {
+        error(n->args[0]->location, "'" + fname + "' is not a top-level function (Future<T>(function, args...))");
+        return;
+    }
+    auto* fn = static_cast<FunctionDecl*>(fs->declNode);
+    const Type& want = n->typeArgs[0];
+    if (fn->returnType.kind == TypeKind::Void) {
+        error(n->args[0]->location, "Function '" + fname + "' returns nothing: a Future<T> needs a function that returns a value (use Thread for void functions)");
+    } else if (!isAssignable(want, fn->returnType)) {
+        error(n->args[0]->location, "Function '" + fname + "' returns " + typeToString(fn->returnType) +
+              " but the Future is declared as Future<" + typeToString(want) + ">");
+    }
+    if (n->args.size() - 1 > fn->params.size())
+        error(n->location, "Too many arguments for '" + fname + "': it takes " + std::to_string(fn->params.size()));
+    else {
+        for (size_t i = n->args.size() - 1; i < fn->params.size(); ++i)
+            if (!fn->params[i].defaultValue) {
+                error(n->location, "Missing argument " + std::to_string(i + 1) + " ('" + fn->params[i].name + "') for '" + fname + "'");
+                break;
+            }
+    }
+}
+
 void SemanticAnalyzer::analyzeInterface(InterfaceDecl* iface) {
+    // interface B extends A, C : parents must be interfaces, without cycles
+    bool parentsOk = true;
+    for (const auto& pname : iface->parents) {
+        Symbol* ps = symbols_.resolveType(pname);
+        if (!ps) { error(iface->location, "Interface '" + pname + "' not found"); parentsOk = false; }
+        else if (ps->kind != SymbolKind::Interface) { error(iface->location, "'" + pname + "' is not an interface"); parentsOk = false; }
+    }
+    if (parentsOk && !iface->parents.empty()) {
+        std::set<std::string> visiting;
+        bool cyclic = false;
+        std::function<void(const std::string&, int)> walk = [&](const std::string& n, int depth) {
+            if (cyclic || depth > 64) return;
+            if (n == iface->name && depth > 0) { cyclic = true; return; }
+            if (!visiting.insert(n).second) return;
+            Symbol* s = symbols_.resolveType(n);
+            if (!s || s->kind != SymbolKind::Interface || !s->declNode) return;
+            for (const auto& p : static_cast<InterfaceDecl*>(s->declNode)->parents) walk(p, depth + 1);
+        };
+        walk(iface->name, 0);
+        if (cyclic) {
+            error(iface->location, "Cyclic interface inheritance: '" + iface->name + "' extends itself through its parents");
+            parentsOk = false;
+        }
+    }
+    if (parentsOk) {
+        // a method that repeats a parent's signature must keep its return type
+        std::vector<InheritedMethod> up;
+        std::set<std::string> seen;
+        seen.insert(iface->name);
+        for (const auto& p : iface->parents) collectIfaceMethods(p, up, seen);
+        for (auto& m : iface->members) {
+            if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
+            auto* fn = static_cast<FunctionDecl*>(m.get());
+            std::vector<std::string> tpM = iface->typeParams;
+            tpM.insert(tpM.end(), fn->typeParams.begin(), fn->typeParams.end());
+            for (const auto& im : up) {
+                if (im.fn->name != fn->name || !sameParams(fn->params, tpM, im.fn->params, im.typeParams)) continue;
+                if (sameSigType(fn->returnType, tpM, im.fn->returnType, im.typeParams)) break;
+                error(fn->location, "Method '" + signatureOf(fn->name, fn->params) + "' returns " +
+                      typeToString(fn->returnType) + " but interface " + im.owner + " declares it as " +
+                      typeToString(im.fn->returnType) + " (a redeclared method must keep the return type)");
+                break;
+            }
+        }
+    }
     symbols_.pushScope();
     for (auto& m : iface->members) {
         if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
@@ -132,6 +235,7 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
     sym.isStatic = field->isStatic;
     sym.initialized = (field->initializer != nullptr);
     sym.declNode = field;
+    if (currentClass_) { sym.access = field->access; sym.ownerClass = currentClass_->name; }
 
     if (!symbols_.define(field->name, sym)) {
         error(field->location, "Duplicate field '" + field->name + "'");
@@ -182,6 +286,17 @@ void SemanticAnalyzer::analyzeConstructor(ConstructorDecl* ctor) {
     Symbol ctorSym(SymbolKind::Constructor, ctor->className, Type(TypeKind::Class, ctor->className), ctor->location);
     ctorSym.params = ctor->params;
     // We allow multiple constructors with same name – overload set later
+
+    // `Base(...)` statements chain to the parent constructor: they are not instantiations.
+    if (ctor->body && currentClass_ && !currentClass_->baseClass.empty() && ctor->body->kind == StmtKind::Block) {
+        for (auto& st : static_cast<BlockStmt*>(ctor->body.get())->statements) {
+            if (!st || st->kind != StmtKind::Expr) continue;
+            auto* e = static_cast<ExprStmt*>(st.get())->expr.get();
+            if (e && e->kind == ExprKind::Construct &&
+                static_cast<ConstructExpr*>(e)->typeName == currentClass_->baseClass)
+                superCalls_.insert(e);
+        }
+    }
 
     if (ctor->body) {
         analyzeStmt(ctor->body.get());
@@ -298,42 +413,137 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
 // ------------------------------------------------------------
 // Override & implements
 // ------------------------------------------------------------
+// Type identity used to compare method signatures. Type parameters (T, K, V...) of either side are
+// wildcards: `Comparable<T>` and `Foo implements Comparable<Foo>` must stay compatible.
+bool SemanticAnalyzer::sameSigType(const Type& a, const std::vector<std::string>& tpA,
+                                   const Type& b, const std::vector<std::string>& tpB) const {
+    auto wild = [](const Type& t, const std::vector<std::string>& tp) {
+        if (t.kind == TypeKind::Unknown || t.kind == TypeKind::TypeParam) return true;
+        return !t.name.empty() && std::find(tp.begin(), tp.end(), t.name) != tp.end();
+    };
+    if (wild(a, tpA) || wild(b, tpB)) return true;
+    auto named = [](TypeKind k) {
+        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface || k == TypeKind::Generic;
+    };
+    if (named(a.kind) && named(b.kind)) {
+        if (!a.name.empty() && !b.name.empty() && a.name != b.name) return false;
+        if (!a.typeArgs.empty() && a.typeArgs.size() == b.typeArgs.size())
+            for (size_t i = 0; i < a.typeArgs.size(); ++i)
+                if (!sameSigType(a.typeArgs[i], tpA, b.typeArgs[i], tpB)) return false;
+        return true;
+    }
+    if (a.kind != b.kind) return false;
+    if (a.kind == TypeKind::Array) {
+        if (!a.element || !b.element) return true;
+        return sameSigType(*a.element, tpA, *b.element, tpB);
+    }
+    return true;
+}
+
+bool SemanticAnalyzer::sameParams(const std::vector<Param>& a, const std::vector<std::string>& tpA,
+                                  const std::vector<Param>& b, const std::vector<std::string>& tpB) const {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (!sameSigType(a[i].type, tpA, b[i].type, tpB)) return false;
+    return true;
+}
+
+std::string SemanticAnalyzer::methodSig(const FunctionDecl* fn) const {
+    return typeToString(fn->returnType) + " " + signatureOf(fn->name, fn->params);
+}
+
+void SemanticAnalyzer::collectInherited(ClassDecl* cls, std::vector<InheritedMethod>& out) {
+    std::set<const ClassDecl*> seen;
+    std::function<void(ClassDecl*, int)> walk = [&](ClassDecl* c, int depth) {
+        if (!c || depth > 32 || !seen.insert(c).second) return;
+        // interfaces implemented by this class (a class used as base also contributes its own)
+        // (an interface also brings the methods of the interfaces it extends)
+        std::set<std::string> seenIfaces;
+        for (const auto& ifaceName : c->interfaces) collectIfaceMethods(ifaceName, out, seenIfaces);
+        if (c->baseClass.empty()) return;
+        Symbol* bsym = symbols_.resolveType(c->baseClass);
+        if (!bsym || bsym->kind != SymbolKind::Class || !bsym->declNode) return;
+        auto* base = static_cast<ClassDecl*>(bsym->declNode);
+        for (auto& m : base->members) {
+            if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
+            auto* fn = static_cast<FunctionDecl*>(m.get());
+            if (fn->isStatic) continue;
+            InheritedMethod im;
+            im.fn = fn; im.owner = base->name; im.fromInterface = false;
+            // a body-less method is abstract only inside an abstract class (native/extern stubs are not)
+            im.abstract = !fn->body && base->isAbstract;
+            im.typeParams = base->typeParams;
+            im.typeParams.insert(im.typeParams.end(), fn->typeParams.begin(), fn->typeParams.end());
+            out.push_back(std::move(im));
+        }
+        walk(base, depth + 1);
+    };
+    walk(cls, 0);
+}
+
+// ------------------------------------------------------------
+// Override & implements (Java rules: same name + same parameter types, covariant return type)
+// ------------------------------------------------------------
 void SemanticAnalyzer::checkOverride(FunctionDecl* method, ClassDecl* cls) {
     if (cls->baseClass.empty() && cls->interfaces.empty()) {
         error(method->location, "'override' specified but class has no base class or interface");
         return;
     }
 
-    auto hasMatch = [&](const std::vector<DeclPtr>& members) {
-        for (auto& m : members) {
-            if (m->kind != DeclKind::Method && m->kind != DeclKind::Function) continue;
-            auto* bm = static_cast<FunctionDecl*>(m.get());
-            // Simple arity check (full signature later)
-            if (bm->name == method->name && bm->params.size() == method->params.size()) return true;
-        }
-        return false;
-    };
-
-    // Base class (and, transitively, its own base classes / interfaces)
+    // Unknown base / interface: reported elsewhere, do not pile up errors.
     if (!cls->baseClass.empty()) {
-        Symbol* baseSym = symbols_.resolveType(cls->baseClass);
-        if (!baseSym || !baseSym->declNode) return;      // unknown base: reported elsewhere
-        if (baseSym->kind == SymbolKind::Class) {
-            auto* baseCls = static_cast<ClassDecl*>(baseSym->declNode);
-            if (hasMatch(baseCls->members)) return;
-        }
+        Symbol* b = symbols_.resolveType(cls->baseClass);
+        if (!b || !b->declNode) return;
     }
-    // Interfaces implemented by this class
-    for (const auto& ifaceName : cls->interfaces) {
-        Symbol* isym = symbols_.resolveType(ifaceName);
-        if (isym && isym->kind == SymbolKind::Interface && isym->declNode) {
-            if (hasMatch(static_cast<InterfaceDecl*>(isym->declNode)->members)) return;
-        }
-    }
+
+    std::vector<InheritedMethod> inh;
+    collectInherited(cls, inh);
+
+    std::vector<const InheritedMethod*> sameName;
+    for (const auto& im : inh)
+        if (im.fn->name == method->name && !im.fn->isStatic) sameName.push_back(&im);
+
+    std::vector<std::string> tpM = cls->typeParams;
+    tpM.insert(tpM.end(), method->typeParams.begin(), method->typeParams.end());
+    for (const auto* im : sameName)
+        if (sameParams(method->params, tpM, im->fn->params, im->typeParams)) return;   // overrides it
 
     std::string where = cls->baseClass.empty() ? "its interfaces"
                                                : "base class '" + cls->baseClass + "' or its interfaces";
-    error(method->location, "No matching method '" + method->name + "' found in " + where + " to override");
+    if (sameName.empty()) {
+        error(method->location, "No matching method '" + method->name + "' found in " + where + " to override");
+        return;
+    }
+    // Same name exists but with other parameters: in Java this is an overload, not an override.
+    std::string found;
+    for (const auto* im : sameName)
+        found += (found.empty() ? "" : ", ") + im->owner + "." + methodSig(im->fn);
+    error(method->location, "Method '" + signatureOf(method->name, method->params) +
+          "' does not override any method of " + where + ": parameter types differ from " + found);
+}
+
+// A method that has the same name and parameter types as an inherited one must return a compatible
+// type (identical, or a subclass for reference types), with or without `override`.
+void SemanticAnalyzer::checkInheritedContract(FunctionDecl* method, ClassDecl* cls) {
+    if (method->isStatic) return;
+    std::vector<InheritedMethod> inh;
+    collectInherited(cls, inh);
+    std::vector<std::string> tpM = cls->typeParams;
+    tpM.insert(tpM.end(), method->typeParams.begin(), method->typeParams.end());
+    for (const auto& im : inh) {
+        if (im.fn->name != method->name || im.fn->isStatic) continue;
+        if (!sameParams(method->params, tpM, im.fn->params, im.typeParams)) continue;
+        const Type& got = method->returnType;
+        const Type& want = im.fn->returnType;
+        if (sameSigType(got, tpM, want, im.typeParams)) continue;
+        auto refType = [](TypeKind k) { return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface; };
+        if (refType(got.kind) && refType(want.kind) && !got.name.empty() && !want.name.empty() &&
+            isAssignable(want, got)) continue;                 // covariant return type
+        error(method->location, "Method '" + signatureOf(method->name, method->params) + "' returns " +
+              typeToString(got) + " but " + std::string(im.fromInterface ? "interface " : "class ") + im.owner +
+              " declares it as " + typeToString(want) + " (an overriding method must keep the return type)");
+        return;
+    }
 }
 
 void SemanticAnalyzer::checkImplements(ClassDecl* cls) {
@@ -347,25 +557,53 @@ void SemanticAnalyzer::checkImplements(ClassDecl* cls) {
             error(cls->location, "'" + ifaceName + "' is not an interface");
             continue;
         }
-        auto* iface = static_cast<InterfaceDecl*>(isym->declNode);
-        if (!iface) continue;
+    }
+    // An abstract class may leave methods unimplemented; a concrete one may not.
+    if (cls->isAbstract) return;
 
-        for (auto& im : iface->members) {
-            auto* req = static_cast<FunctionDecl*>(im.get());
-            bool implemented = false;
-            for (auto& cm : cls->members) {
-                if (cm->kind != DeclKind::Method && cm->kind != DeclKind::Function) continue;
-                auto* impl = static_cast<FunctionDecl*>(cm.get());
-                if (impl->name == req->name && impl->params.size() == req->params.size()) {
-                    implemented = true;
-                    break;
-                }
-            }
-            if (!implemented && !cls->isAbstract) {
-                error(cls->location, "Class '" + cls->name +
-                      "' does not implement interface method '" + req->name + "'");
+    std::vector<InheritedMethod> inh;
+    collectInherited(cls, inh);
+
+    std::set<std::string> reported;
+    for (const auto& req : inh) {
+        if (!req.abstract) continue;
+        bool implemented = false;
+        // own methods (including a body-less one: that case is a separate problem) ...
+        for (auto& cm : cls->members) {
+            if (cm->kind != DeclKind::Method && cm->kind != DeclKind::Function) continue;
+            auto* impl = static_cast<FunctionDecl*>(cm.get());
+            if (impl->isStatic || impl->name != req.fn->name) continue;
+            std::vector<std::string> tp = cls->typeParams;
+            tp.insert(tp.end(), impl->typeParams.begin(), impl->typeParams.end());
+            if (sameParams(impl->params, tp, req.fn->params, req.typeParams)) { implemented = true; break; }
+        }
+        // ... or a concrete method inherited from a base class
+        if (!implemented) {
+            for (const auto& other : inh) {
+                if (other.fromInterface || other.abstract || !other.fn->body) continue;
+                if (other.fn->name != req.fn->name) continue;
+                if (sameParams(other.fn->params, other.typeParams, req.fn->params, req.typeParams)) { implemented = true; break; }
             }
         }
+        if (implemented) continue;
+
+        const std::string sig = methodSig(req.fn);
+        if (!reported.insert(signatureOf(req.fn->name, req.fn->params)).second) continue;
+        std::string hint;
+        for (auto& cm : cls->members) {
+            if (cm->kind != DeclKind::Method && cm->kind != DeclKind::Function) continue;
+            auto* impl = static_cast<FunctionDecl*>(cm.get());
+            if (impl->name == req.fn->name && !impl->isStatic) {
+                hint = " (found '" + signatureOf(impl->name, impl->params) + "': parameter types differ)";
+                break;
+            }
+        }
+        if (req.fromInterface)
+            error(cls->location, "Class '" + cls->name + "' does not implement interface method '" + sig +
+                  "' required by interface '" + req.owner + "'" + hint);
+        else
+            error(cls->location, "Class '" + cls->name + "' must implement abstract method '" + sig +
+                  "' inherited from '" + req.owner + "' (or be declared abstract)" + hint);
     }
 }
 

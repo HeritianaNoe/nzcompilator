@@ -1,3 +1,5 @@
+import nz.system;
+
 void asa_faha_iray(int isa) {
     for (int i = 1; i <= 3; ++i) {
         write("[Thread {isa}] Dingana faha-{i}");

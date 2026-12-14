@@ -5,8 +5,8 @@ package nz.xml;
 import nz.io;
 
 class XmlNode {
-    string name;
-    string text = "";
+    public string name;
+    public string text = "";
     XmlNode[] children;
 
     XmlNode(string nodeName) {
@@ -62,7 +62,7 @@ class XmlNode {
 }
 
 class XmlDocument {
-    XmlNode root;
+    public XmlNode root;
 
     XmlDocument(XmlNode node) {
         root = node;

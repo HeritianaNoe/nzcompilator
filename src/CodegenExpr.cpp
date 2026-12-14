@@ -66,6 +66,10 @@ Type Codegen::typeOf(Expr* e) {
                 Type ot = typeOf(m->object.get());
                 if (ot.kind == TypeKind::Array && ot.element && m->member == "pop") return *ot.element;
                 if (m->member == "isAlive" && isBuiltinClass(ot.name, "Thread")) return Type(TypeKind::Bool);
+                if (isBuiltinClass(ot.name, "Future")) {
+                    if (m->member == "isDone") return Type(TypeKind::Bool);
+                    if (m->member == "get" && !ot.typeArgs.empty()) return ot.typeArgs[0];
+                }
                 if (ot.name.empty() && m->object->kind == ExprKind::Ident &&
                     findClass(static_cast<IdentExpr*>(m->object.get())->name))
                     ot.name = static_cast<IdentExpr*>(m->object.get())->name;
@@ -968,6 +972,16 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         }
         {
             Type bt = typeOf(mem->object.get());
+            if (bt.kind != TypeKind::Array && isBuiltinClass(bt.name, "Future")) {      // nz.system Future<T>
+                if (!c->args.empty()) return codegenError(mem->location, "Future." + method + "() takes no argument");
+                if (method == "isDone") return rt("nz_future_is_done", {genExpr(mem->object.get())});
+                if (method == "get") {
+                    if (bt.typeArgs.empty()) return codegenError(mem->location, "Future.get(): the type argument is unknown (write Future<int> name = ...)");
+                    llvm::Value* slot = rt("nz_future_get", {genExpr(mem->object.get())});
+                    return fromFutureSlot(slot, toLLVMType(bt.typeArgs[0]));
+                }
+                return codegenError(mem->location, "unknown method Future." + method + "() (available: get, isDone)");
+            }
             const bool isThread = isBuiltinClass(bt.name, "Thread"), isLock = isBuiltinClass(bt.name, "Lock");
             if (bt.kind != TypeKind::Array && (isThread || isLock)) {
                 const char* fn = nullptr;
@@ -1312,6 +1326,7 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
     }
     if (!ci && n->typeName == "Thread") return genThread(n);
     if (!ci && n->typeName == "Lock") return rt("nz_lock_new", {});
+    if (!ci && n->typeName == "Future") return genFuture(n);
     if (!ci) {
         llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
         return builder_->CreateCall(mallocFn_, {size}, "newobj");
@@ -1390,6 +1405,75 @@ llvm::Value* Codegen::genThread(ConstructExpr* n) {
         builder_->CreateStore(coerceValue(v, tys[i]), builder_->CreateStructGEP(envTy, env, i));
     }
     return rt("nz_thread_new", {tramp, env});
+}
+
+llvm::Value* Codegen::toFutureSlot(llvm::Value* v) {
+    auto* i64 = llvm::Type::getInt64Ty(*context_);
+    llvm::Type* ty = v->getType();
+    if (ty->isPointerTy()) return builder_->CreatePtrToInt(v, i64);
+    if (ty->isDoubleTy()) return builder_->CreateBitCast(v, i64);
+    if (ty->isIntegerTy(1) || ty->isIntegerTy(8)) return builder_->CreateZExt(v, i64);
+    return builder_->CreateSExt(v, i64);
+}
+
+llvm::Value* Codegen::fromFutureSlot(llvm::Value* slot, llvm::Type* ty) {
+    if (ty->isPointerTy()) return builder_->CreateIntToPtr(slot, ty);
+    if (ty->isDoubleTy()) return builder_->CreateBitCast(slot, ty);
+    return builder_->CreateTrunc(slot, ty);
+}
+
+llvm::Value* Codegen::genFuture(ConstructExpr* n) {
+    FunctionDecl* decl = nullptr;
+    if (!n->args.empty() && n->args[0]->kind == ExprKind::Ident) {
+        auto it = freeFns_.find(static_cast<IdentExpr*>(n->args[0].get())->name);
+        if (it != freeFns_.end() && it->first != "main") decl = it->second;
+    }
+    if (!decl) return codegenError(n->location, "Future<T>(...) expects a top-level function as first argument");
+    if (n->typeArgs.size() != 1) return codegenError(n->location, "Future needs one type argument: Future<int>(function, args...)");
+    llvm::Function* target = functions_[decl->name];
+    if (target->getReturnType()->isVoidTy())
+        return codegenError(n->location, "function '" + decl->name + "' returns nothing: use Thread for it");
+    const size_t given = n->args.size() - 1;
+    if (given > decl->params.size())
+        return codegenError(n->location, "too many arguments for future function '" + decl->name + "'");
+    llvm::Type* resTy = toLLVMType(n->typeArgs[0]);
+
+    // environment: { future, arg0, arg1, ... }
+    std::vector<llvm::Type*> tys{ptrTy()};
+    for (auto& a : target->args()) tys.push_back(a.getType());
+    auto* envTy = llvm::StructType::get(*context_, tys);
+
+    std::string key = "future:" + decl->name + ":" + std::to_string((int)n->typeArgs[0].kind) + n->typeArgs[0].name;
+    llvm::Function*& tramp = trampolines_[key];
+    if (!tramp) {
+        auto saved = builder_->saveIP();
+        tramp = llvm::Function::Create(llvm::FunctionType::get(voidTy(), {ptrTy()}, false),
+                                       llvm::Function::InternalLinkage, "__nz_future_" + decl->name, *module_);
+        builder_->SetInsertPoint(llvm::BasicBlock::Create(*context_, "entry", tramp));
+        llvm::Value* fut = builder_->CreateLoad(ptrTy(), builder_->CreateStructGEP(envTy, tramp->getArg(0), 0));
+        std::vector<llvm::Value*> args;
+        for (unsigned i = 1; i < tys.size(); ++i)
+            args.push_back(builder_->CreateLoad(tys[i], builder_->CreateStructGEP(envTy, tramp->getArg(0), i)));
+        llvm::Value* ret = builder_->CreateCall(target, args);
+        rt("nz_future_set", {fut, toFutureSlot(coerceValue(ret, resTy))});
+        builder_->CreateRetVoid();
+        builder_->restoreIP(saved);
+    }
+
+    llvm::Value* fut = rt("nz_future_new", {});
+    llvm::Constant* size = llvm::ConstantExpr::getSizeOf(envTy);
+    llvm::Value* env = builder_->CreateCall(mallocFn_, {size}, "fargs");
+    builder_->CreateStore(fut, builder_->CreateStructGEP(envTy, env, 0));
+    for (unsigned i = 1; i < tys.size(); ++i) {
+        llvm::Value* v = nullptr;
+        if (i - 1 < given) v = genExpr(n->args[i].get());
+        else if (decl->params[i - 1].defaultValue) v = genExpr(decl->params[i - 1].defaultValue.get());
+        else return codegenError(n->location, "missing argument for future function '" + decl->name + "'");
+        if (!v) return nullptr;
+        builder_->CreateStore(coerceValue(v, tys[i]), builder_->CreateStructGEP(envTy, env, i));
+    }
+    rt("nz_future_run", {fut, tramp, env});
+    return fut;
 }
 
 llvm::Value* Codegen::genTernary(TernaryExpr* t) {

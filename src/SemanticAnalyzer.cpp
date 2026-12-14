@@ -100,7 +100,8 @@ void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
     if (b->kind == TypeKind::Generic) {
         // Base name must exist; check each type argument
         if (!b->name.empty() && !symbols_.resolveType(b->name)) {
-            error(loc, "Unknown generic type '" + b->name + "' (is the class declared, or is its 'import' missing?)");
+            error(loc, "Unknown generic type '" + b->name + "'" +
+                       (systemHint(b->name).empty() ? " (is the class declared, or is its 'import' missing?)" : systemHint(b->name)));
         }
         for (const auto& arg : b->typeArgs) checkTypeExists(arg, loc);
         return;
@@ -117,6 +118,7 @@ void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
     else if (n == "List" || n == "ArrayList" || n == "Array")
         hint = " (use List<T> from nz.collections, or arrays Type[] e.g. int[] values)";
     else hint = " (is the class declared, or is its 'import' missing?)";
+    if (!systemHint(n).empty()) hint = systemHint(n);
     error(loc, "Unknown type '" + n + "'" + hint);
 }
 
@@ -252,24 +254,33 @@ void SemanticAnalyzer::lookupMember(const std::string& typeName, const std::stri
     std::vector<DeclPtr>* members = nullptr;
     std::string base;
     std::vector<std::string> ifaces;
+    std::string ownerName;
     if (sym->kind == SymbolKind::Class) {
         auto* c = static_cast<ClassDecl*>(sym->declNode);
-        members = &c->members; base = c->baseClass; ifaces = c->interfaces;
+        members = &c->members; base = c->baseClass; ifaces = c->interfaces; ownerName = c->name;
     } else if (sym->kind == SymbolKind::Struct) {
         members = &static_cast<StructDecl*>(sym->declNode)->members;
     } else if (sym->kind == SymbolKind::Interface) {
-        members = &static_cast<InterfaceDecl*>(sym->declNode)->members;
+        auto* idecl = static_cast<InterfaceDecl*>(sym->declNode);
+        members = &idecl->members; ifaces = idecl->parents;
     } else { out.unknown = true; return; }
 
     for (auto& m : *members) {
         if (m->kind == DeclKind::Field) {
             auto* f = static_cast<FieldDecl*>(m.get());
             out.allNames.push_back(f->name);
-            if (f->name == member && !out.found) { out.found = true; out.type = f->type; }
+            if (f->name == member && !out.found) {
+                out.found = true; out.type = f->type;
+                out.access = f->access; out.owner = ownerName;
+            }
         } else if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
             auto* fn = static_cast<FunctionDecl*>(m.get());
             out.allNames.push_back(fn->name);
-            if (fn->name == member) { out.found = true; out.methods.push_back(fn); if (out.methods.size() == 1 && out.type.kind == TypeKind::Unknown) out.type = fn->returnType; }
+            if (fn->name == member) {
+                if (!out.found) { out.access = fn->access; out.owner = ownerName; }
+                out.found = true; out.methods.push_back(fn);
+                if (out.methods.size() == 1 && out.type.kind == TypeKind::Unknown) out.type = fn->returnType;
+            }
         }
     }
     if (!base.empty()) lookupMember(base, member, out, depth + 1);
@@ -381,11 +392,34 @@ static bool isSubtypeName(SymbolTable& syms, const std::string& sub, const std::
     if (sub == super) return true;
     if (depth > 32) return false;                       // guard against cyclic hierarchies
     Symbol* sym = syms.resolveType(sub);
+    if (sym && sym->kind == SymbolKind::Interface && sym->declNode) {      // interface B extends A
+        for (const auto& p : static_cast<InterfaceDecl*>(sym->declNode)->parents)
+            if (isSubtypeName(syms, p, super, depth + 1)) return true;
+        return false;
+    }
     if (!sym || sym->kind != SymbolKind::Class || !sym->declNode) return false;
     auto* cls = static_cast<ClassDecl*>(sym->declNode);
     for (const auto& i : cls->interfaces)
         if (isSubtypeName(syms, i, super, depth + 1)) return true;
     return !cls->baseClass.empty() && isSubtypeName(syms, cls->baseClass, super, depth + 1);
+}
+
+bool SemanticAnalyzer::derivesFrom(const std::string& sub, const std::string& super) const {
+    return isSubtypeName(const_cast<SymbolTable&>(symbols_), sub, super);
+}
+
+bool SemanticAnalyzer::canAccess(AccessLevel level, const std::string& owner) const {
+    if (level == AccessLevel::Public || owner.empty()) return true;
+    if (!currentClass_) return false;
+    if (currentClass_->name == owner) return true;
+    return level == AccessLevel::Protected && derivesFrom(currentClass_->name, owner);
+}
+
+void SemanticAnalyzer::checkMemberAccess(const Token& loc, const std::string& member, AccessLevel level,
+                                         const std::string& owner) {
+    if (canAccess(level, owner)) return;
+    error(loc, "'" + member + "' has " + (level == AccessLevel::Private ? "private" : "protected") +
+               " access in '" + owner + "'");
 }
 
 bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const {
@@ -407,6 +441,7 @@ bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const
 // ------------------------------------------------------------
 bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
     errors_.clear();
+    systemImported_ = unit.systemImported;
     analyzingFiles_.insert(unit.filename.empty() ? "<main>" : unit.filename);
 
     // Built-in functions
@@ -482,7 +517,9 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
     collectTypes(unit);
 
     // Built-in classes (unless the program declares its own)
-    for (const char* n : {"Thread", "Lock"})
+    // (nz.system: Thread, Lock and Future<T>; without the import they are simply unknown types)
+    if (systemImported_)
+      for (const char* n : {"Thread", "Lock", "Future"})
         if (!symbols_.resolveType(n))
             symbols_.registerType(n, Symbol(SymbolKind::Class, n, Type(TypeKind::Class, n), Token{}));
 

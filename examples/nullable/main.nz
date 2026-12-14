@@ -1,6 +1,6 @@
 class Olona {
-    int taona;
-    string anarana;
+    public int taona;
+    public string anarana;
 }
 
 void main() {

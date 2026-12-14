@@ -87,6 +87,7 @@ struct UnitLoader {
         }
     }
 
+    bool systemImported = false;                     // `import nz.system;` seen: Thread / Lock / Future allowed
     bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
 
     bool loadDateTime() {
@@ -145,6 +146,8 @@ struct UnitLoader {
         for (auto& d : unit->declarations) {
             if (d->kind != DeclKind::Import) continue;
             auto* imp = static_cast<ImportDecl*>(d.get());
+            if (imp->isPackageStyle ? imp->path == "nz.system" : fs::path(imp->path).stem() == "system")
+                systemImported = true;
             fs::path target;
             std::error_code ec2;
             if (imp->isPackageStyle) {
@@ -433,6 +436,7 @@ int main(int argc, char** argv) {
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;
         unit->declarations = std::move(loader.decls);
+        unit->systemImported = loader.systemImported;
 
         std::cout << "[nzc] Semantic analysis...\n";
         SemanticAnalyzer sema;

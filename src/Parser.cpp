@@ -424,10 +424,14 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
           try {
             // Access modifiers (optional, default Protected). Only meaningful inside class.
+            // Defaults when no modifier is written: fields are protected; methods and constructors
+            // are public (so a library or a small program does not need a `public` everywhere).
+            bool explicitAccess = true;
             AccessLevel access = AccessLevel::Protected;
             if (match(TokenType::KwPublic)) access = AccessLevel::Public;
             else if (match(TokenType::KwPrivate)) access = AccessLevel::Private;
             else if (match(TokenType::KwProtected)) access = AccessLevel::Protected;
+            else explicitAccess = false;
 
             bool isStatic = match(TokenType::KwStatic);
             bool isOverride = match(TokenType::KwOverride);
@@ -439,7 +443,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 auto params = parseParameterList();
                 auto body = parseBlock();
                 auto ctor = std::make_unique<ConstructorDecl>(ctorName, cls->name, std::move(params), std::move(body));
-                ctor->access = access;   // allow explicit public/private/protected on ctor
+                ctor->access = explicitAccess ? access : AccessLevel::Public;   // constructors default public
                 cls->members.push_back(std::move(ctor));
                 continue;
             }
@@ -479,7 +483,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 method->isStatic = isStatic;
                 method->isOverride = isOverride;
                 method->isExpressionBody = isExprBody;
-                method->access = access;
+                method->access = explicitAccess ? access : AccessLevel::Public;   // methods default public
                 method->kind = DeclKind::Method;
                 cls->members.push_back(std::move(method));
             } else {
@@ -513,6 +517,12 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
         expectUppercaseStart(nameTok, "Interface");
         auto iface = std::make_unique<InterfaceDecl>(nameTok, nameTok.lexeme);
         iface->typeParams = parseTypeParamList();
+        if (match(TokenType::KwExtends)) {            // interface B extends A, C { ... }
+            do {
+                Token parent = consume(TokenType::Ident, "Expected parent interface name");
+                iface->parents.push_back(parent.lexeme);
+            } while (match(TokenType::Comma));
+        }
 
         consume(TokenType::LBrace, "Expected '{' before interface body");
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {

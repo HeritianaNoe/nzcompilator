@@ -1,5 +1,5 @@
 // examples/visibility – public / private / protected
-// Default for members = protected. Constructors default public.
+// Default: fields = protected; methods and constructors = public.
 
 class BankAccount {
     private string owner;
