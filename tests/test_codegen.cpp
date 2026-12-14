@@ -2,7 +2,9 @@
 #include "Parser.hpp"
 #include "SemanticAnalyzer.hpp"
 #include "Codegen.hpp"
+#include <fstream>
 #include <iostream>
+#include <sstream>
 
 using namespace nz;
 
@@ -70,6 +72,43 @@ void main() {
 
     if (cg.emitIR("sample.ll")) {
         std::cout << "\nIR written to sample.ll\n";
+    }
+
+    // Regression: a string's built-in isEmpty() must not be dispatched virtually just
+    // because an unrelated class declares a method named isEmpty().
+    {
+        const char* src2 = R"(
+class Box {
+    string raw;
+    Box(string r) { this.raw = r; }
+    bool isEmpty() { return this.raw.isEmpty(); }
+}
+void main() {
+    string s = "OK";
+    write(s.isEmpty());
+}
+)";
+        Lexer lx2(src2);
+        Parser ps2(lx2);
+        auto u2 = ps2.parseCompilationUnit("strempty.nz");
+        if (!u2) { std::cerr << "Parse failed (isEmpty regression)\n"; return 1; }
+        SemanticAnalyzer sa2;
+        sa2.analyze(*u2);
+        Codegen cg2("nz_test_strempty");
+        if (!cg2.generate(*u2) || !cg2.emitIR("strempty.ll")) {
+            std::cerr << "Codegen failed (isEmpty regression)\n";
+            return 1;
+        }
+        std::ifstream f("strempty.ll");
+        std::stringstream ss;
+        ss << f.rdbuf();
+        const std::string ir = ss.str();
+        const size_t mainPos = ir.find("define i32 @main");
+        const std::string mainBody = mainPos == std::string::npos ? "" : ir.substr(mainPos);
+        if (mainBody.find("nz_str_is_empty") == std::string::npos) {
+            std::cerr << "string.isEmpty() was not lowered to nz_str_is_empty\n";
+            return 1;
+        }
     }
 
     std::cout << "\n✅ Codegen test finished.\n";

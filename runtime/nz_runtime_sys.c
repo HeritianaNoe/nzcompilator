@@ -630,3 +630,151 @@ void nz_http_close(int32_t fd) {
     close(fd);
 #endif
 }
+
+/* ----------------------------------------------------------------
+ * HTTP client transport (outbound connect, read-until-close, dechunk)
+ * ---------------------------------------------------------------- */
+
+/* Connect to host:port (IPv4/IPv6, DNS resolved). Returns a socket fd or -1.
+ * timeoutMs bounds connect(); it is also applied as send/recv timeout. */
+int32_t nz_http_connect(const char* host, int32_t port, int32_t timeoutMs) {
+    nz_http_ensure_wsa();
+    if (!host || !*host || port <= 0 || port > 65535) return -1;
+    if (timeoutMs <= 0) timeoutMs = 30000;
+
+#ifndef _WIN32
+    /* A write to a peer that already closed must fail with EPIPE, not kill us. */
+    signal(SIGPIPE, SIG_IGN);
+#endif
+
+    char portStr[16];
+    snprintf(portStr, sizeof(portStr), "%d", (int)port);
+
+    struct addrinfo hints, *res = NULL, *rp;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, portStr, &hints, &res) != 0 || !res) return -1;
+
+    int32_t result = -1;
+    for (rp = res; rp != NULL; rp = rp->ai_next) {
+#ifdef _WIN32
+        SOCKET s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+        if (s == INVALID_SOCKET) continue;
+        u_long nb = 1;
+        ioctlsocket(s, FIONBIO, &nb);
+        int rc = connect(s, rp->ai_addr, (int)rp->ai_addrlen);
+        int inProgress = (rc != 0 && WSAGetLastError() == WSAEWOULDBLOCK);
+#else
+        int s = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol);
+        if (s < 0) continue;
+        int flags = fcntl(s, F_GETFL, 0);
+        fcntl(s, F_SETFL, flags | O_NONBLOCK);
+        int rc = connect(s, rp->ai_addr, rp->ai_addrlen);
+        int inProgress = (rc != 0 && errno == EINPROGRESS);
+#endif
+        int connected = (rc == 0);
+        if (!connected && inProgress) {
+            fd_set wfds;
+            FD_ZERO(&wfds);
+            FD_SET(s, &wfds);
+            struct timeval tv;
+            tv.tv_sec = timeoutMs / 1000;
+            tv.tv_usec = (timeoutMs % 1000) * 1000;
+            int sel = select((int)s + 1, NULL, &wfds, NULL, &tv);
+            if (sel > 0) {
+                int soErr = 0;
+                socklen_t soLen = sizeof(soErr);
+#ifdef _WIN32
+                getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soErr, &soLen);
+#else
+                getsockopt(s, SOL_SOCKET, SO_ERROR, &soErr, &soLen);
+#endif
+                connected = (soErr == 0);
+            }
+        }
+        if (!connected) {
+#ifdef _WIN32
+            closesocket(s);
+#else
+            close(s);
+#endif
+            continue;
+        }
+
+        /* back to blocking mode with I/O timeouts */
+#ifdef _WIN32
+        nb = 0;
+        ioctlsocket(s, FIONBIO, &nb);
+        DWORD tmo = (DWORD)timeoutMs;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&tmo, sizeof(tmo));
+#else
+        fcntl(s, F_SETFL, flags);
+        struct timeval io;
+        io.tv_sec = timeoutMs / 1000;
+        io.tv_usec = (timeoutMs % 1000) * 1000;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &io, sizeof(io));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &io, sizeof(io));
+#endif
+        result = (int32_t)s;
+        break;
+    }
+    freeaddrinfo(res);
+    return result;
+}
+
+/* Read until the peer closes the connection (or maxBytes / timeout). */
+char* nz_http_recv_all(int32_t connFd, int32_t maxBytes) {
+    if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
+    if (maxBytes > 64 * 1024 * 1024) maxBytes = 64 * 1024 * 1024;
+    size_t cap = 8192, total = 0;
+    char* buf = (char*)malloc(cap + 1);
+    if (!buf) return nz_str_dup("");
+    while (total < (size_t)maxBytes) {
+        if (total == cap) {
+            size_t ncap = cap * 2;
+            if (ncap > (size_t)maxBytes) ncap = (size_t)maxBytes;
+            char* nb = (char*)realloc(buf, ncap + 1);
+            if (!nb) break;
+            buf = nb;
+            cap = ncap;
+        }
+#ifdef _WIN32
+        int n = recv(connFd, buf + total, (int)(cap - total), 0);
+#else
+        ssize_t n = recv(connFd, buf + total, cap - total, 0);
+#endif
+        if (n <= 0) break;
+        total += (size_t)n;
+    }
+    buf[total] = '\0';
+    return buf;
+}
+
+/* Decode an HTTP/1.1 "Transfer-Encoding: chunked" body. */
+char* nz_http_dechunk(const char* body) {
+    if (!body) return nz_str_dup("");
+    char* out = (char*)malloc(strlen(body) + 1);
+    if (!out) return nz_str_dup("");
+    size_t o = 0;
+    const char* p = body;
+    while (*p) {
+        char* end = NULL;
+        unsigned long sz = strtoul(p, &end, 16);
+        if (end == p) break;                    /* not a chunk-size line */
+        const char* eol = strstr(end, "\r\n");  /* skip chunk extensions */
+        if (!eol) break;
+        p = eol + 2;
+        if (sz == 0) break;                     /* last chunk (trailers ignored) */
+        size_t avail = strlen(p);
+        size_t take = (size_t)sz < avail ? (size_t)sz : avail;
+        memcpy(out + o, p, take);
+        o += take;
+        p += take;
+        if (take < (size_t)sz) break;           /* truncated body */
+        if (p[0] == '\r' && p[1] == '\n') p += 2;
+    }
+    out[o] = '\0';
+    return out;
+}

@@ -129,13 +129,16 @@ char*       nz_proc_get_env(const char* key);
 bool        nz_proc_set_env(const char* key, const char* value);
 int32_t     nz_proc_current_pid(void);
 
-/* ---- HTTP socket transport (nz.io.HttpServer) ---- */
+/* ---- HTTP socket transport (nz.io.HttpServer / HttpClient) ---- */
 int32_t     nz_http_listen(const char* host, int32_t port);
 int32_t     nz_http_accept(int32_t listenFd);
 char*       nz_http_peer_addr(int32_t connFd);
 char*       nz_http_recv(int32_t connFd, int32_t maxBytes);
 void        nz_http_send(int32_t connFd, const char* data);
 void        nz_http_close(int32_t fd);
+int32_t     nz_http_connect(const char* host, int32_t port, int32_t timeoutMs);
+char*       nz_http_recv_all(int32_t connFd, int32_t maxBytes);
+char*       nz_http_dechunk(const char* body);
 
 /* ---- Exceptions (setjmp / longjmp) ---- */
 void*       nz_try_push(void);

@@ -99,7 +99,8 @@ Type Codegen::typeOf(Expr* e) {
                     fname == "nzPathFileName" || fname == "nzPathCwd" || fname == "nzPathAbsolute" ||
                     fname == "nzPathHome" || fname == "nzPathTempDir" ||
                     fname == "nzProcLastStdout" || fname == "nzProcLastStderr" ||
-                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv"))
+                    fname == "nzProcGetEnv" || fname == "nzHttpPeerAddr" || fname == "nzHttpRecv" ||
+                    fname == "nzHttpRecvAll" || fname == "nzHttpDechunk"))
                     return Type(TypeKind::String);
                 if (!freeFns_.count(fname) && (fname == "nzPathIsAbsolute" || fname == "nzPathIsFile" ||
                     fname == "nzPathIsDir" || fname == "nzPathMkdir" || fname == "nzPathRemove" ||
@@ -108,7 +109,7 @@ Type Codegen::typeOf(Expr* e) {
                     return Type(TypeKind::Bool);
                 if (!freeFns_.count(fname) && (fname == "nzProcSpawn" || fname == "nzProcWait" ||
                     fname == "nzProcExec" || fname == "nzProcCurrentPid" ||
-                    fname == "nzHttpListen" || fname == "nzHttpAccept"))
+                    fname == "nzHttpListen" || fname == "nzHttpAccept" || fname == "nzHttpConnect"))
                     return Type(TypeKind::Int);
                 if (!freeFns_.count(fname) && fname == "nzPathListDir") {
                     Type arr(TypeKind::Array);
@@ -913,6 +914,15 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                        coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
         if (id->name == "nzHttpClose" && c->args.size() == 1)
             return rt("nz_http_close", {coerceValue(genExpr(c->args[0].get()), intTy())});
+        if (id->name == "nzHttpConnect" && c->args.size() == 3)
+            return rt("nz_http_connect", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                          coerceValue(genExpr(c->args[1].get()), intTy()),
+                                          coerceValue(genExpr(c->args[2].get()), intTy())});
+        if (id->name == "nzHttpRecvAll" && c->args.size() == 2)
+            return rt("nz_http_recv_all", {coerceValue(genExpr(c->args[0].get()), intTy()),
+                                           coerceValue(genExpr(c->args[1].get()), intTy())});
+        if (id->name == "nzHttpDechunk" && c->args.size() == 1)
+            return rt("nz_http_dechunk", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
 
         // Console input and strict integer parsing.
         if (id->name == "readLine" && c->args.empty())
@@ -1003,7 +1013,9 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             FunctionDecl* sig = nullptr;
             if (otCi) sig = findSig(otCi->name, method);
             if (!sig && userType) sig = findSig(ot.name, method);
-            if (!sig) sig = findSigAnywhere(method);
+            // Never resolve a built-in string method (isEmpty, trim, ...) against an unrelated
+            // user class that happens to declare a method with the same name.
+            if (!sig && ot.kind != TypeKind::String) sig = findSigAnywhere(method);
             if (sig && !sig->isStatic) {
                 llvm::Value* obj = genExpr(mem->object.get());
                 if (obj) {

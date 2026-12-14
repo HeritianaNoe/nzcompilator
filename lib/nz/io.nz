@@ -673,6 +673,10 @@ class HttpResponse {
         return this;
     }
 
+    bool isSuccess() {
+        return this.status >= 200 && this.status < 300;
+    }
+
     string serialize() {
         string hdrs = "";
         bool hasLen = false;
@@ -815,24 +819,278 @@ class HttpServer {
     }
 }
 
-/** Minimal HTTP client (request/response over the same socket primitives). */
+/**
+ * HTTP/1.1 client over plain TCP (http:// only; TLS/https is not supported).
+ *
+ *   HttpClient c = HttpClient("example.com", 80);
+ *   HttpResponse r = c.get("/");
+ *   if (r.status == 0) write(c.lastError);   // transport failure
+ *   else write(r.body);
+ *
+ * Transport failures (DNS, refused, timeout, malformed reply) yield a response
+ * with status 0 and a description in lastError. Redirects (301/302/303/307/308)
+ * are followed up to maxRedirects; https:// targets are never followed.
+ */
 class HttpClient {
     string host;
     int port;
-    int timeoutMs; // reserved for future non-blocking use
+    int timeoutMs;
+    int maxRedirects;
+    int maxResponseBytes;
+    string userAgent;
+    string lastError;
+    string[] defaultHeaderNames;
+    string[] defaultHeaderValues;
 
     HttpClient(string hostName, int portNum = 80) {
         this.host = hostName != null ? hostName : "127.0.0.1";
         this.port = portNum;
         this.timeoutMs = 30000;
+        this.maxRedirects = 5;
+        this.maxResponseBytes = 16777216;
+        this.userAgent = "nz-http-client/0.1";
+        this.lastError = "";
+        this.defaultHeaderNames = [];
+        this.defaultHeaderValues = [];
+    }
+
+    /** Header sent with every request (replaces an existing one of the same name). */
+    void setHeader(string name, string value) {
+        if (name == null || name.isEmpty()) return;
+        int idx = this.indexOfHeader(this.defaultHeaderNames, name);
+        if (idx >= 0) {
+            this.defaultHeaderValues[idx] = value != null ? value : "";
+            return;
+        }
+        this.defaultHeaderNames.add(name);
+        this.defaultHeaderValues.add(value != null ? value : "");
+    }
+
+    void setTimeout(int ms) {
+        this.timeoutMs = ms > 0 ? ms : 30000;
+    }
+
+    int indexOfHeader(string[] names, string name) {
+        string target = name.toLowerCase();
+        for (int i = 0; i < names.length; i++) {
+            if (names[i].toLowerCase() == target) return i;
+        }
+        return -1;
+    }
+
+    HttpResponse failure(string message) {
+        this.lastError = message;
+        HttpResponse res = HttpResponse(0, message);
+        res.reasonPhrase = "Transport Error";
+        return res;
     }
 
     HttpResponse request(string method, string path, string body = "", string[] headerNames = null, string[] headerValues = null) {
-        // Build a minimal client using listen/accept is not ideal; for now we document
-        // that full client needs outbound connect. Placeholder returns a synthetic response
-        // until nz_http_connect is added. Server-side is fully functional.
-        HttpResponse res = HttpResponse(HttpStatus.NotImplemented,
-            "HttpClient outbound connect not yet implemented in runtime; use HttpServer for now.");
+        this.lastError = "";
+        string m = (method != null && !method.isEmpty()) ? method.toUpperCase() : "GET";
+        string curHost = this.host;
+        int curPort = this.port;
+        string curPath = (path != null && !path.isEmpty()) ? path : "/";
+        string curBody = body != null ? body : "";
+
+        // Absolute URL given as path: http://host[:port]/path
+        if (curPath.startsWith("http://") || curPath.startsWith("https://")) {
+            if (curPath.startsWith("https://")) {
+                return this.failure("https:// is not supported (plain http only)");
+            }
+            string rest = curPath.substring(7);
+            int slash = rest.indexOf("/");
+            string authority = slash >= 0 ? rest.substring(0, slash) : rest;
+            curPath = slash >= 0 ? rest.substring(slash) : "/";
+            int colon = authority.lastIndexOf(":");
+            if (colon > 0) {
+                curHost = authority.substring(0, colon);
+                try {
+                    curPort = parseInt(authority.substring(colon + 1));
+                } catch (string e) {
+                    return this.failure("invalid port in URL");
+                }
+            } else {
+                curHost = authority;
+                curPort = 80;
+            }
+        }
+
+        int redirects = 0;
+        while (true) {
+            HttpResponse res = this.sendOnce(curHost, curPort, m, curPath, curBody, headerNames, headerValues);
+            if (res.status == 0) return res;
+
+            bool isRedirect = res.status == 301 || res.status == 302 || res.status == 303
+                           || res.status == 307 || res.status == 308;
+            string loc = res.header("Location", "");
+            if (!isRedirect || loc.isEmpty() || redirects >= this.maxRedirects) return res;
+            redirects = redirects + 1;
+
+            if (loc.startsWith("https://")) {
+                this.lastError = "redirect to https:// not followed (plain http only)";
+                return res;
+            }
+            if (loc.startsWith("http://")) {
+                string rest2 = loc.substring(7);
+                int slash2 = rest2.indexOf("/");
+                string authority2 = slash2 >= 0 ? rest2.substring(0, slash2) : rest2;
+                curPath = slash2 >= 0 ? rest2.substring(slash2) : "/";
+                int colon2 = authority2.lastIndexOf(":");
+                if (colon2 > 0) {
+                    curHost = authority2.substring(0, colon2);
+                    try {
+                        curPort = parseInt(authority2.substring(colon2 + 1));
+                    } catch (string e2) {
+                        return res;
+                    }
+                } else {
+                    curHost = authority2;
+                    curPort = 80;
+                }
+            } else if (loc.startsWith("/")) {
+                curPath = loc;
+            } else {
+                curPath = "/" + loc;
+            }
+
+            // 303 always becomes GET; 301/302 turn POST into GET (browser behaviour).
+            if (res.status == 303 || ((res.status == 301 || res.status == 302) && m == "POST")) {
+                m = "GET";
+                curBody = "";
+            }
+        }
+        return this.failure("unreachable");
+    }
+
+    /** One request/response exchange on a fresh connection (Connection: close). */
+    HttpResponse sendOnce(string hostName, int portNum, string method, string path, string body,
+                          string[] headerNames, string[] headerValues) {
+        // ---- assemble headers: defaults, then per-request overrides ----
+        string[] names = [];
+        string[] values = [];
+        for (int i = 0; i < this.defaultHeaderNames.length; i++) {
+            names.add(this.defaultHeaderNames[i]);
+            values.add(this.defaultHeaderValues[i]);
+        }
+        if (headerNames != null && headerValues != null) {
+            int n = headerNames.length < headerValues.length ? headerNames.length : headerValues.length;
+            for (int j = 0; j < n; j++) {
+                if (headerNames[j] == null || headerNames[j].isEmpty()) continue;
+                int at = this.indexOfHeader(names, headerNames[j]);
+                if (at >= 0) {
+                    values[at] = headerValues[j];
+                } else {
+                    names.add(headerNames[j]);
+                    values.add(headerValues[j]);
+                }
+            }
+        }
+
+        string hostHeader = portNum == 80 ? hostName : hostName + ":" + toString(portNum);
+        string reqHead = method + " " + path + " HTTP/1.1\r\n";
+        reqHead = reqHead + "Host: " + hostHeader + "\r\n";
+        for (int k = 0; k < names.length; k++) {
+            string lname = names[k].toLowerCase();
+            // managed by the client itself
+            if (lname == "host" || lname == "connection" || lname == "content-length") continue;
+            reqHead = reqHead + names[k] + ": " + values[k] + "\r\n";
+        }
+        if (this.indexOfHeader(names, "User-Agent") < 0) reqHead = reqHead + "User-Agent: " + this.userAgent + "\r\n";
+        if (this.indexOfHeader(names, "Accept") < 0) reqHead = reqHead + "Accept: */*\r\n";
+        bool hasBody = !body.isEmpty();
+        if (hasBody && this.indexOfHeader(names, "Content-Type") < 0) {
+            reqHead = reqHead + "Content-Type: text/plain; charset=utf-8\r\n";
+        }
+        if (hasBody || method == "POST" || method == "PUT" || method == "PATCH") {
+            reqHead = reqHead + "Content-Length: " + toString(body.length) + "\r\n";
+        }
+        reqHead = reqHead + "Connection: close\r\n\r\n";
+
+        // ---- transport ----
+        int fd = nzHttpConnect(hostName, portNum, this.timeoutMs);
+        if (fd < 0) {
+            return this.failure("cannot connect to " + hostName + ":" + toString(portNum));
+        }
+        nzHttpSend(fd, reqHead + body);
+        string raw = nzHttpRecvAll(fd, this.maxResponseBytes);
+        nzHttpClose(fd);
+        if (raw.isEmpty()) {
+            return this.failure("no response from " + hostName + ":" + toString(portNum) + " (timeout or connection closed)");
+        }
+        return this.parseResponse(raw, method);
+    }
+
+    HttpResponse parseResponse(string raw, string method) {
+        int sep = raw.indexOf("\r\n\r\n");
+        string headPart = raw;
+        string bodyPart = "";
+        if (sep >= 0) {
+            headPart = raw.substring(0, sep);
+            bodyPart = raw.substring(sep + 4);
+        }
+
+        string[] lines = headPart.split("\r\n");
+        string statusLine = lines[0];
+        if (!statusLine.startsWith("HTTP/")) {
+            return this.failure("malformed response (no HTTP status line)");
+        }
+        int sp1 = statusLine.indexOf(" ");
+        if (sp1 < 0) return this.failure("malformed status line");
+        string afterVersion = statusLine.substring(sp1 + 1);
+        int sp2 = afterVersion.indexOf(" ");
+        string codeText = sp2 >= 0 ? afterVersion.substring(0, sp2) : afterVersion;
+        string reasonText = sp2 >= 0 ? afterVersion.substring(sp2 + 1) : "";
+        int code = 0;
+        try {
+            code = parseInt(codeText.trim());
+        } catch (string e) {
+            return this.failure("malformed status code: " + codeText);
+        }
+        if (code < 100 || code > 599) return this.failure("status code out of range: " + codeText);
+
+        HttpResponse res = HttpResponse(code, "");
+        res.headerNames = [];
+        res.headerValues = [];
+        res.reasonPhrase = reasonText;
+        if (reasonText.isEmpty()) {
+            res.reasonPhrase = HttpStatus.reason(code);
+        }
+        for (int i = 1; i < lines.length; i++) {
+            string ln = lines[i];
+            int colon = ln.indexOf(":");
+            if (colon > 0) {
+                res.headerNames.add(ln.substring(0, colon).trim());
+                res.headerValues.add(ln.substring(colon + 1).trim());
+            }
+        }
+
+        // Responses that never carry a body.
+        if (method == "HEAD" || code == 204 || code == 304 || (code >= 100 && code < 200)) {
+            res.body = "";
+            return res;
+        }
+
+        string te = res.header("Transfer-Encoding", "").toLowerCase();
+        if (te.contains("chunked")) {
+            res.body = nzHttpDechunk(bodyPart);
+            return res;
+        }
+        string cl = res.header("Content-Length", "");
+        if (!cl.isEmpty()) {
+            int want = -1;
+            try {
+                want = parseInt(cl.trim());
+            } catch (string e2) {
+                want = -1;
+            }
+            if (want >= 0 && bodyPart.length > want) {
+                bodyPart = bodyPart.substring(0, want);
+            } else if (want >= 0 && bodyPart.length < want) {
+                this.lastError = "truncated body: got " + toString(bodyPart.length) + " of " + toString(want) + " bytes";
+            }
+        }
+        res.body = bodyPart;
         return res;
     }
 
@@ -840,7 +1098,35 @@ class HttpClient {
         return this.request("GET", path);
     }
 
+    HttpResponse head(string path) {
+        return this.request("HEAD", path);
+    }
+
     HttpResponse post(string path, string body, string contentType = "application/json; charset=utf-8") {
         return this.request("POST", path, body, ["Content-Type"], [contentType]);
+    }
+
+    HttpResponse put(string path, string body, string contentType = "application/json; charset=utf-8") {
+        return this.request("PUT", path, body, ["Content-Type"], [contentType]);
+    }
+
+    HttpResponse patch(string path, string body, string contentType = "application/json; charset=utf-8") {
+        return this.request("PATCH", path, body, ["Content-Type"], [contentType]);
+    }
+
+    HttpResponse remove(string path) {
+        return this.request("DELETE", path);
+    }
+
+    /** One-shot GET on a full URL: HttpClient.fetch("http://host:8080/path?q=1"). */
+    static HttpResponse fetch(string url) {
+        HttpClient c = HttpClient("127.0.0.1", 80);
+        return c.request("GET", url, "");
+    }
+
+    /** One-shot request with any method on a full URL. */
+    static HttpResponse send(string method, string url, string body) {
+        HttpClient c = HttpClient("127.0.0.1", 80);
+        return c.request(method, url, body);
     }
 }

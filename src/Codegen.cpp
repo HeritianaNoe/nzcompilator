@@ -186,6 +186,9 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_http_recv", llvm::FunctionType::get(i8p, {i32, i32}, false));
     declare("nz_http_send", llvm::FunctionType::get(voidT, {i32, i8p}, false));
     declare("nz_http_close", llvm::FunctionType::get(voidT, {i32}, false));
+    declare("nz_http_connect", llvm::FunctionType::get(i32, {i8p, i32, i32}, false));
+    declare("nz_http_recv_all", llvm::FunctionType::get(i8p, {i32, i32}, false));
+    declare("nz_http_dechunk", llvm::FunctionType::get(i8p, {i8p}, false));
 
     // random (LCG)
     declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));

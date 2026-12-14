@@ -450,6 +450,8 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             {"nzHttpListen", TypeKind::Int}, {"nzHttpAccept", TypeKind::Int},
             {"nzHttpPeerAddr", TypeKind::String}, {"nzHttpRecv", TypeKind::String},
             {"nzHttpSend", TypeKind::Void}, {"nzHttpClose", TypeKind::Void},
+            {"nzHttpConnect", TypeKind::Int}, {"nzHttpRecvAll", TypeKind::String},
+            {"nzHttpDechunk", TypeKind::String},
         };
         for (auto& [name, kind] : natives) {
             Symbol fs(SymbolKind::Function, name, Type(kind), Token{});

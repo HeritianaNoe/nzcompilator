@@ -1,0 +1,27 @@
+// http_client/main.nz – nz.io HttpClient (plain http:// only)
+import nz.io;
+
+void main() {
+    HttpClient client = HttpClient("127.0.0.1", 8080);
+    client.setTimeout(3000);
+    client.setHeader("Accept", "application/json");
+
+    HttpResponse res = client.get("/");
+    if (res.status == 0) {
+        // transport failure: DNS, connection refused, timeout, malformed reply
+        write("Request failed: " + client.lastError);
+        write("Start a server on 127.0.0.1:8080 (e.g. nz.io HttpServer) and retry.");
+        return;
+    }
+
+    write("Status: " + toString(res.status) + " " + res.reasonPhrase);
+    write("Content-Type: " + res.header("Content-Type", "(none)"));
+    write(res.body);
+
+    HttpResponse created = client.post("/items", "{\"name\":\"nz\"}");
+    write("POST -> " + toString(created.status));
+
+    // One-shot request on a full URL
+    HttpResponse other = HttpClient.fetch("http://127.0.0.1:8080/health");
+    write("fetch -> " + toString(other.status));
+}
