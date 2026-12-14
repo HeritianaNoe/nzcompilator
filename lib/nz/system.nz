@@ -279,3 +279,18 @@ bool nzSimpleMatch(string pat, string text) {
     while (pi < pat.length && pat.substring(pi, pi + 1) == "*") pi = pi + 1;
     return pi >= pat.length && ti >= text.length;
 }
+
+// ---------------------------------------------------------------------------
+// Process exit (nz.system)
+// ---------------------------------------------------------------------------
+
+/// 0 = EXIT_SUCCESS  →  programa nifarana tsara (tsy nisy olana)
+/// 1 = EXIT_FAILURE  →  nisy olana na error nahatonga azy hifarana
+const int EXIT_SUCCESS = 0;
+const int EXIT_FAILURE = 1;
+
+/// Mampitsahatra ny programa avy hatrany miaraka amin'ny exit code omena.
+/// Mitovy amin'ny exit() / Environment.Exit amin'ny fiteny hafa.
+void exit(int code) {
+    nzExit(code);
+}

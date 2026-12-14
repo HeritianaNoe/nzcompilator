@@ -367,11 +367,54 @@ void Codegen::genFunction(FunctionDecl* fn) {
 }
 
 void Codegen::genMain(FunctionDecl* mainFn) {
-    auto* fty = llvm::FunctionType::get(intTy(), false);
+    // Always emit C-compatible int main(int argc, char** argv).
+    // NZ signatures supported:
+    //   void main()
+    //   int  main()
+    //   void main(string[] args)
+    //   int  main(string[] args)
+    std::vector<llvm::Type*> mainParamTys = { intTy(), ptrTy() };  // argc, argv
+    auto* fty = llvm::FunctionType::get(intTy(), mainParamTys, false);
     auto* llvmFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, "main", *module_);
     functions_["main"] = llvmFn;
     currentInfo_ = nullptr;
-    beginFunction(llvmFn, {}, false);
+
+    auto* entry = llvm::BasicBlock::Create(*context_, "entry", llvmFn);
+    builder_->SetInsertPoint(entry);
+    currentFn_ = llvmFn;
+    namedValues_.clear();
+    localTypes_.clear();
+    for (auto* g : globals_) {
+        if (currentInfo_ && currentInfo_->fields.count(g->name)) continue;
+        namedValues_[g->name] = globalValues_[g->name];
+        localTypes_[g->name] = g->type;
+    }
+
+    // Map C argc/argv
+    auto argIt = llvmFn->arg_begin();
+    argIt->setName("argc");
+    llvm::Value* argcVal = &*argIt;
+    ++argIt;
+    argIt->setName("argv");
+    llvm::Value* argvVal = &*argIt;
+
+    // If NZ main takes string[] args, build it from argv
+    bool hasArgs = false;
+    std::string argsName;
+    if (mainFn->params.size() == 1) {
+        const Type& pt = mainFn->params[0].type;
+        if (pt.kind == TypeKind::Array && pt.element && pt.element->kind == TypeKind::String) {
+            hasArgs = true;
+            argsName = mainFn->params[0].name;
+            llvm::Value* arr = rt("nz_args_from_argv", { argcVal, argvVal });
+            auto* a = createEntryBlockAlloca(llvmFn, ptrTy(), argsName);
+            builder_->CreateStore(arr, a);
+            namedValues_[argsName] = a;
+            localTypes_[argsName] = pt;
+        }
+    }
+
+    // Initialize globals
     for (auto* g : globals_) {
         if (!g->initializer) continue;
         llvm::GlobalVariable* gv = globalValues_[g->name];
@@ -381,10 +424,15 @@ void Codegen::genMain(FunctionDecl* mainFn) {
             : genExpr(g->initializer.get());
         if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
     }
+
+    // Body of NZ main
     if (mainFn->body) genStmt(mainFn->body.get());
-    if (!builder_->GetInsertBlock()->getTerminator()) rt("nz_threads_wait_all", {});
-    if (!builder_->GetInsertBlock()->getTerminator())
+
+    // Fall-through: wait threads, return 0 (or the int return value is handled in genReturn)
+    if (!builder_->GetInsertBlock()->getTerminator()) {
+        rt("nz_threads_wait_all", {});
         builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+    }
     currentFn_ = nullptr;
 }
 

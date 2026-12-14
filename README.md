@@ -17,7 +17,7 @@
   - `nz.datetime` — Date, time, and duration utilities
   - `nz.json` & `nz.xml` — Serialization and parsing
   - `nz.security` — Hashing and cryptographic helpers
-  - `nz.system` — Environment variables, OS metadata, and runtime utilities
+  - `nz.system` — Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), OS utilities
   - `nz.exception` — Base exception definitions
 
 ---

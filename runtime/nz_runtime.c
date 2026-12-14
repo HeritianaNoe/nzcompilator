@@ -913,6 +913,21 @@ void nz_threads_wait_all(void) {
 #endif
 }
 
+/* Exit the process with the given status code (0 = success). */
+void nz_exit(int32_t code) {
+    exit((int)code);
+}
+
+/* Build a string[] from C main's argc/argv (for NZ main(string[] args)). */
+NzStrArray* nz_args_from_argv(int argc, char** argv) {
+    NzStrArray* a = nz_str_array_new();
+    if (!a) return NULL;
+    for (int i = 0; i < argc; ++i) {
+        nz_str_array_push(a, argv[i] ? argv[i] : "");
+    }
+    return a;
+}
+
 void nz_thread_sleep(int32_t ms) {
     if (ms < 0) nz_throw("ThreadException: negative sleep time");
 #ifdef _WIN32

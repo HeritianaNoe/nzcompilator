@@ -446,6 +446,8 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             {"nzProcExec", TypeKind::Int}, {"nzProcLastStdout", TypeKind::String},
             {"nzProcLastStderr", TypeKind::String}, {"nzProcGetEnv", TypeKind::String},
             {"nzProcSetEnv", TypeKind::Bool}, {"nzProcCurrentPid", TypeKind::Int},
+            // Exit (nz.system)
+            {"nzExit", TypeKind::Void},
             // HTTP (nz.io)
             {"nzHttpListen", TypeKind::Int}, {"nzHttpAccept", TypeKind::Int},
             {"nzHttpPeerAddr", TypeKind::String}, {"nzHttpRecv", TypeKind::String},

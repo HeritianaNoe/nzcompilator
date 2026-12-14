@@ -898,6 +898,10 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (id->name == "nzProcCurrentPid" && c->args.empty())
             return rt("nz_proc_current_pid", {});
 
+        // Exit (nz.system)
+        if (id->name == "nzExit" && c->args.size() == 1)
+            return rt("nz_exit", {coerceValue(genExpr(c->args[0].get()), intTy())});
+
         // HTTP socket natives
         if (id->name == "nzHttpListen" && c->args.size() == 2)
             return rt("nz_http_listen", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),

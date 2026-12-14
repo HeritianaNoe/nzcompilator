@@ -468,7 +468,8 @@ int main(int argc, char** argv) {
             }
         }
         if (!loader.declaredIn.count("main")) {
-            std::cerr << inputPath << ": error: no main() function: a .nz program starts with  void main() { ... }\n";
+            std::cerr << inputPath << ": error: no main() function: a .nz program starts with one of:\n"
+                      << "  void main() / int main() / void main(string[] args) / int main(string[] args)\n";
             ++semaErrors;
         }
         if (semaErrors > 0) {

@@ -242,8 +242,15 @@ void Codegen::genReturn(ReturnStmt* r) {
     llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;
     emitTryEnds(tryDepth_);
     if (currentFn_->getName() == "main") {
+        // C main always returns i32. If NZ main is int main(...), use the value;
+        // otherwise force 0 (void main).
         rt("nz_threads_wait_all", {});
-        builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+        llvm::Value* code = llvm::ConstantInt::get(intTy(), 0);
+        auto it = freeFns_.find("main");
+        if (it != freeFns_.end() && it->second->returnType.kind == TypeKind::Int && v) {
+            code = coerceValue(v, intTy());
+        }
+        builder_->CreateRet(code);
         return;
     }
     if (retTy->isVoidTy()) {
