@@ -14,8 +14,8 @@ class Rect implements Shape {
         this.h = h;
     }
 
-    override double area() => this.w * this.h;
-    override string name() => "Rect";
+    override double area() { return this.w * this.h; }
+    override string name() { return "Rect"; }
 }
 
 class Square implements Shape {
@@ -25,8 +25,8 @@ class Square implements Shape {
         this.side = side;
     }
 
-    override double area() => this.side * this.side;
-    override string name() => "Square";
+    override double area() { return this.side * this.side; }
+    override string name() { return "Square"; }
 }
 
 Shape r = Rect(3.0, 4.0);

@@ -17,8 +17,8 @@ class List<T> {
     }
 
 
-    int size() => this.data.length;
-    bool isEmpty() => this.data.length == 0;
+    int size() { return this.data.length; }
+    bool isEmpty() { return this.data.length == 0; }
 
     void add(T value) {
         this.data.push(value);
@@ -43,7 +43,7 @@ class List<T> {
         }
     }
 
-    T get(int index) => this.data[index];
+    T get(int index) { return this.data[index]; }
 
     T first() {
         if (this.isEmpty()) throw "List is empty";
@@ -111,7 +111,7 @@ class List<T> {
         return -1;
     }
 
-    T[] toArray() => this.data;
+    T[] toArray() { return this.data; }
 
     string toString() {
         string s = "[";
@@ -135,8 +135,8 @@ class Map<K, V> {
         this.values = [];
     }
 
-    int size() => this.keys.length;
-    bool isEmpty() => this.keys.length == 0;
+    int size() { return this.keys.length; }
+    bool isEmpty() { return this.keys.length == 0; }
 
     void put(K key, V value) {
         int idx = this.indexOfKey(key);
@@ -164,7 +164,7 @@ class Map<K, V> {
         return this.values[idx];
     }
 
-    bool containsKey(K key) => this.indexOfKey(key) >= 0;
+    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
 
     bool containsValue(V value) {
         for (int i = 0; i < this.values.length; i = i + 1) {
@@ -173,8 +173,8 @@ class Map<K, V> {
         return false;
     }
 
-    K keyAt(int index) => this.keys[index];
-    V valueAt(int index) => this.values[index];
+    K keyAt(int index) { return this.keys[index]; }
+    V valueAt(int index) { return this.values[index]; }
 
     void putAll(Map<K, V> other) {
         for (int i = 0; i < other.size(); i = i + 1) {
@@ -204,7 +204,7 @@ class Map<K, V> {
         return -1;
     }
 
-    K[] keySet() => this.keys;
+    K[] keySet() { return this.keys; }
 
     string toString() {
         string s = "{";
@@ -219,7 +219,7 @@ class Map<K, V> {
 // ---------------------------------------------------------------------------
 // Free generic function example
 // ---------------------------------------------------------------------------
-T identity<T>(T value) => value;
+T identity<T>(T value) { return value; }
 
 int firstOrZero(List<int> list) {
     if (list.isEmpty()) return 0;

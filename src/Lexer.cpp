@@ -309,7 +309,6 @@ Token Lexer::nextToken() {
             return makeToken(TokenType::Percent, start, pos_);
         case '=':
             if (match('=')) return makeToken(TokenType::EqEq, start, pos_);
-            if (match('>')) return makeToken(TokenType::Arrow, start, pos_);
             return makeToken(TokenType::Assign, start, pos_);
         case '!':
             if (match('=')) return makeToken(TokenType::NotEq, start, pos_);

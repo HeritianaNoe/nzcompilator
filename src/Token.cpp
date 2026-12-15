@@ -79,7 +79,6 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::Gt:            return ">";
         case TokenType::Ge:            return ">=";
         case TokenType::Assign:        return "=";
-        case TokenType::Arrow:         return "=>";
         case TokenType::Question:      return "?";
         case TokenType::Colon:         return ":";
 

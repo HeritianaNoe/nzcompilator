@@ -28,7 +28,6 @@ enum class TokenType {
     EqEq, NotEq,                        // == !=
     Lt, Le, Gt, Ge,                     // < <= > >=
     Assign,                             // =
-    Arrow,                              // =>
     Question, Colon,                    // ? :
 
     LParen, RParen, LBrace, RBrace, LBracket, RBracket,

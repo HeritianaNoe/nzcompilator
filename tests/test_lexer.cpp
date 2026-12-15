@@ -29,8 +29,8 @@ class Personne {
         this.age = a;
     }
 
-    string getNom() => nom;
-    void setNom(string n) => nom = n;
+    string getNom() { return nom; }
+    void setNom(string n) { nom = n; }
 }
 
 void main() {
@@ -89,16 +89,6 @@ void main() {
         }
     }
     assert(foundClass && "Expected 'class' keyword");
-
-    // Arrow =>
-    bool foundArrow = false;
-    for (const auto& t : tokens) {
-        if (t.type == TokenType::Arrow) {
-            foundArrow = true;
-            break;
-        }
-    }
-    assert(foundArrow && "Expected '=>' token");
 
     // String with interpolation
     bool foundInterp = false;

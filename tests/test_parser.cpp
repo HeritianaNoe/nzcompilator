@@ -165,7 +165,6 @@ void dumpDecl(const Decl* d, int indent) {
             std::cout << ind(indent) << "Function(" << f->name
                       << (f->isStatic ? " static" : "")
                       << (f->isOverride ? " override" : "")
-                      << (f->isExpressionBody ? " =>" : "")
                       << ")\n";
             if (f->body) dumpStmt(f->body.get(), indent + 1);
             break;
@@ -218,8 +217,8 @@ class Personne {
         this.age = a;
     }
 
-    string getNom() => nom;
-    void setNom(string n) => nom = n;
+    string getNom() { return nom; }
+    void setNom(string n) { nom = n; }
 }
 
 Personne p = Personne("Rakoto", 25);

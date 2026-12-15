@@ -2,7 +2,7 @@
 // Covers: interface, abstract class, extends, implements, constructors,
 // fields, methods, public/private/protected, static, override, this,
 // object construction, object references, arrays of primitive values,
-// expression-body methods (=>), structs and method calls.
+// block-bodied methods, structs and method calls.
 
 interface Describable {
     string describe();
@@ -17,8 +17,8 @@ abstract class Person {
         this.age = age;
     }
 
-    string getName() => this.name;
-    int getAge() => this.age;
+    string getName() { return this.name; }
+    int getAge() { return this.age; }
 
     void introduce() {
         write("I am {this.name}, age {this.age}");
@@ -55,7 +55,7 @@ class Student extends Person implements Describable {
         write("{this.name} studies at {this.school}");
     }
 
-    override string describe() => "Student: {this.name}";
+    override string describe() { return "Student: {this.name}"; }
 
     static int passingMark() {
         return 10;
@@ -74,7 +74,7 @@ class Teacher extends Person implements Describable {
         write("{this.name} teaches {this.subject}");
     }
 
-    override string describe() => "Teacher: {this.name}";
+    override string describe() { return "Teacher: {this.name}"; }
 }
 
 class Counter {
@@ -84,7 +84,7 @@ class Counter {
         this.value++;
     }
 
-    int getValue() => this.value;
+    int getValue() { return this.value; }
 }
 
 struct Coordinate {

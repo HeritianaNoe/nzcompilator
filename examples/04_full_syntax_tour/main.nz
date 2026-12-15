@@ -7,7 +7,7 @@
 //  1. Commentaires, imports, const, globals, littéraux (déc/hex/bin/oct), null
 //  2. Opérateurs : arithmétique, composés, ++/--, bit à bit, logiques, ternaire
 //  3. Chaînes : '' et "", interpolation {}, méthodes, toString(int, Base), parse
-//  4. Fonctions : expression (=>), récursion, paramètres par défaut, générique
+//  4. Fonctions à corps en blocs, récursion, paramètres par défaut, génériques
 //  5. Contrôle : if/else, switch, for, while, do-while, for-each, break/continue
 //  6. Tableaux : 1D, 2D, push/add/pop/remove/isEmpty, tableaux d'objets
 //  7. struct, interface, classe abstraite, héritage, override, static, visibilité
@@ -67,8 +67,8 @@ abstract class Member {
         memberCount++;
     }
 
-    string getName() => this.name;
-    int getAge() => this.age;
+    string getName() { return this.name; }
+    int getAge() { return this.age; }
 
     // méthode abstraite
     string role();
@@ -77,7 +77,7 @@ abstract class Member {
         write("  {this.role()} {this.name} ({this.age} ans)");
     }
 
-    static int count() => memberCount;       // méthode statique
+    static int count() { return memberCount; }       // méthode statique
 }
 
 class Student extends Member implements Gradable {
@@ -95,7 +95,7 @@ class Student extends Member implements Gradable {
         this.marks.push(mark);
     }
 
-    int markCount() => this.marks.length;
+    int markCount() { return this.marks.length; }
 
     override double average() {
         if (this.marks.isEmpty) return 0.0;
@@ -109,7 +109,7 @@ class Student extends Member implements Gradable {
         return a >= 16.0 ? "Très bien" : (a >= 12.0 ? "Bien" : (a >= 10.0 ? "Passable" : "Insuffisant"));
     }
 
-    override string role() => "Étudiant";
+    override string role() { return "Étudiant"; }
 }
 
 class Teacher extends Member {
@@ -120,8 +120,8 @@ class Teacher extends Member {
         this.subject = subject;
     }
 
-    string getSubject() => this.subject;
-    override string role() => "Professeur";
+    string getSubject() { return this.subject; }
+    override string role() { return "Professeur"; }
 }
 
 // ----------------------------------------------------------------------------
@@ -143,7 +143,7 @@ class Box<T> {
         return this.items.pop();
     }
 
-    int size() => this.items.length;
+    int size() { return this.items.length; }
 }
 
 class Pair<K, V> {
@@ -155,10 +155,10 @@ class Pair<K, V> {
         this.value = value;
     }
 
-    string show() => "({this.key} => {this.value})";
+    string show() { return "({this.key} => {this.value})"; }
 }
 
-T identityOf<T>(T value) => value;
+T identityOf<T>(T value) { return value; }
 
 // ----------------------------------------------------------------------------
 // Fonctions libres
@@ -174,7 +174,7 @@ int power(int base, int exponent = 2) {      // paramètre par défaut
     return result;
 }
 
-bool isEven(int n) => n % 2 == 0;            // corps en expression
+bool isEven(int n) { return n % 2 == 0; }            // corps de fonction en bloc
 
 void banner(string title) {
     write("");

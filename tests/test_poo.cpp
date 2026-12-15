@@ -74,15 +74,15 @@ static int runOopTests() {
     // 1. override / implementation signature
     expectError("return type of override must match the interface (string vs double)", shape + R"(
 abstract class Figure implements Shape {
-    override string area() => "x";
-    override string name() => "f";
+    override string area() { return "x"; }
+    override string name() { return "f"; }
 }
 )", "returns string but interface Shape declares it as double");
 
     expectError("return type is checked even without 'override'", shape + R"(
 abstract class Figure implements Shape {
-    string area() => "x";
-    string name() => "f";
+    string area() { return "x"; }
+    string name() { return "f"; }
 }
 )", "returns string but interface Shape declares it as double");
 
@@ -97,31 +97,31 @@ class Sub extends Base { override void remove(int v) { } }
 )", "No matching method 'remove'");
 
     expectError("override return type mismatch against a base class", R"(
-class Base { int size() => 1; }
-class Sub extends Base { override string size() => "1"; }
+class Base { int size() { return 1; } }
+class Sub extends Base { override string size() { return "1"; } }
 )", "returns string but class Base declares it as int");
 
     expectOk("valid override and implementation", shape + R"(
 class Square implements Shape {
     double s;
     Square(double s) { this.s = s; }
-    override double area() => this.s * this.s;
-    override string name() => "square";
+    override double area() { return this.s * this.s; }
+    override string name() { return "square"; }
 }
 )");
 
     expectOk("covariant return type (subclass) is accepted", R"(
 class Animal { }
 class Dog extends Animal { }
-class Shelter { Animal adopt() => Animal(); }
-class DogShelter extends Shelter { override Dog adopt() => Dog(); }
+class Shelter { Animal adopt() { return Animal(); } }
+class DogShelter extends Shelter { override Dog adopt() { return Dog(); } }
 )");
 
     expectOk("interface type parameter acts as a wildcard", R"(
 interface Box<T> { T get(); void set(T v); }
 class IntBox implements Box {
     int v;
-    override int get() => this.v;
+    override int get() { return this.v; }
     override void set(int x) { this.v = x; }
 }
 )");
@@ -129,15 +129,15 @@ class IntBox implements Box {
     // 2. interface implemented through an inherited method
     expectOk("interface method implemented by the base class", shape + R"(
 class Base {
-    double area() => 1.0;
-    string name() => "base";
+    double area() { return 1.0; }
+    string name() { return "base"; }
 }
 class Sub extends Base implements Shape { }
 )");
 
     expectError("interface method missing everywhere", shape + R"(
 class Broken implements Shape {
-    double area() => 1.0;
+    double area() { return 1.0; }
 }
 )", "does not implement interface method 'string name()'");
 
@@ -154,7 +154,7 @@ class Rect extends Figure { }
 
     expectOk("concrete class implements the inherited abstract method", R"(
 abstract class Figure { double perimeter(); }
-class Rect extends Figure { override double perimeter() => 4.0; }
+class Rect extends Figure { override double perimeter() { return 4.0; } }
 )");
 
     expectOk("abstract subclass may keep abstract methods", R"(
@@ -169,14 +169,14 @@ class Circle extends Round { }
 )", "must implement abstract method 'double perimeter()'");
 
     expectError("interface method left over by an abstract base is required", shape + R"(
-abstract class Figure implements Shape { override double area() => 0.0; }
+abstract class Figure implements Shape { override double area() { return 0.0; } }
 class Rect extends Figure { }
 )", "does not implement interface method 'string name()'");
 
     expectOk("grand-parent implementation satisfies the requirement", shape + R"(
 abstract class Figure implements Shape {
-    override double area() => 30.0;
-    override string name() => "figure";
+    override double area() { return 30.0; }
+    override string name() { return "figure"; }
 }
 class Rect extends Figure { }
 )");
@@ -201,7 +201,7 @@ abstract class Figure {
 }
 class Rect extends Figure {
     Rect() { Figure("rect"); }
-    override double perimeter() => 4.0;
+    override double perimeter() { return 4.0; }
 }
 Rect r = Rect();
 )");
@@ -272,7 +272,7 @@ class Acct {
     string label;
     private void audit() { }
     protected void log() { }
-    public double balance() => this.bal;
+    public double balance() { return this.bal; }
     public void touch(Acct other) { other.bal = 1.0; this.audit(); }
 }
 )";
@@ -328,12 +328,12 @@ class Spy { void peek(Acct a) { a.pin = 3; } }
 )", "'pin' has protected access in 'Acct'");
 
     expectError("private constructor cannot be called from outside", R"(
-class One { private One() { } static One make() => One(); }
+class One { private One() { } static One make() { return One(); } }
 One o = One();
 )", "Constructor of 'One' has private access in 'One'");
 
     expectOk("private constructor is usable inside its class", R"(
-class One { private One() { } static One make() => One(); }
+class One { private One() { } static One make() { return One(); } }
 One o = One.make();
 )");
 
@@ -368,7 +368,7 @@ class Personne {
         this.age = a;
     }
 
-    public string getNom() => nom;
+    public string getNom() { return nom; }
     public void setNom(string n) {
         nom = n;
     }

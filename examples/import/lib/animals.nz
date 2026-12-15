@@ -12,7 +12,7 @@ abstract class Animal {
 
     void speak();                       // méthode abstraite
 
-    string getName() => this.name;
+    string getName() { return this.name; }
 }
 
 class Dog extends Animal {
@@ -37,5 +37,5 @@ class Cat extends Animal {
     }
 
     // utilise square() importé depuis mathx.nz
-    int power() => square(this.lives);
+    int power() { return square(this.lives); }
 }

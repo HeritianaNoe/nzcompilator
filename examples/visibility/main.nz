@@ -15,7 +15,7 @@ class BankAccount {
         }
     }
 
-    public double getBalance() => balance;
+    public double getBalance() { return balance; }
 
     protected void log(string msg) {
         write("[Bank] {msg}");

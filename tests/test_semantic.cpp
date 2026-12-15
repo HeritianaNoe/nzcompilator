@@ -26,8 +26,8 @@ class Personne {
         this.age = a;
     }
 
-    string getNom() => nom;
-    void setNom(string n) => nom = n;
+    string getNom() { return nom; }
+    void setNom(string n) { nom = n; }
 
     void print() {
         write(nom);

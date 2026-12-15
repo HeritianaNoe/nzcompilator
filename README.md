@@ -22,6 +22,37 @@
 
 ---
 
+## Function syntax (block bodies only)
+
+NZ functions and methods use a block body enclosed in braces. Expression-bodied
+shorthand using `=>` is not supported:
+
+```nz
+class Shape {
+    string name() {
+        return "Square";
+    }
+
+    double area() {
+        return 25.0;
+    }
+}
+
+int square(int value) {
+    return value * value;
+}
+
+void setName(string value) {
+    this.name = value;
+}
+```
+
+A non-`void` function returns a value with `return`; a `void` function places
+its statements directly inside the block. Interface and abstract method
+signatures may still end with `;` and have no body.
+
+---
+
 ## Program entry (no `main()`)
 
 A `.nz` program has no `main()` function: the statements written at the top level of `main.nz` **are** the program, run in source order. Functions, classes and imports can be declared before or after them.

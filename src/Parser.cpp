@@ -353,27 +353,12 @@ DeclPtr Parser::parseDeclaration() {
                                "exit code: exit(code))");
             auto typeParams = parseTypeParamList();
             auto params = parseParameterList();
-            StmtPtr body = nullptr;
-            bool isExprBody = false;
-
-            if (match(TokenType::Arrow)) {
-                // expression-bodied
-                isExprBody = true;
-                auto expr = parseExpr();
-                consume(TokenType::Semicolon, "Expected ';' after expression-bodied function");
-                auto ret = std::make_unique<ReturnStmt>(previous_, std::move(expr));
-                auto block = std::make_unique<BlockStmt>(previous_, std::vector<StmtPtr>{});
-                block->statements.push_back(std::move(ret));
-                body = std::move(block);
-            } else {
-                body = parseBlock();
-            }
+            StmtPtr body = parseBlock();
 
             auto fn = std::make_unique<FunctionDecl>(nameTok, std::move(retType), nameTok.lexeme,
                                                      std::move(params), std::move(body));
             fn->typeParams = std::move(typeParams);
             fn->isStatic = isStatic;
-            fn->isExpressionBody = isExprBody;
             return fn;
         } else {
             // Global variable
@@ -476,7 +461,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
             Type t = parseType();
             Token nameTok = consume(TokenType::Ident, "Expected a member name (field or method) after the type");
 
-            if (check(TokenType::Lt) || check(TokenType::LParen) || check(TokenType::Arrow)) {
+            if (check(TokenType::Lt) || check(TokenType::LParen)) {
                 // Method (optionally generic)
                 auto typeParams = parseTypeParamList();
                 std::vector<Param> params;
@@ -484,17 +469,7 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                     params = parseParameterList();
                 }
                 StmtPtr body = nullptr;
-                bool isExprBody = false;
-
-                if (match(TokenType::Arrow)) {
-                    isExprBody = true;
-                    auto expr = parseExpr();
-                    consume(TokenType::Semicolon, "Expected ';' after expression-bodied method");
-                    auto ret = std::make_unique<ReturnStmt>(previous_, std::move(expr));
-                    auto block = std::make_unique<BlockStmt>(previous_, std::vector<StmtPtr>{});
-                    block->statements.push_back(std::move(ret));
-                    body = std::move(block);
-                } else if (check(TokenType::LBrace)) {
+                if (check(TokenType::LBrace)) {
                     body = parseBlock();
                 } else {
                     // abstract / interface style – just signature
@@ -506,7 +481,6 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                 method->typeParams = std::move(typeParams);
                 method->isStatic = isStatic;
                 method->isOverride = isOverride;
-                method->isExpressionBody = isExprBody;
                 method->access = explicitAccess ? access : AccessLevel::Public;   // methods default public
                 method->kind = DeclKind::Method;
                 cls->members.push_back(std::move(method));
