@@ -29,6 +29,7 @@ void        nz_int_array_push(NzIntArray* a, int32_t value);
 int32_t     nz_int_array_get(NzIntArray* a, int32_t index);
 void        nz_int_array_set(NzIntArray* a, int32_t index, int32_t value);
 void        nz_int_array_remove(NzIntArray* a, int32_t index);
+void        nz_int_array_remove_value(NzIntArray* a, int32_t value);
 int32_t     nz_int_array_length(NzIntArray* a);
 bool        nz_int_array_is_empty(NzIntArray* a);
 void        nz_int_array_free(NzIntArray* a);
@@ -44,6 +45,7 @@ NzStrArray* nz_str_array_new(void);
 void        nz_str_array_push(NzStrArray* a, const char* value);
 const char* nz_str_array_get(NzStrArray* a, int32_t index);
 void        nz_str_array_remove(NzStrArray* a, int32_t index);
+void        nz_str_array_remove_value(NzStrArray* a, const char* value);
 int32_t     nz_str_array_length(NzStrArray* a);
 bool        nz_str_array_is_empty(NzStrArray* a);
 

@@ -6,7 +6,7 @@
 
 ## Features
 
-- **Static Typing & Generics**: Primitive types, arrays (1D & 2D), nullable types (`?`), `struct` map-like structures, and generic types/classes (`<T>`).
+- **Static Typing & Generics**: Primitive types, arrays (1D & 2D, nested/dynamic), nullable types (`?`), `struct` map-like structures, and generic types/classes (`<T>`).
 - **Object-Oriented Programming**: `class`, `abstract class`, `interface`, single inheritance (`extends`), interface implementation (`implements`), `static` members, visibility modifiers (`public`, `private`, `protected`), and method overriding.
 - **Error Handling**: Structured `try` / `catch` / `finally` exception handling with custom exceptions.
 - **Concurrency** (`import nz.system;`): native multithreading (`Thread`), synchronization (`Lock`) and `Future<T>` (a thread that returns a value: `Future<int> f = Future<int>(fn, 5); int r = f.get();`).
@@ -62,6 +62,18 @@ if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exit
 ```
 
 ---
+
+### Array API (Python-style where practical)
+
+NZ arrays are statically typed. A 2D array is an array of rows, for example
+`int[][] grid = [[1, 2], [3, 4]];`. Use `append(value)` (or the `push(value)`
+alias) to add at the end; `add()` is not an Array method. Use
+`remove(value)` to remove the first matching element and `removeAt(index)` to
+remove by position. These methods work on 1D arrays and on individual rows of
+2D arrays (`grid[row].remove(value)`, `grid[row].removeAt(index)`). To remove
+a whole row from a 2D array, use `grid.removeAt(rowIndex)`. Use
+`grid[row][column]` to read or assign a cell. `pop()` removes and returns the
+last element. See `examples/arrays/main.nz` and `examples/arrays2d/main.nz`.
 
 ## Building from Source
 

@@ -89,6 +89,8 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_int_array_get", llvm::FunctionType::get(i32, {ptrTy(), i32}, false));
     declare("nz_int_array_set", llvm::FunctionType::get(voidT, {ptrTy(), i32, i32}, false));
     declare("nz_int_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
+    declare("nz_int_array_remove_value", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
+    declare("nz_str_array_remove_value", llvm::FunctionType::get(voidT, {ptrTy(), ptrTy()}, false));
     declare("nz_str_array_get", llvm::FunctionType::get(i8p, {ptrTy(), i32}, false));
     declare("nz_str_concat", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_str_from_int", llvm::FunctionType::get(i8p, {i32}, false));
@@ -119,6 +121,7 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_wide_array_get", fty(i64, {p, i32}));
         declare("nz_wide_array_set", fty(voidT, {p, i32, i64}));
         declare("nz_wide_array_remove", fty(voidT, {p, i32}));
+        declare("nz_wide_array_remove_value", fty(voidT, {p, i64}));
         declare("nz_wide_array_pop", fty(i64, {p}));
         declare("nz_thread_new", fty(p, {p, p}));
         declare("nz_thread_start", fty(voidT, {p}));

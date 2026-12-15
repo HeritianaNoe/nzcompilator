@@ -85,7 +85,7 @@ void demoArrays() {
     write("--- 5. Tableaux (push / remove / length) ---");
     int[] nums = [10, 20, 30, 40];
     write("  avant remove : length={nums.length}");
-    nums.remove(1);   // enlève 20 → [10, 30, 40]
+    nums.removeAt(1);   // enlève 20 → [10, 30, 40]
     write("  après remove(1) : length={nums.length}");
     write("  nums[0]={nums[0]} nums[1]={nums[1]} nums[2]={nums[2]}");
 
@@ -93,7 +93,7 @@ void demoArrays() {
     names.push("Rakoto");
     names.push("Rasoa");
     names.push("Rabe");
-    names.remove(0);
+    names.removeAt(0);
     write("  names.length={names.length}  names[0]={names[0]}");
 }
 

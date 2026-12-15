@@ -103,7 +103,7 @@ int[] scores = [12, 15, 18, 20];
 scores.push(16);
 scores[0] = 14;
 showArray(scores);
-scores.remove(1);
+scores.removeAt(1);
 write("after remove: {scores.length} values");
 
 int sum = 0;

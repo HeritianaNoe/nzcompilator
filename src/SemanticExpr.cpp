@@ -200,7 +200,9 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     const std::string& f = cm->member;
                     const size_t n = c->args.size();
                     const std::string arrName = typeToString(at);
-                    if (f == "push" || f == "add") {
+                    if (f == "add") {
+                        error(c->location, "Array.add() is not supported; use append(value) or push(value)");
+                    } else if (f == "push" || f == "append") {
                         if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument (the element to append) but " +
                                                        std::to_string(n) + " were given");
                         else if (at.element) {
@@ -211,13 +213,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         }
                     } else if (f == "pop") {
                         if (n != 0) error(c->location, arrName + ".pop() takes no argument (it removes and returns the last element)");
-                    } else if (f == "remove") {
-                        if (n != 1) error(c->location, arrName + ".remove() takes exactly one argument (the index) but " +
-                                                       std::to_string(n) + " were given");
+                    } else if (f == "remove" || f == "removeAt") {
+                        if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument");
                         else {
                             Type it = typeOf(c->args[0].get());
-                            if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown)
-                                error(c->args[0]->location, arrName + ".remove() needs an int index, got " + typeToString(it));
+                            if (f == "removeAt") {
+                                if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown)
+                                    error(c->args[0]->location, arrName + ".removeAt() needs an int index, got " + typeToString(it));
+                            } else if (at.element && it.kind != TypeKind::Unknown && !isAssignable(*at.element, it)) {
+                                error(c->args[0]->location, arrName + ".remove() expects a value of type " +
+                                      typeToString(*at.element) + ", got " + typeToString(it));
+                            }
                         }
                     } else if (f == "length" || f == "isEmpty") {
                         if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");

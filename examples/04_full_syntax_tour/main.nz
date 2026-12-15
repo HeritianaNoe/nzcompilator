@@ -349,7 +349,7 @@ void section06() {
     nums.add(9);
     nums[0] = 50;
     write("nums.length={nums.length} nums[0]={nums[0]} pop={nums.pop()}");
-    nums.remove(1);
+    nums.removeAt(1);
     write("après remove(1) : length={nums.length} isEmpty={nums.isEmpty}");
 
     string[] names;

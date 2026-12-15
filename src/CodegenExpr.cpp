@@ -1165,7 +1165,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
         (void)strArr;
-        if ((method == "add" || method == "push") && c->args.size() == 1 && obj) {
+        if ((method == "push" || method == "append") && c->args.size() == 1 && obj) {
             llvm::Value* val;
             if (c->args[0]->kind == ExprKind::ArrayLiteral && elem.kind == TypeKind::Array && elem.element)
                 val = genArrayLiteral(static_cast<ArrayLiteralExpr*>(c->args[0].get()),
@@ -1184,10 +1184,16 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             llvm::Value* v = rt("nz_int_array_pop", {obj});
             return elem.kind == TypeKind::Bool ? builder_->CreateTrunc(v, llvm::Type::getInt8Ty(*context_)) : v;
         }
-        if (method == "remove" && c->args.size() >= 1 && obj) {
-            llvm::Value* idx = coerceValue(genExpr(c->args[0].get()), intTy());
+        if ((method == "removeAt" || method == "remove") && c->args.size() == 1 && obj) {
+            llvm::Value* arg = genExpr(c->args[0].get());
             const int k = elemKindOf(elem);
-            return rt(k == 1 ? "nz_str_array_remove" : k == 2 ? "nz_wide_array_remove" : "nz_int_array_remove", {obj, idx});
+            if (method == "removeAt") {
+                llvm::Value* idx = coerceValue(arg, intTy());
+                return rt(k == 1 ? "nz_str_array_remove" : k == 2 ? "nz_wide_array_remove" : "nz_int_array_remove", {obj, idx});
+            }
+            if (k == 1) return rt("nz_str_array_remove_value", {obj, coerceValue(arg, i8PtrTy())});
+            if (k == 2) return rt("nz_wide_array_remove_value", {obj, toWide(arg)});
+            return rt("nz_int_array_remove_value", {obj, coerceValue(arg, intTy())});
         }
         if (method == "length" && obj)
             return builder_->CreateCall(module_->getFunction("nz_int_array_length"), {obj});

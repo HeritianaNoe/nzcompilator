@@ -107,6 +107,13 @@ void nz_int_array_remove(NzIntArray* a, int32_t index) {
     }
     a->length--;
 }
+void nz_int_array_remove_value(NzIntArray* a, int32_t value) {
+    if (!a) nz_throw("NullPointerException: array is null");
+    for (int32_t i = 0; i < a->length; ++i) {
+        if (a->data[i] == value) { nz_int_array_remove(a, i); return; }
+    }
+    nz_throw("array value not found");
+}
 
 int32_t nz_int_array_length(NzIntArray* a) {
     return a ? a->length : 0;
@@ -162,6 +169,13 @@ void nz_str_array_remove(NzStrArray* a, int32_t index) {
     }
     a->data[a->length - 1] = NULL;
     a->length--;
+}
+void nz_str_array_remove_value(NzStrArray* a, const char* value) {
+    if (!a) nz_throw("NullPointerException: array is null");
+    for (int32_t i = 0; i < a->length; ++i) {
+        if ((!a->data[i] && !value) || (a->data[i] && value && strcmp(a->data[i], value) == 0)) { nz_str_array_remove(a, i); return; }
+    }
+    nz_throw("array value not found");
 }
 
 void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
@@ -793,6 +807,14 @@ void nz_wide_array_remove(void* p, int32_t i) {
     NzWideArray* a = nz_wide_at(p, i);
     memmove(a->data + i, a->data + i + 1, (size_t)(a->length - i - 1) * sizeof(int64_t));
     a->length--;
+}
+void nz_wide_array_remove_value(void* p, int64_t value) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a) nz_throw("NullPointerException: array is null");
+    for (int32_t i = 0; i < a->length; ++i) {
+        if (a->data[i] == value) { nz_wide_array_remove(p, i); return; }
+    }
+    nz_throw("array value not found");
 }
 int64_t nz_wide_array_pop(void* p) {
     NzWideArray* a = (NzWideArray*)p;

@@ -70,11 +70,12 @@ int main() {
     expect(parseFails("int a = FA21H;"), "D2 FA21H rejected");
     expect(parseFails("int a = 1234O;"), "D3 1234O rejected");
     // E: multi-dimensional arrays
-    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]);", "") == 0, "E1 int[][] with push/pop/remove");
-    expect(errorsMatching("int[][] g = [[1]]; g.push(5);", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
-    expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E3 unknown array method rejected");
-    expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E4 nested for-each");
-    expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
+    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.append([4]); g[0].append(5); g[0].remove(2); g[1].removeAt(0); int[] r = g.pop(); g.removeAt(0); write(g[0][0]);", "") == 0, "E1 int[][] append/remove/removeAt/pop");
+    expect(errorsMatching("int[] a = [1, 2]; a.add(3);", "Array.add() is not supported") == 1, "E2 array.add rejected; append is canonical");
+    expect(errorsMatching("int[][] g = [[1]]; g.push(5);", "Cannot push") == 1, "E3 push(int) on int[][] rejected");
+    expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E4 unknown array method rejected");
+    expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E5 nested for-each");
+    expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E6 int rows in string[][] rejected");
 
     // F: generic function type parameters must be scoped and preserved in signatures.
     expect(errorsMatching("T identity<T>(T value) => value; ", "") == 0,

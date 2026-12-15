@@ -25,6 +25,24 @@ int main(void) {
     if (strcmp(nz_str_trim("  NZ compiler  "), "NZ compiler") != 0) return 6;
     if (!nz_str_is_empty(nz_str_trim(" \t\r\n"))) return 7;
     if (!expect_number_format()) return 8;
+
+    // Python-style remove(value): remove only the first matching value.
+    NzIntArray* nums = nz_int_array_new();
+    nz_int_array_push(nums, 10);
+    nz_int_array_push(nums, 20);
+    nz_int_array_push(nums, 20);
+    nz_int_array_remove_value(nums, 20);
+    if (nz_int_array_length(nums) != 2 || nz_int_array_get(nums, 1) != 20) return 9;
+    nz_int_array_free(nums);
+
+    NzStrArray* words = nz_str_array_new();
+    nz_str_array_push(words, "NZ");
+    nz_str_array_push(words, "Python");
+    nz_str_array_push(words, "Python");
+    nz_str_array_remove_value(words, "Python");
+    if (nz_str_array_length(words) != 2 || strcmp(nz_str_array_get(words, 1), "Python") != 0) return 10;
+    nz_release((NzObject*)words);
+
     puts("NZ runtime tests passed");
     return 0;
 }
