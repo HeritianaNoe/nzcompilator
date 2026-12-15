@@ -38,55 +38,112 @@ static void expect(bool cond, const char* name) {
 int main() {
     std::cout << "=== audit regression tests ===\n";
     // A1: out-of-range decimal literals must be rejected (used to wrap silently)
-    expect(errorsMatching("int main() { int a = 99999999999; }", "out of range") == 1, "A1 decimal literal > int32 rejected");
-    expect(errorsMatching("int main() { int a = 2147483648; }", "out of range") == 1, "A1 2147483648 rejected");
-    expect(errorsMatching("int main() { int a = 2147483647; }", "out of range") == 0, "A1 INT32_MAX accepted");
+    expect(errorsMatching("int a = 99999999999;", "out of range") == 1, "A1 decimal literal > int32 rejected");
+    expect(errorsMatching("int a = 2147483648;", "out of range") == 1, "A1 2147483648 rejected");
+    expect(errorsMatching("int a = 2147483647;", "out of range") == 0, "A1 INT32_MAX accepted");
     // hex keeps the full 32-bit pattern for bitwise code
-    expect(errorsMatching("int main() { int a = 0FFFFFFFFh; }", "out of range") == 0, "A1 0FFFFFFFFh accepted");
-    expect(errorsMatching("int main() { int a = 0FFFFFFFFFh; }", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
+    expect(errorsMatching("int a = 0FFFFFFFFh;", "out of range") == 0, "A1 0FFFFFFFFh accepted");
+    expect(errorsMatching("int a = 0FFFFFFFFFh;", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
     // A2: assignment to const stays an error
-    expect(errorsMatching("int main() { const int x = 5; x = 6; }", "const") == 1, "A2 const assignment rejected");
+    expect(errorsMatching("const int x = 5; x = 6;", "const") == 1, "A2 const assignment rejected");
 
     // A3: break is valid in a switch, but not at top level of a function.
-    expect(errorsMatching("int main() { switch (1) { case 1: break; default: break; } }", "break") == 0,
+    expect(errorsMatching("switch (1) { case 1: break; default: break; }", "break") == 0,
            "A3 break accepted inside switch");
-    expect(errorsMatching("int main() { break; }", "break") == 1,
+    expect(errorsMatching("break;", "break") == 1,
            "A3 break rejected outside loop/switch");
 
     // B: diagnostics pass
-    expect(errorsMatching("int main() { int a = \"1\"; }", "Type mismatch") == 1, "B1 int a = \"1\" rejected");
-    expect(errorsMatching("int main() { int a = 1.5; }", "Type mismatch") == 1, "B2 double -> int rejected");
-    expect(errorsMatching("int main() { int cx = 5; int bx = cx; }", "") == 0, "B3 cx / bx are identifiers");
-    expect(errorsMatching("int main() { write(); }", "write()") == 1, "B4 write() without argument rejected");
-    expect(errorsMatching("int main() { String s = \"a\"; }", "Unknown type") == 1, "B5 unknown type String");
-    expect(errorsMatching("int main() { bool b = \"a\" - 1 > 0; }", "Operator '-'") == 1, "B6 string - int rejected");
+    expect(errorsMatching("int a = \"1\";", "Type mismatch") == 1, "B1 int a = \"1\" rejected");
+    expect(errorsMatching("int a = 1.5;", "Type mismatch") == 1, "B2 double -> int rejected");
+    expect(errorsMatching("int cx = 5; int bx = cx;", "") == 0, "B3 cx / bx are identifiers");
+    expect(errorsMatching("write();", "write()") == 1, "B4 write() without argument rejected");
+    expect(errorsMatching("String s = \"a\";", "Unknown type") == 1, "B5 unknown type String");
+    expect(errorsMatching("bool b = \"a\" - 1 > 0;", "Operator '-'") == 1, "B6 string - int rejected");
 
-    expect(errorsMatching("int main() { int a = 1010b + 1234o + FA21h + 0FFh; }", "") == 0, "C1 b/o/h literals accepted");
-    expect(errorsMatching("int main() { int beach = 1; int ah = beach; }", "") == 0, "C2 beach / ah stay identifiers");
-    expect(errorsMatching("int main() { int a = 2; int Bx1 = a; }", "") == 0, "C3 Bx1 is an identifier now");
+    expect(errorsMatching("int a = 1010b + 1234o + FA21h + 0FFh;", "") == 0, "C1 b/o/h literals accepted");
+    expect(errorsMatching("int beach = 1; int ah = beach;", "") == 0, "C2 beach / ah stay identifiers");
+    expect(errorsMatching("int a = 2; int Bx1 = a;", "") == 0, "C3 Bx1 is an identifier now");
 
     // D: suffixes are lowercase only
-    expect(parseFails("int main() { int a = 1010B; }"), "D1 1010B rejected");
-    expect(parseFails("int main() { int a = FA21H; }"), "D2 FA21H rejected");
-    expect(parseFails("int main() { int a = 1234O; }"), "D3 1234O rejected");
+    expect(parseFails("int a = 1010B;"), "D1 1010B rejected");
+    expect(parseFails("int a = FA21H;"), "D2 FA21H rejected");
+    expect(parseFails("int a = 1234O;"), "D3 1234O rejected");
     // E: multi-dimensional arrays
-    expect(errorsMatching("int main() { int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]); }", "") == 0, "E1 int[][] with push/pop/remove");
-    expect(errorsMatching("int main() { int[][] g = [[1]]; g.push(5); }", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
-    expect(errorsMatching("int main() { int[] a = [1]; a.insert(1); }", "no member") == 1, "E3 unknown array method rejected");
-    expect(errorsMatching("int main() { int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } } }", "") == 0, "E4 nested for-each");
-    expect(errorsMatching("int main() { string[][] g = [[1]]; }", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
+    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]);", "") == 0, "E1 int[][] with push/pop/remove");
+    expect(errorsMatching("int[][] g = [[1]]; g.push(5);", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
+    expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E3 unknown array method rejected");
+    expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E4 nested for-each");
+    expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
 
     // F: generic function type parameters must be scoped and preserved in signatures.
-    expect(errorsMatching("T identity<T>(T value) => value; int main() { }", "") == 0,
+    expect(errorsMatching("T identity<T>(T value) => value; ", "") == 0,
            "F1 generic function parameter and return type resolve to T");
-    expect(errorsMatching("T invalid<T>(int value) => value; int main() { }", "Return type mismatch") == 1,
+    expect(errorsMatching("T invalid<T>(int value) => value; ", "Return type mismatch") == 1,
            "F2 generic return type rejects an unrelated concrete type");
-    expect(errorsMatching("T[] echo<T>(T[] values) => values; int main() { }", "") == 0,
+    expect(errorsMatching("T[] echo<T>(T[] values) => values; ", "") == 0,
            "F3 generic type parameter is preserved inside array types");
-    expect(errorsMatching("class Box<T> { } int main() { Box<int> box = Box<int>(); }", "") == 0,
+    expect(errorsMatching("class Box<T> { } Box<int> box = Box<int>();", "") == 0,
            "F4 generic variable declarations and constructor calls parse");
-    expect(errorsMatching("T identity<T>(T value) => value; int use(int x) => x; int main() { }", "") == 0,
+    expect(errorsMatching("T identity<T>(T value) => value; int use(int x) => x; ", "") == 0,
            "F5 generic type parameter does not leak into later declarations");
+
+    // ---- Program = top-level statements of main.nz (there is no main()) ----
+    {
+        // a user-written main() is rejected with a helpful message
+        expect(parseFails("void main() { write(1); }"), "M1 void main() is rejected");
+        expect(parseFails("int main(string[] args) { return 0; }"), "M2 int main(string[] args) is rejected");
+
+        // top-level statements are collected, in source order, into the internal entry function
+        Lexer lx("int x = 1;\nwrite(x);\nint y = x + 1;\nwrite(y);\nint helper() { return 3; }");
+        Parser ps(lx);
+        auto unit = ps.parseCompilationUnit("main.nz");
+        bool ok = unit != nullptr;
+        FunctionDecl* entry = nullptr;
+        if (ok)
+            for (auto& d : unit->declarations)
+                if (d->kind == DeclKind::Function && static_cast<FunctionDecl*>(d.get())->name == "main")
+                    entry = static_cast<FunctionDecl*>(d.get());
+        expect(ok && entry && entry->params.empty() && entry->returnType.kind == TypeKind::Void,
+               "M3 top-level statements build a void entry function without parameters");
+        // body = GlobalInit(x), write(x), GlobalInit(y), write(y)
+        bool orderOk = false;
+        if (entry && entry->body && entry->body->kind == StmtKind::Block) {
+            auto& st = static_cast<BlockStmt*>(entry->body.get())->statements;
+            orderOk = st.size() == 4 && st[0]->kind == StmtKind::GlobalInit && st[1]->kind == StmtKind::Expr &&
+                      st[2]->kind == StmtKind::GlobalInit && st[3]->kind == StmtKind::Expr &&
+                      static_cast<GlobalInitStmt*>(st[2].get())->var->initInPlace;
+        }
+        expect(orderOk, "M4 top-level variable initializers stay in source order with the statements");
+
+        // a file with declarations only has no entry function (the driver reports "nothing to run")
+        Lexer lx2("int twice(int a) { return a * 2; }\nclass A { }");
+        Parser ps2(lx2);
+        auto lib = ps2.parseCompilationUnit("lib.nz");
+        bool hasEntry = false;
+        if (lib) for (auto& d : lib->declarations)
+            if (d->kind == DeclKind::Function && static_cast<FunctionDecl*>(d.get())->name == "main") hasEntry = true;
+        expect(lib && !hasEntry, "M5 a file without top-level statements has no entry function");
+        // initInPlace is only set when the file has statements
+        Lexer lx3("int g = 5;\nint f() { return g; }");
+        Parser ps3(lx3);
+        auto lib3 = ps3.parseCompilationUnit("lib3.nz");
+        bool hoisted = false;
+        if (lib3) for (auto& d : lib3->declarations)
+            if (d->kind == DeclKind::Global) hoisted = !static_cast<GlobalDecl*>(d.get())->var->initInPlace;
+        expect(hoisted, "M6 variables of an imported/library file are initialized before the program");
+
+        // statements of every kind at top level
+        expect(errorsMatching("int[] a; a = []; a.push(1); for (int v : a) { write(v); } while (false) { } "
+                              "try { throw \"x\"; } catch (string e) { write(e); } if (a.length > 0) { write(1); } else { write(2); }", "") == 0,
+               "M7 if / for / while / try / calls / assignments are valid at top level");
+        expect(errorsMatching("write(1); return 3;", "cannot return a value") == 1, "M8 return <value> at top level is rejected");
+        expect(errorsMatching("write(1); return;", "") == 0, "M9 plain return ends the program");
+        expect(errorsMatching("int f(int n) { return n + 1; } write(f(1)); int f2(int n) { return n; }", "") == 0,
+               "M10 functions are visible before and after the statements that use them");
+        expect(parseFails("write(1) write(2);"), "M11 a top-level statement needs its ';'");
+        expect(parseFails("else { write(1); }"), "M12 stray else at top level");
+    }
 
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";

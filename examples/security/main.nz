@@ -3,17 +3,15 @@
 // Cipher is educational (AES-inspired structure) — NOT real AES.
 import nz.security;
 
-int main() {
-    string message = "NZ compiler";
-    write("checksum = " + Hash.checksum(message));
-    write("same text = " + toString(Hash.equals(message, "NZ compiler")));
-    write("deterministic sample = " + SecureToken.generateDeterministic(12));
+string message = "NZ compiler";
+write("checksum = " + Hash.checksum(message));
+write("same text = " + toString(Hash.equals(message, "NZ compiler")));
+write("deterministic sample = " + SecureToken.generateDeterministic(12));
 
-    string key = "secret-key";
-    string plain = "Salama Tompoko";
-    string cipher = Cipher.encrypt(plain, key);
-    write("cipher hex = " + cipher);
-    string recovered = Cipher.decrypt(cipher, key);
-    write("recovered = " + recovered);
-    write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));
-}
+string key = "secret-key";
+string plain = "Salama Tompoko";
+string cipher = Cipher.encrypt(plain, key);
+write("cipher hex = " + cipher);
+string recovered = Cipher.decrypt(cipher, key);
+write("recovered = " + recovered);
+write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));

@@ -121,17 +121,15 @@ void demoMath() {
     write("  randomRange(1,6) = {Math.randomRange(1, 6)}");
 }
 
-int main() {
-    write("===== SHOWCASE .nz =====");
-    write("");
+write("===== SHOWCASE .nz =====");
+write("");
 
-    demoBreakContinue();
-    demoExceptions();
-    demoStrings();
-    demoParseFormat();
-    demoArrays();
-    demoMath();
+demoBreakContinue();
+demoExceptions();
+demoStrings();
+demoParseFormat();
+demoArrays();
+demoMath();
 
-    write("");
-    write("===== FIN =====");
-}
+write("");
+write("===== FIN =====");

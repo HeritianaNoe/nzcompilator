@@ -184,13 +184,13 @@ class Rect extends Figure { }
     // 4. abstract classes cannot be instantiated
     expectError("abstract class cannot be instantiated", R"(
 abstract class Animal { void speak(); }
-int main() { Animal a = Animal(); }
+Animal a = Animal();
 )", "Cannot instantiate abstract class 'Animal'");
 
     expectOk("concrete subclass can be instantiated and upcast", R"(
 abstract class Animal { void speak(); }
 class Dog extends Animal { override void speak() { write("woof"); } }
-int main() { Animal a = Dog(); a.speak(); }
+Animal a = Dog(); a.speak();
 )");
 
     expectOk("parent constructor call is not an instantiation", R"(
@@ -203,7 +203,7 @@ class Rect extends Figure {
     Rect() { Figure("rect"); }
     override double perimeter() => 4.0;
 }
-int main() { Rect r = Rect(); }
+Rect r = Rect();
 )");
 
     // 5. interface A extends B, C
@@ -219,17 +219,17 @@ class C implements B { override void b() { } }
 
     expectOk("an object is usable through the parent and the sub-interface", chain + R"(
 class C implements B { override void a() { } override void b() { } }
-int main() { C c = C(); B y = c; A x = c; y.a(); y.b(); x.a(); }
+C c = C(); B y = c; A x = c; y.a(); y.b(); x.a();
 )");
 
     expectError("a parent interface variable cannot call a sub-interface method", chain + R"(
 class C implements B { override void a() { } override void b() { } }
-int main() { A x = C(); x.b(); }
+A x = C(); x.b();
 )", "no member 'b'");
 
     expectError("a class implementing only the parent is not a sub-interface value", chain + R"(
 class OnlyA implements A { override void a() { } }
-int main() { B y = OnlyA(); }
+B y = OnlyA();
 )", "OnlyA");
 
     expectOk("an interface can extend several interfaces (diamond is fine)", R"(
@@ -278,27 +278,27 @@ class Acct {
 )";
 
     expectError("private field is not reachable from outside", acct + R"(
-int main() { Acct a = Acct(); a.bal = 1.0; }
+Acct a = Acct(); a.bal = 1.0;
 )", "'bal' has private access in 'Acct'");
 
     expectError("private method is not reachable from outside", acct + R"(
-int main() { Acct a = Acct(); a.audit(); }
+Acct a = Acct(); a.audit();
 )", "'audit' has private access in 'Acct'");
 
     expectError("protected field is not reachable from outside", acct + R"(
-int main() { Acct a = Acct(); int x = a.pin; }
+Acct a = Acct(); int x = a.pin;
 )", "'pin' has protected access in 'Acct'");
 
     expectError("protected method is not reachable from outside", acct + R"(
-int main() { Acct a = Acct(); a.log(); }
+Acct a = Acct(); a.log();
 )", "'log' has protected access in 'Acct'");
 
     expectError("unmarked field defaults to protected and is not reachable from outside", acct + R"(
-int main() { Acct a = Acct(); a.label = "y"; }
+Acct a = Acct(); a.label = "y";
 )", "'label' has protected access in 'Acct'");
 
     expectOk("public and own-class access are allowed", acct + R"(
-int main() { Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a); }
+Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a);
 )");
 
     expectOk("a subclass may use protected and unmarked members", acct + R"(
@@ -329,12 +329,12 @@ class Spy { void peek(Acct a) { a.pin = 3; } }
 
     expectError("private constructor cannot be called from outside", R"(
 class One { private One() { } static One make() => One(); }
-int main() { One o = One(); }
+One o = One();
 )", "Constructor of 'One' has private access in 'One'");
 
     expectOk("private constructor is usable inside its class", R"(
 class One { private One() { } static One make() => One(); }
-int main() { One o = One.make(); }
+One o = One.make();
 )");
 
     expectOk("protected constructor can be chained from a subclass", R"(
@@ -344,7 +344,7 @@ class Sub extends Base { Sub() { Base(1); } }
 
     expectError("protected constructor cannot be called from outside", R"(
 class Base { protected Base(int x) { } }
-int main() { Base b = Base(1); }
+Base b = Base(1);
 )", "Constructor of 'Base' has protected access in 'Base'");
 
     std::cout << (g_failures == 0 ? "\n✅ OOP rule tests passed.\n" : "\n❌ OOP rule tests FAILED.\n");
@@ -391,17 +391,15 @@ class Etudiant extends Personne implements Printable {
     }
 }
 
-int main() {
-    Personne p = Personne("Rakoto", 25);
-    const int x = 10;
-    int[] t;
-    t = [];
-    t.push(10);
-    if (t.length > 0) {
-        write("ok");
-    }
-    write("Nom: {p.nom}");
+Personne p = Personne("Rakoto", 25);
+const int x = 10;
+int[] t;
+t = [];
+t.push(10);
+if (t.length > 0) {
+    write("ok");
 }
+write("Nom: {p.nom}");
 )";
 
     std::cout << "=== Semantic analysis of sample .nz ===\n\n";

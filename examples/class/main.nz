@@ -32,13 +32,11 @@ class Counter {
     int get() => this.value;
 }
 
-int main() {
-    Dog d = Dog('Rex');
-    d.speak();
-    write(d.getName());
+Dog d = Dog('Rex');
+d.speak();
+write(d.getName());
 
-    Counter c = Counter();
-    c.inc();
-    c.inc();
-    write(c.get());
-}
+Counter c = Counter();
+c.inc();
+c.inc();
+write(c.get());

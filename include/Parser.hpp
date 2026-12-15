@@ -32,6 +32,8 @@ public:
     ExprPtr parseExpression();
     bool atEnd() const { return current_.type == TokenType::Eof; }
     StmtPtr parseStatement();
+    bool startsDeclaration();          // Ident-led: `Type name`, `Type[] name`, `Generic<T> name`
+    bool isTopLevelStatementStart();   // top level: statement of the program (not a declaration)
 
 private:
     Lexer& lexer_;

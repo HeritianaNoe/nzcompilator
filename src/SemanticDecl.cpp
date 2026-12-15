@@ -374,22 +374,6 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
         if (p.defaultValue) analyzeExpr(p.defaultValue.get());
     }
 
-    // Validate main() signature AFTER params are resolved (safe, no early type walk)
-    // Only int main() / int main(string[] args) are allowed (void main removed).
-    if (fn->name == "main" && !isMethod) {
-        const bool retOk = (fn->returnType.kind == TypeKind::Int);
-        bool paramsOk = fn->params.empty();
-        if (!paramsOk && fn->params.size() == 1) {
-            const Type& pt = fn->params[0].type;
-            paramsOk = (pt.kind == TypeKind::Array && pt.element &&
-                        pt.element->kind == TypeKind::String);
-        }
-        if (!retOk || !paramsOk) {
-            error(fn->location,
-                  "main must be one of: int main(), int main(string[] args)");
-        }
-    }
-
     // Register the function/method in the *outer* scope (class or global)
     // We already pushed function scope, so we define in parent if possible.
     // For simplicity define in current (function) scope is not visible outside;

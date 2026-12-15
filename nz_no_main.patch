@@ -1,0 +1,4000 @@
+diff --git a/README.md b/README.md
+index 4fed317..4e5b71b 100644
+--- a/README.md
++++ b/README.md
+@@ -17,11 +17,35 @@
+   - `nz.datetime` — Date, time, and duration utilities
+   - `nz.json` & `nz.xml` — Serialization and parsing
+   - `nz.security` — Hashing and cryptographic helpers
+-  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), OS utilities
++  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), command line (`System.args()`), OS utilities
+   - `nz.exception` — Base exception definitions
+ 
+ ---
+ 
++## Program entry (no `main()`)
++
++A `.nz` program has no `main()` function: the statements written at the top level of `main.nz` **are** the program, run in source order. Functions, classes and imports can be declared before or after them.
++
++```nz
++import nz.system;
++
++string[] args = System.args();   // args[0] = program name
++int count = 0;
++
++void hit() { count = count + 1; }
++
++hit();
++write("count = {count}, args = {args.length}");
++if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exits with 0
++```
++
++- Top-level variables are global (visible in functions) and are initialized where they are written.
++- `return;` ends the program; for an exit code use `exit(code)` (`nz.system`).
++- Imported files may only contain declarations; statements are allowed only in `main.nz`.
++- `void main()` / `int main(string[] args)` are no longer accepted (the compiler explains how to migrate).
++
++---
++
+ ## Project Structure
+ 
+ ```text
+diff --git a/examples/01_language_fundamentals/main.nz b/examples/01_language_fundamentals/main.nz
+index d90deb6..81067ae 100644
+--- a/examples/01_language_fundamentals/main.nz
++++ b/examples/01_language_fundamentals/main.nz
+@@ -24,121 +24,119 @@ void showArray(int[] values) {
+     }
+ }
+ 
+-void main() {
+-    write("========== NZ / EXAMPLE 01 ==========");
+-
+-    // 1. Primitive types and constants
+-    int age = 21;
+-    double average = 17.5;
+-    bool active = true;
+-    string name = "Aina";
+-    const int LIMIT = 10;
+-
+-    write("name={name}, age={age}, average={average}, active={active}");
+-    write("limit={LIMIT}");
+-
+-    // 2. Numeric formats accepted by the lexer
+-    int decimalValue = 42;
+-    int hexValue = 2Ah;
+-    int binaryValue = 101010b;
+-    int octalValue = 52o;
+-    write("number formats: {decimalValue}, {hexValue}, {binaryValue}, {octalValue}");
+-
+-    // 3. Arithmetic and compound assignment
+-    int total = 10 + 5 * 2;
+-    total += 3;
+-    total -= 1;
+-    total *= 2;
+-    total /= 2;
+-    total %= 7;
+-    write("arithmetic result = {total}");
+-    write("square(9) = {square(9)}");
+-    write("factorial(5) = {factorial(5)}");
+-
+-    // 4. Comparisons, boolean logic and ternary expression
+-    bool condition = age >= 18 && active;
+-    bool alternative = age < 13 || age > 60;
+-    bool inverted = !active;
+-    string status = condition ? "accepted" : "rejected";
+-    write("condition={condition}, alternative={alternative}, not-active={inverted}");
+-    write("status={status}");
+-
+-    // 5. Bitwise and shift operators
+-    int flags = 0Fh;
+-    int mask = 03h;
+-    write("bitwise OR = {flags | mask}");
+-    write("bitwise AND = {flags & mask}");
+-    write("bitwise XOR = {flags ^ mask}");
+-    write("bitwise NOT = {~mask}");
+-    write("left shift = {mask << 2}");
+-    write("right shift = {flags >> 1}");
+-    flags |= mask;
+-    flags &= 15;
+-    flags ^= 1;
+-    flags <<= 1;
+-    flags >>= 1;
+-    write("updated flags = {flags}");
+-
+-    // 6. Branching: if / else-if / else and switch
+-    if (age < 13) {
+-        write("child");
+-    } else if (age < 18) {
+-        write("teenager");
+-    } else {
+-        write("adult");
+-    }
++write("========== NZ / EXAMPLE 01 ==========");
++
++// 1. Primitive types and constants
++int age = 21;
++double average = 17.5;
++bool active = true;
++string name = "Aina";
++const int LIMIT = 10;
++
++write("name={name}, age={age}, average={average}, active={active}");
++write("limit={LIMIT}");
++
++// 2. Numeric formats accepted by the lexer
++int decimalValue = 42;
++int hexValue = 2Ah;
++int binaryValue = 101010b;
++int octalValue = 52o;
++write("number formats: {decimalValue}, {hexValue}, {binaryValue}, {octalValue}");
++
++// 3. Arithmetic and compound assignment
++int total = 10 + 5 * 2;
++total += 3;
++total -= 1;
++total *= 2;
++total /= 2;
++total %= 7;
++write("arithmetic result = {total}");
++write("square(9) = {square(9)}");
++write("factorial(5) = {factorial(5)}");
++
++// 4. Comparisons, boolean logic and ternary expression
++bool condition = age >= 18 && active;
++bool alternative = age < 13 || age > 60;
++bool inverted = !active;
++string status = condition ? "accepted" : "rejected";
++write("condition={condition}, alternative={alternative}, not-active={inverted}");
++write("status={status}");
++
++// 5. Bitwise and shift operators
++int flags = 0Fh;
++int mask = 03h;
++write("bitwise OR = {flags | mask}");
++write("bitwise AND = {flags & mask}");
++write("bitwise XOR = {flags ^ mask}");
++write("bitwise NOT = {~mask}");
++write("left shift = {mask << 2}");
++write("right shift = {flags >> 1}");
++flags |= mask;
++flags &= 15;
++flags ^= 1;
++flags <<= 1;
++flags >>= 1;
++write("updated flags = {flags}");
++
++// 6. Branching: if / else-if / else and switch
++if (age < 13) {
++    write("child");
++} else if (age < 18) {
++    write("teenager");
++} else {
++    write("adult");
++}
+ 
+-    switch (age) {
+-        case 18:
+-            write("just became an adult");
+-            break;
+-        case 21:
+-            write("twenty-one");
+-            break;
+-        default:
+-            write("another age");
+-    }
++switch (age) {
++    case 18:
++        write("just became an adult");
++        break;
++    case 21:
++        write("twenty-one");
++        break;
++    default:
++        write("another age");
++}
+ 
+-    // 7. Arrays, push, remove, indexing and for-each
+-    int[] scores = [12, 15, 18, 20];
+-    scores.push(16);
+-    scores[0] = 14;
+-    showArray(scores);
+-    scores.remove(1);
+-    write("after remove: {scores.length} values");
+-
+-    int sum = 0;
+-    for (int score : scores) {
+-        sum += score;
+-    }
+-    write("sum={sum}, average={sum / scores.length}");
++// 7. Arrays, push, remove, indexing and for-each
++int[] scores = [12, 15, 18, 20];
++scores.push(16);
++scores[0] = 14;
++showArray(scores);
++scores.remove(1);
++write("after remove: {scores.length} values");
++
++int sum = 0;
++for (int score : scores) {
++    sum += score;
++}
++write("sum={sum}, average={sum / scores.length}");
+ 
+-    // 8. while, do-while, continue and break
+-    int countdown = 3;
+-    while (countdown > 0) {
+-        write("while: {countdown}");
+-        countdown--;
+-    }
++// 8. while, do-while, continue and break
++int countdown = 3;
++while (countdown > 0) {
++    write("while: {countdown}");
++    countdown--;
++}
+ 
+-    int once = 0;
+-    do {
+-        write("do-while executes at least once");
+-        once++;
+-    } while (once < 1);
++int once = 0;
++do {
++    write("do-while executes at least once");
++    once++;
++} while (once < 1);
+ 
+-    for (int i = 0; i < 10; i++) {
+-        if (i % 2 == 0) continue;
+-        if (i > 5) break;
+-        write("odd number = {i}");
+-    }
++for (int i = 0; i < 10; i++) {
++    if (i % 2 == 0) continue;
++    if (i > 5) break;
++    write("odd number = {i}");
++}
+ 
+-    // 9. Postfix and prefix increment/decrement
+-    int counter = 1;
+-    counter++;
+-    ++counter;
+-    counter--;
+-    --counter;
+-    write("counter={counter}");
++// 9. Postfix and prefix increment/decrement
++int counter = 1;
++counter++;
++++counter;
++counter--;
++--counter;
++write("counter={counter}");
+ 
+-    write("========== END EXAMPLE 01 ==========");
+-}
++write("========== END EXAMPLE 01 ==========");
+diff --git a/examples/02_object_oriented/main.nz b/examples/02_object_oriented/main.nz
+index cd940fb..b308da5 100644
+--- a/examples/02_object_oriented/main.nz
++++ b/examples/02_object_oriented/main.nz
+@@ -97,42 +97,40 @@ void printPerson(Person person) {
+     person.speak();
+ }
+ 
+-void main() {
+-    write("========== NZ / EXAMPLE 02 ==========");
+-
+-    Student student = Student("Soa", 19, "Lycée");
+-    student.addMark(15);
+-    student.addMark(17);
+-    student.addMark(13);
+-
+-    Teacher teacher = Teacher("Hery", 35, "Computer Science");
+-
+-    // Polymorphism: variables typed as the parent class
+-    Person first = student;
+-    Person second = teacher;
+-    printPerson(first);
+-    printPerson(second);
+-
+-    // Interface references
+-    Describable item = student;
+-    write(item.describe());
+-    write(teacher.describe());
+-
+-    write("student={student.getName()}");
+-    write("age={student.getAge()}");
+-    write("average={student.average()}");
+-    write("pass mark={Student.passingMark()}");
+-
+-    Counter counter = Counter();
+-    counter.increment();
+-    counter.increment();
+-    counter.increment();
+-    write("counter={counter.getValue()}");
+-
+-    Coordinate point = Coordinate();
+-    point.x = 12;
+-    point.y = 8;
+-    write("point=({point.x}, {point.y})");
+-
+-    write("========== END EXAMPLE 02 ==========");
+-}
++write("========== NZ / EXAMPLE 02 ==========");
++
++Student student = Student("Soa", 19, "Lycée");
++student.addMark(15);
++student.addMark(17);
++student.addMark(13);
++
++Teacher teacher = Teacher("Hery", 35, "Computer Science");
++
++// Polymorphism: variables typed as the parent class
++Person first = student;
++Person second = teacher;
++printPerson(first);
++printPerson(second);
++
++// Interface references
++Describable item = student;
++write(item.describe());
++write(teacher.describe());
++
++write("student={student.getName()}");
++write("age={student.getAge()}");
++write("average={student.average()}");
++write("pass mark={Student.passingMark()}");
++
++Counter counter = Counter();
++counter.increment();
++counter.increment();
++counter.increment();
++write("counter={counter.getValue()}");
++
++Coordinate point = Coordinate();
++point.x = 12;
++point.y = 8;
++write("point=({point.x}, {point.y})");
++
++write("========== END EXAMPLE 02 ==========");
+diff --git a/examples/03_real_world_project/main.nz b/examples/03_real_world_project/main.nz
+index b780795..ae8b442 100644
+--- a/examples/03_real_world_project/main.nz
++++ b/examples/03_real_world_project/main.nz
+@@ -72,59 +72,57 @@ void saveReport(string path, string content) {
+     }
+ }
+ 
+-int main() {
+-    write("========== NZ / EXAMPLE 03 ==========");
+-
+-    string[] tasks = [];
+-    tasks.push(createTask("Read the NZ syntax guide"));
+-    tasks.push(createTask("Compile the three examples"));
+-    tasks.push(createTask("Run the application"));
+-
+-    // Complete one task and display the updated state.
+-    tasks[1] = "#2 [DONE] Compile the three examples";
+-    printTasks(tasks);
+-
+-    // Class instance and methods.
+-    Task sample = Task(99, "Review object-oriented syntax", false);
+-    sample.complete();
+-    write(sample.label());
+-
+-    // Validate input and catch an application-level exception.
+-    try {
+-        string invalid = createTask("   ");
+-        write(invalid);
+-    } catch (string errorMessage) {
+-        write("Validation caught: {errorMessage}");
+-    }
++write("========== NZ / EXAMPLE 03 ==========");
++
++string[] tasks = [];
++tasks.push(createTask("Read the NZ syntax guide"));
++tasks.push(createTask("Compile the three examples"));
++tasks.push(createTask("Run the application"));
++
++// Complete one task and display the updated state.
++tasks[1] = "#2 [DONE] Compile the three examples";
++printTasks(tasks);
++
++// Class instance and methods.
++Task sample = Task(99, "Review object-oriented syntax", false);
++sample.complete();
++write(sample.label());
++
++// Validate input and catch an application-level exception.
++try {
++    string invalid = createTask("   ");
++    write(invalid);
++} catch (string errorMessage) {
++    write("Validation caught: {errorMessage}");
++}
+ 
+-    // Standard JSON library.
+-    string jsonText = makeJsonPreview();
+-    write("JSON output: {jsonText}");
+-
+-    // File I/O: create, write, read and inspect.
+-    string reportText = "NZ project report\nTasks created: {tasks.length}\n{jsonText}";
+-    try {
+-        saveReport("nz-project-report.txt", reportText);
+-        File report = File("nz-project-report.txt");
+-        string loaded = report.readAsString();
+-        write("--- FILE CONTENT ---");
+-        write(loaded);
+-        write("file size={report.size()} bytes");
+-    } catch (string fileError) {
+-        write("File operation failed: {fileError}");
+-    }
++// Standard JSON library.
++string jsonText = makeJsonPreview();
++write("JSON output: {jsonText}");
++
++// File I/O: create, write, read and inspect.
++string reportText = "NZ project report\nTasks created: {tasks.length}\n{jsonText}";
++try {
++    saveReport("nz-project-report.txt", reportText);
++    File report = File("nz-project-report.txt");
++    string loaded = report.readAsString();
++    write("--- FILE CONTENT ---");
++    write(loaded);
++    write("file size={report.size()} bytes");
++} catch (string fileError) {
++    write("File operation failed: {fileError}");
++}
+ 
+-    // Date/time standard library.
+-    Date today = Date.now();
+-    Time now = Time.now();
+-    write("Date: {today}");
+-    write("Time: {now}");
++// Date/time standard library.
++Date today = Date.now();
++Time now = Time.now();
++write("Date: {today}");
++write("Time: {now}");
+ 
+-    // String operations and conversions.
+-    string phrase = "  NZ compiler workflow  ";
+-    write("trimmed: {phrase.trim()}");
+-    write("uppercase: {phrase.toUpperCase()}");
+-    write("task count as text: {toString(tasks.length)}");
++// String operations and conversions.
++string phrase = "  NZ compiler workflow  ";
++write("trimmed: {phrase.trim()}");
++write("uppercase: {phrase.toUpperCase()}");
++write("task count as text: {toString(tasks.length)}");
+ 
+-    write("========== END EXAMPLE 03 =========="); return 0;
+-}
++write("========== END EXAMPLE 03 ==========");
+diff --git a/examples/04_full_syntax_tour/main.nz b/examples/04_full_syntax_tour/main.nz
+index 5aeafa8..baa677f 100644
+--- a/examples/04_full_syntax_tour/main.nz
++++ b/examples/04_full_syntax_tour/main.nz
+@@ -606,22 +606,20 @@ void section14() {
+     write("  école : {SCHOOL}");
+ }
+ 
+-int main() {
+-    write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
+-    section01();
+-    section02();
+-    section03();
+-    section04();
+-    section05();
+-    section06();
+-    section07();
+-    section08();
+-    section09();
+-    section10();
+-    section11();
+-    section12();
+-    section13();
+-    section14();
+-    write("");
+-    write("########## FIN ##########"); return 0;
+-}
++write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
++section01();
++section02();
++section03();
++section04();
++section05();
++section06();
++section07();
++section08();
++section09();
++section10();
++section11();
++section12();
++section13();
++section14();
++write("");
++write("########## FIN ##########");
+diff --git a/examples/arrays/main.nz b/examples/arrays/main.nz
+index 843a532..8032198 100644
+--- a/examples/arrays/main.nz
++++ b/examples/arrays/main.nz
+@@ -1,62 +1,60 @@
+ // arrays/main.nz – tableaux 1D de plusieurs types + for-each
+ // Multi-dimensionnel (jusqu'à 3D) : support partiel via nested literals (voir TODO codegen)
+ 
+-void main() {
+-    // int[]
+-    int[] nums;
+-    nums = [];              // tableau vide
+-    nums.push(10);
+-    nums.push(20);
+-    nums.push(30);
+-
+-    int[] odd = [1, 3, 5];  // avec valeurs
+-
+-    write(nums.length);     // 3
+-    write(nums[0]);         // 10
+-    nums[1] = 99;
+-    write(nums[1]);         // 99
+-
+-    // string[]
+-    string[] names = [];
+-    names.push("Rakoto");
+-    names.push('Rasoa');
+-    write(names.length);    // 2
+-
+-    // remove(index)
+-    nums.remove(1);         // enlève 99
+-    write(nums.length);     // 2
+-    write(nums[0]);         // 10
+-    write(nums[1]);        // 30
+-
+-    names.remove(0);
+-    write(names.length);    // 1
+-    write(names[0]);        // Rasoa
+-
+-    // for-each over array (enhanced for) – int
+-    int[] values = [0, 1, 2, 3, 4, 5];
+-    for (int b : values) {
+-        write("value: {b}");
+-    }
+-
+-    // for-each string[]
+-    string[] fruits = ["vary", "tsaramaso", "saosisy"];
+-    for (string f : fruits) {
+-        write("fruit: {f}");
+-    }
+-
+-    // for-each bool[]
+-    bool[] flags = [true, false, true];
+-    for (bool flag : flags) {
+-        write("flag: {flag}");
+-    }
+-
+-    // for-each double[]
+-    double[] prices = [1.5, 2.75, 10.0];
+-    for (double p : prices) {
+-        write("price: {p}");
+-    }
+-
+-    // Nested array literals (syntax accepted; full multi-dim runtime limited to 3 dims)
+-    // int[][] matrix = [[1, 2], [3, 4]];   // TODO: full support
+-    write("arrays example done");
++// int[]
++int[] nums;
++nums = [];              // tableau vide
++nums.push(10);
++nums.push(20);
++nums.push(30);
++
++int[] odd = [1, 3, 5];  // avec valeurs
++
++write(nums.length);     // 3
++write(nums[0]);         // 10
++nums[1] = 99;
++write(nums[1]);         // 99
++
++// string[]
++string[] names = [];
++names.push("Rakoto");
++names.push('Rasoa');
++write(names.length);    // 2
++
++// remove(index)
++nums.remove(1);         // enlève 99
++write(nums.length);     // 2
++write(nums[0]);         // 10
++write(nums[1]);        // 30
++
++names.remove(0);
++write(names.length);    // 1
++write(names[0]);        // Rasoa
++
++// for-each over array (enhanced for) – int
++int[] values = [0, 1, 2, 3, 4, 5];
++for (int b : values) {
++    write("value: {b}");
+ }
++
++// for-each string[]
++string[] fruits = ["vary", "tsaramaso", "saosisy"];
++for (string f : fruits) {
++    write("fruit: {f}");
++}
++
++// for-each bool[]
++bool[] flags = [true, false, true];
++for (bool flag : flags) {
++    write("flag: {flag}");
++}
++
++// for-each double[]
++double[] prices = [1.5, 2.75, 10.0];
++for (double p : prices) {
++    write("price: {p}");
++}
++
++// Nested array literals (syntax accepted; full multi-dim runtime limited to 3 dims)
++// int[][] matrix = [[1, 2], [3, 4]];   // TODO: full support
++write("arrays example done");
+diff --git a/examples/arrays2d/main.nz b/examples/arrays2d/main.nz
+index 6e933d4..c9c5710 100644
+--- a/examples/arrays2d/main.nz
++++ b/examples/arrays2d/main.nz
+@@ -1,33 +1,31 @@
+ // arrays2d/main.nz - multi-dimensional arrays (arrays of arrays)
+ // Same methods as every array: push / add / pop / remove / length / isEmpty
+ 
+-void main() {
+-    int[][] grid = [[1, 2, 3], [4, 5, 6]];
+-    write(grid.length);        // 2 rows
+-    write(grid[1][2]);         // 6
++int[][] grid = [[1, 2, 3], [4, 5, 6]];
++write(grid.length);        // 2 rows
++write(grid[1][2]);         // 6
+ 
+-    grid[0][1] = 20;
+-    grid[1].push(7);           // a row is an ordinary array
+-    grid.push([8, 9]);         // add a row
+-    grid.add([]);              // add an empty row
+-    grid[3].push(10);
++grid[0][1] = 20;
++grid[1].push(7);           // a row is an ordinary array
++grid.push([8, 9]);         // add a row
++grid.add([]);              // add an empty row
++grid[3].push(10);
+ 
+-    int[] last = grid.pop();   // remove and return the last row
+-    grid.remove(0);            // remove the first row (by index)
+-    write(grid.length);
++int[] last = grid.pop();   // remove and return the last row
++grid.remove(0);            // remove the first row (by index)
++write(grid.length);
+ 
+-    for (int[] row : grid) {
+-        for (int v : row) {
+-            write("value: {v}");
+-        }
++for (int[] row : grid) {
++    for (int v : row) {
++        write("value: {v}");
+     }
++}
+ 
+-    string[][] names;
+-    names = [];
+-    names.push(["Rakoto", "Rabe"]);
+-    names[0].add("Soa");
+-    write(names[0].length);
++string[][] names;
++names = [];
++names.push(["Rakoto", "Rabe"]);
++names[0].add("Soa");
++write(names[0].length);
+ 
+-    // binary / octal / hexadecimal literals use a lowercase suffix
+-    write(1010b + 1234o + 0FFh);
+-}
++// binary / octal / hexadecimal literals use a lowercase suffix
++write(1010b + 1234o + 0FFh);
+diff --git a/examples/bitwise/main.nz b/examples/bitwise/main.nz
+index b286706..e0ce253 100644
+--- a/examples/bitwise/main.nz
++++ b/examples/bitwise/main.nz
+@@ -1,32 +1,31 @@
+ // bitwise/main.nz – & | ^ ~ << >>, compound |= &= ^= <<= >>=, braces in strings, indexOf(text, from)
+-void main() {
+-    int a = 12;
+-    int b = 10;
+-    write(a & b);        // 8
+-    write(a | b);        // 14
+-    write(a ^ b);        // 6
+-    write(~a);           // -13
+-    write(1 << 4);       // 16
+-    write(-16 >> 2);     // -4
+ 
+-    // Compound bitwise assignments
+-    int flags = 0;
+-    flags |= 1;          // set bit 0
+-    flags |= 4;          // set bit 2
+-    write(flags);        // 5
+-    flags &= ~1;         // clear bit 0
+-    write(flags);        // 4
+-    flags ^= 4;          // toggle bit 2
+-    write(flags);        // 0
+-    int x = 1;
+-    x <<= 3;             // 8
+-    write(x);
+-    x >>= 1;             // 4
+-    write(x);
++int a = 12;
++int b = 10;
++write(a & b);        // 8
++write(a | b);        // 14
++write(a ^ b);        // 6
++write(~a);           // -13
++write(1 << 4);       // 16
++write(-16 >> 2);     // -4
+ 
+-    string open = "{";
+-    write(open.length);  // 1
+-    string s = "<a><b>";
+-    write(s.indexOf("<", 1));  // 3
+-    write(s.indexOf("<", 4));  // -1
+-}
++// Compound bitwise assignments
++int flags = 0;
++flags |= 1;          // set bit 0
++flags |= 4;          // set bit 2
++write(flags);        // 5
++flags &= ~1;         // clear bit 0
++write(flags);        // 4
++flags ^= 4;          // toggle bit 2
++write(flags);        // 0
++int x = 1;
++x <<= 3;             // 8
++write(x);
++x >>= 1;             // 4
++write(x);
++
++string open = "{";
++write(open.length);  // 1
++string s = "<a><b>";
++write(s.indexOf("<", 1));  // 3
++write(s.indexOf("<", 4));  // -1
+diff --git a/examples/break_continue/main.nz b/examples/break_continue/main.nz
+index 00c62ad..31aa672 100644
+--- a/examples/break_continue/main.nz
++++ b/examples/break_continue/main.nz
+@@ -1,36 +1,34 @@
+ // break_continue/main.nz – break et continue dans les boucles
+ 
+-void main() {
+-    // break : quitte la boucle
+-    write("--- break ---");
+-    for (int i = 0; i < 10; i++) {
+-        if (i == 5) {
+-            break;
+-        }
+-        write("i = {i}");
++// break : quitte la boucle
++write("--- break ---");
++for (int i = 0; i < 10; i++) {
++    if (i == 5) {
++        break;
+     }
++    write("i = {i}");
++}
+ 
+-    // continue : passe à l'itération suivante
+-    write("--- continue ---");
+-    int n = 0;
+-    while (n < 8) {
+-        n = n + 1;
+-        if (n % 2 == 0) {
+-            continue;   // saute les pairs
+-        }
+-        write("impair: {n}");
++// continue : passe à l'itération suivante
++write("--- continue ---");
++int n = 0;
++while (n < 8) {
++    n = n + 1;
++    if (n % 2 == 0) {
++        continue;   // saute les pairs
+     }
++    write("impair: {n}");
++}
+ 
+-    // do-while + break
+-    write("--- do-while break ---");
+-    int k = 0;
+-    do {
+-        k++;
+-        if (k > 3) {
+-            break;
+-        }
+-        write("k = {k}");
+-    } while (true);
++// do-while + break
++write("--- do-while break ---");
++int k = 0;
++do {
++    k++;
++    if (k > 3) {
++        break;
++    }
++    write("k = {k}");
++} while (true);
+ 
+-    write("Done.");
+-}
++write("Done.");
+diff --git a/examples/class/main.nz b/examples/class/main.nz
+index aebbc76..d049793 100644
+--- a/examples/class/main.nz
++++ b/examples/class/main.nz
+@@ -32,13 +32,11 @@ class Counter {
+     int get() => this.value;
+ }
+ 
+-void main() {
+-    Dog d = Dog('Rex');
+-    d.speak();
+-    write(d.getName());
+-
+-    Counter c = Counter();
+-    c.inc();
+-    c.inc();
+-    write(c.get());
+-}
++Dog d = Dog('Rex');
++d.speak();
++write(d.getName());
++
++Counter c = Counter();
++c.inc();
++c.inc();
++write(c.get());
+diff --git a/examples/collections/main.nz b/examples/collections/main.nz
+index 91d7fda..36f6099 100644
+--- a/examples/collections/main.nz
++++ b/examples/collections/main.nz
+@@ -1,59 +1,57 @@
+ // collections/main.nz — real generics: List<T>, Map<K,V>, function type params
+ import nz.collections;
+ 
+-void main() {
+-    write("=== List<int> ===");
+-    List<int> nums = List<int>();
+-    nums.add(10);
+-    nums.add(20);
+-    nums.push(30);
+-    write("size = {nums.size()}");
+-    write("toString = {nums.toString()}");
+-    write("contains 20? {nums.contains(20)}");
+-    write("indexOf 30 = {nums.indexOf(30)}");
+-    nums.set(1, 99);
+-    write("after set = {nums.toString()}");
+-    write("pop = {nums.pop()}");
+-    write("after pop = {nums.toString()}");
+-    write("firstOrZero = {firstOrZero(nums)}");
++write("=== List<int> ===");
++List<int> nums = List<int>();
++nums.add(10);
++nums.add(20);
++nums.push(30);
++write("size = {nums.size()}");
++write("toString = {nums.toString()}");
++write("contains 20? {nums.contains(20)}");
++write("indexOf 30 = {nums.indexOf(30)}");
++nums.set(1, 99);
++write("after set = {nums.toString()}");
++write("pop = {nums.pop()}");
++write("after pop = {nums.toString()}");
++write("firstOrZero = {firstOrZero(nums)}");
+ 
+-    write("");
+-    write("=== List<string> ===");
+-    List<string> names = List<string>();
+-    names.add("Aina");
+-    names.add("Heritiana");
+-    names.add("Noé");
+-    write(names.toString());
+-    write("contains Aina? {names.contains(\"Aina\")}");
++write("");
++write("=== List<string> ===");
++List<string> names = List<string>();
++names.add("Aina");
++names.add("Heritiana");
++names.add("Noé");
++write(names.toString());
++write("contains Aina? {names.contains(\"Aina\")}");
+ 
+-    write("");
+-    write("=== Map<string, int> ===");
+-    Map<string, int> ages = Map<string, int>();
+-    ages.put("Aina", 18);
+-    ages.put("Heritiana", 25);
+-    ages.put("Noé", 22);
+-    write(ages.toString());
+-    write("Aina age = {ages.get(\"Aina\")}");
+-    write("getOrDefault missing = {ages.getOrDefault(\"X\", -1)}");
+-    ages.put("Aina", 19);
+-    write("after update = {ages.toString()}");
+-    ages.remove("Noé");
+-    write("after remove = {ages.toString()}");
++write("");
++write("=== Map<string, int> ===");
++Map<string, int> ages = Map<string, int>();
++ages.put("Aina", 18);
++ages.put("Heritiana", 25);
++ages.put("Noé", 22);
++write(ages.toString());
++write("Aina age = {ages.get(\"Aina\")}");
++write("getOrDefault missing = {ages.getOrDefault(\"X\", -1)}");
++ages.put("Aina", 19);
++write("after update = {ages.toString()}");
++ages.remove("Noé");
++write("after remove = {ages.toString()}");
+ 
+-    write("");
+-    write("=== Map<string, string> ===");
+-    Map<string, string> cfg = Map<string, string>();
+-    cfg.put("host", "localhost");
+-    cfg.put("port", "8080");
+-    cfg.put("lang", "mg");
+-    write(cfg.toString());
+-    write("host = {cfg.get(\"host\")}");
++write("");
++write("=== Map<string, string> ===");
++Map<string, string> cfg = Map<string, string>();
++cfg.put("host", "localhost");
++cfg.put("port", "8080");
++cfg.put("lang", "mg");
++write(cfg.toString());
++write("host = {cfg.get(\"host\")}");
+ 
+-    write("");
+-    write("=== identity<T> ===");
+-    write("identity(42) = {identity(42)}");
+-    write("identity(\"NZ\") = {identity(\"NZ\")}");
++write("");
++write("=== identity<T> ===");
++write("identity(42) = {identity(42)}");
++write("identity(\"NZ\") = {identity(\"NZ\")}");
+ 
+-    write("");
+-    write("generics example done");
+-}
++write("");
++write("generics example done");
+diff --git a/examples/conditions/main.nz b/examples/conditions/main.nz
+index 5bd8b1f..d7e97d6 100644
+--- a/examples/conditions/main.nz
++++ b/examples/conditions/main.nz
+@@ -1,39 +1,37 @@
+ // conditions/main.nz – if / else, switch, ternaire, && || !
+ 
+-void main() {
+-    int age = 20;
++int age = 20;
+ 
+-    if (age >= 18) {
+-        write("majeur");
+-    } else {
+-        write("mineur");
+-    }
++if (age >= 18) {
++    write("majeur");
++} else {
++    write("mineur");
++}
+ 
+-    if (age < 13) {
+-        write("enfant");
+-    } else if (age < 18) {
+-        write("ado");
+-    } else {
+-        write("adulte");
+-    }
++if (age < 13) {
++    write("enfant");
++} else if (age < 18) {
++    write("ado");
++} else {
++    write("adulte");
++}
+ 
+-    if (age > 10 && age < 30) {
+-        write("entre 10 et 30");
+-    }
+-    if (age < 5 || age > 60) {
+-        write("extrême");
+-    }
+-    if (!(age == 0)) {
+-        write("age non nul");
+-    }
++if (age > 10 && age < 30) {
++    write("entre 10 et 30");
++}
++if (age < 5 || age > 60) {
++    write("extrême");
++}
++if (!(age == 0)) {
++    write("age non nul");
++}
+ 
+-    string label = age >= 18 ? "OK" : "KO";
+-    write(label);
++string label = age >= 18 ? "OK" : "KO";
++write(label);
+ 
+-    switch (age) {
+-        case 18:
+-            write("dix-huit");
+-        default:
+-            write("autre");
+-    }
++switch (age) {
++    case 18:
++        write("dix-huit");
++    default:
++        write("autre");
+ }
+diff --git a/examples/console_input/main.nz b/examples/console_input/main.nz
+index 96f4156..80e362c 100644
+--- a/examples/console_input/main.nz
++++ b/examples/console_input/main.nz
+@@ -1,16 +1,15 @@
+ // Lecture clavier et parseInt avec bases numeriques
+-void main() {
+-    write("Anaranao:");
+-    string s = readLine();
+-    if (s == null || s.trim().isEmpty) {
+-        write("Tsy nampiditra anarana ianao.");
+-    } else {
+-        write(s);
+-    }
+ 
+-    write(parseInt("1010"));
+-    write(parseInt("1010", Base.Bin));
+-    write(parseInt("17", Base.Oct));
+-    write(parseInt("FF", Base.Hex));
+-    write(parseInt("42", Base.Dec));
++write("Anaranao:");
++string s = readLine();
++if (s == null || s.trim().isEmpty) {
++    write("Tsy nampiditra anarana ianao.");
++} else {
++    write(s);
+ }
++
++write(parseInt("1010"));
++write(parseInt("1010", Base.Bin));
++write(parseInt("17", Base.Oct));
++write(parseInt("FF", Base.Hex));
++write(parseInt("42", Base.Dec));
+diff --git a/examples/datetime/main.nz b/examples/datetime/main.nz
+index d75ab83..e5f5d04 100644
+--- a/examples/datetime/main.nz
++++ b/examples/datetime/main.nz
+@@ -1,44 +1,42 @@
+ // datetime/main.nz - package nz.system (Date, Time, DateTime)
+ import nz.system;
+ 
+-void main() {
+-    Date daty = Date.now();
+-    Time ora = Time.now();
+-    write('Daty: {daty}');
+-    write('Ora: {ora}');
++Date daty = Date.now();
++Time ora = Time.now();
++write('Daty: {daty}');
++write('Ora: {ora}');
+ 
+-    Date d = Date(2026, 6, 26);
+-    Time o = Time(14, 30);
+-    write('Daty: {d}');
+-    write('Ora: {o}');
++Date d = Date(2026, 6, 26);
++Time o = Time(14, 30);
++write('Daty: {d}');
++write('Ora: {o}');
+ 
+-    DateTime fetimPirenena = DateTime(2026, 6, 26);
+-    DateTime fivoriana = DateTime(2026, 12, 25, 14, 30);
+-    write(fetimPirenena);
++DateTime fetimPirenena = DateTime(2026, 6, 26);
++DateTime fivoriana = DateTime(2026, 12, 25, 14, 30);
++write(fetimPirenena);
+ 
+-    Date dt = fivoriana.getDate();
+-    Time tm = fivoriana.getTime();
+-    write('Daty: {dt}');
+-    write('Ora: {tm}');
+-    int year = dt.getYear();
+-    int month = dt.getMonth();
+-    int day = dt.getDay();
+-    write('{year}/{month}/{day}');
++Date dt = fivoriana.getDate();
++Time tm = fivoriana.getTime();
++write('Daty: {dt}');
++write('Ora: {tm}');
++int year = dt.getYear();
++int month = dt.getMonth();
++int day = dt.getDay();
++write('{year}/{month}/{day}');
+ 
+-    write('+5 andro: {dt.plusDays(5)}  -5: {dt.minusDays(5)}');
+-    write('+1 herinandro: {dt.plusWeeks(1)}  -1: {dt.minusWeeks(1)}');
+-    write('+1 volana: {dt.plusMonths(1)}  -1: {dt.minusMonths(1)}');
+-    write('31 Jan + 1 volana: {Date(2028, 1, 31).plusMonths(1)}');
+-    int dy = dt.getDayOfYear();
+-    int dm = dt.getDayOfMonth();
+-    int dw = dt.getDayOfWeek();
+-    bool b = dt.isLeapYear();
+-    write('dy={dy} dm={dm} dw={dw} leap={b}');
++write('+5 andro: {dt.plusDays(5)}  -5: {dt.minusDays(5)}');
++write('+1 herinandro: {dt.plusWeeks(1)}  -1: {dt.minusWeeks(1)}');
++write('+1 volana: {dt.plusMonths(1)}  -1: {dt.minusMonths(1)}');
++write('31 Jan + 1 volana: {Date(2028, 1, 31).plusMonths(1)}');
++int dy = dt.getDayOfYear();
++int dm = dt.getDayOfMonth();
++int dw = dt.getDayOfWeek();
++bool b = dt.isLeapYear();
++write('dy={dy} dm={dm} dw={dw} leap={b}');
+ 
+-    try {
+-        Date ratsy = Date(2026, 2, 30);
+-        write(ratsy);
+-    } catch (string e) {
+-        write(e);
+-    }
++try {
++    Date ratsy = Date(2026, 2, 30);
++    write(ratsy);
++} catch (string e) {
++    write(e);
+ }
+diff --git a/examples/datetime_advanced/main.nz b/examples/datetime_advanced/main.nz
+index f4d7867..f000fa1 100644
+--- a/examples/datetime_advanced/main.nz
++++ b/examples/datetime_advanced/main.nz
+@@ -1,38 +1,36 @@
+ // datetime_advanced/main.nz — format, parse, more Date/DateTime usage
+ import nz.system;
+ 
+-void main() {
+-    write("=== Date format / parse ===");
+-    Date d = Date(2026, 12, 11);
+-    write("toString = {d.toString()}");
+-    write("format yyyy/MM/dd = {d.format(\"yyyy/MM/dd\")}");
+-    write("format dd-MM-yyyy = {d.format(\"dd-MM-yyyy\")}");
++write("=== Date format / parse ===");
++Date d = Date(2026, 12, 11);
++write("toString = {d.toString()}");
++write("format yyyy/MM/dd = {d.format(\"yyyy/MM/dd\")}");
++write("format dd-MM-yyyy = {d.format(\"dd-MM-yyyy\")}");
+ 
+-    Date parsed = Date.parse("2025-01-15");
+-    write("parsed = {parsed.toString()}");
+-    write("dayOfWeek = {parsed.getDayOfWeek()}");
++Date parsed = Date.parse("2025-01-15");
++write("parsed = {parsed.toString()}");
++write("dayOfWeek = {parsed.getDayOfWeek()}");
+ 
+-    write("");
+-    write("=== DateTime format / parse ===");
+-    DateTime dt = DateTime(2026, 12, 11, 14, 30, 45);
+-    write("toString = {dt.toString()}");
+-    write("format full = {dt.format(\"yyyy-MM-dd HH:mm:ss\")}");
+-    write("format short = {dt.format(\"dd/MM/yyyy HH:mm\")}");
++write("");
++write("=== DateTime format / parse ===");
++DateTime dt = DateTime(2026, 12, 11, 14, 30, 45);
++write("toString = {dt.toString()}");
++write("format full = {dt.format(\"yyyy-MM-dd HH:mm:ss\")}");
++write("format short = {dt.format(\"dd/MM/yyyy HH:mm\")}");
+ 
+-    DateTime dt2 = DateTime.parse("2026-06-01 09:15:00");
+-    write("parsed DateTime = {dt2.toString()}");
++DateTime dt2 = DateTime.parse("2026-06-01 09:15:00");
++write("parsed DateTime = {dt2.toString()}");
+ 
+-    DateTime now = DateTime.now();
+-    write("now = {now.toString()}");
+-    write("now formatted = {now.format(\"yyyy-MM-dd HH:mm:ss\")}");
++DateTime now = DateTime.now();
++write("now = {now.toString()}");
++write("now formatted = {now.format(\"yyyy-MM-dd HH:mm:ss\")}");
+ 
+-    write("");
+-    write("=== Arithmetic ===");
+-    Date tomorrow = d.plusDays(1);
+-    write("tomorrow = {tomorrow.toString()}");
+-    Date nextMonth = d.plusMonths(1);
+-    write("next month = {nextMonth.toString()}");
++write("");
++write("=== Arithmetic ===");
++Date tomorrow = d.plusDays(1);
++write("tomorrow = {tomorrow.toString()}");
++Date nextMonth = d.plusMonths(1);
++write("next month = {nextMonth.toString()}");
+ 
+-    write("");
+-    write("datetime_advanced done");
+-}
++write("");
++write("datetime_advanced done");
+diff --git a/examples/demo/main.nz b/examples/demo/main.nz
+index 3aae899..d132df0 100644
+--- a/examples/demo/main.nz
++++ b/examples/demo/main.nz
+@@ -118,47 +118,46 @@ void listPrimes(int max) {
+ // ------------------------------------------------------------
+ // main
+ // ------------------------------------------------------------
+-void main() {
+-    // --- 1. Static & calculs ---
+-    write("=== 1. Static MathUtils ===");
+-    write("add(7, 5)  = {MathUtils.add(7, 5)}");
+-    write("mul(6, 9)  = {MathUtils.mul(6, 9)}");
+-    write("abs(-42)   = {MathUtils.abs(-42)}");
+-    write("fact(6)    = {MathUtils.fact(6)}");
+-
+-    // --- 2. Fibonacci ---
+-    write("");
+-    write("=== 2. Fibonacci ===");
+-    for (int i = 0; i <= 10; i++) {
+-        int fi = fibIter(i);
+-        int fr = fibRec(i);
+-        write("fib({i}) iter={fi}  rec={fr}");
+-    }
+ 
+-    // --- 3. QuickSort ---
+-    write("");
+-    write("=== 3. Tri rapide (qsort) ===");
+-    int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10];  // length 10
+-    write("Avant :");
+-    printArray(data);
+-    qsort(data, 0, data.length - 1);
+-    write("Après  :");
+-    printArray(data);
+-
+-    // --- 4. Nombres premiers ---
+-    write("");
+-    write("=== 4. Nombres premiers ===");
+-    listPrimes(100);
+-
+-    // Petit test break/continue
+-    write("");
+-    write("=== bonus break/continue ===");
+-    for (int x = 0; x < 20; x++) {
+-        if (x % 2 == 0) continue;
+-        if (x > 11) break;
+-        write("impair < 12 : {x}");
+-    }
++// --- 1. Static & calculs ---
++write("=== 1. Static MathUtils ===");
++write("add(7, 5)  = {MathUtils.add(7, 5)}");
++write("mul(6, 9)  = {MathUtils.mul(6, 9)}");
++write("abs(-42)   = {MathUtils.abs(-42)}");
++write("fact(6)    = {MathUtils.fact(6)}");
++
++// --- 2. Fibonacci ---
++write("");
++write("=== 2. Fibonacci ===");
++for (int i = 0; i <= 10; i++) {
++    int fi = fibIter(i);
++    int fr = fibRec(i);
++    write("fib({i}) iter={fi}  rec={fr}");
++}
+ 
+-    write("");
+-    write("Projet demo terminé.");
++// --- 3. QuickSort ---
++write("");
++write("=== 3. Tri rapide (qsort) ===");
++int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10];  // length 10
++write("Avant :");
++printArray(data);
++qsort(data, 0, data.length - 1);
++write("Après  :");
++printArray(data);
++
++// --- 4. Nombres premiers ---
++write("");
++write("=== 4. Nombres premiers ===");
++listPrimes(100);
++
++// Petit test break/continue
++write("");
++write("=== bonus break/continue ===");
++for (int x = 0; x < 20; x++) {
++    if (x % 2 == 0) continue;
++    if (x > 11) break;
++    write("impair < 12 : {x}");
+ }
++
++write("");
++write("Projet demo terminé.");
+diff --git a/examples/exceptions/main.nz b/examples/exceptions/main.nz
+index ad9b8c8..0c84885 100644
+--- a/examples/exceptions/main.nz
++++ b/examples/exceptions/main.nz
+@@ -10,63 +10,61 @@ void mayFail(int x) {
+     write("100 / {x} = {100 / x}");
+ }
+ 
+-void main() {
+-    write("=== try / catch / throw ===");
+-    write("");
++write("=== try / catch / throw ===");
++write("");
+ 
+-    // 1. catch d'une erreur
+-    try {
+-        write("essai 1: mayFail(-3)");
+-        mayFail(-3);
+-        write("ne s'affiche pas");
+-    } catch (string e) {
+-        write("attrapé: {e}");
+-    }
++// 1. catch d'une erreur
++try {
++    write("essai 1: mayFail(-3)");
++    mayFail(-3);
++    write("ne s'affiche pas");
++} catch (string e) {
++    write("attrapé: {e}");
++}
+ 
+-    write("");
++write("");
+ 
+-    // 2. catch avec nom seul (type string implicite)
+-    try {
+-        write("essai 2: mayFail(0)");
+-        mayFail(0);
+-    } catch (err) {
+-        write("attrapé: {err}");
+-    }
++// 2. catch avec nom seul (type string implicite)
++try {
++    write("essai 2: mayFail(0)");
++    mayFail(0);
++} catch (err) {
++    write("attrapé: {err}");
++}
+ 
+-    write("");
++write("");
+ 
+-    // 3. chemin normal (pas d'exception)
+-    try {
+-        write("essai 3: mayFail(5)");
+-        mayFail(5);
+-        write("OK, pas d'exception");
+-    } catch (string e) {
+-        write("ne devrait pas passer ici: {e}");
+-    }
++// 3. chemin normal (pas d'exception)
++try {
++    write("essai 3: mayFail(5)");
++    mayFail(5);
++    write("OK, pas d'exception");
++} catch (string e) {
++    write("ne devrait pas passer ici: {e}");
++}
+ 
+-    write("");
++write("");
+ 
+-    // 4. throw d'un entier (converti en string)
+-    try {
+-        throw 42;
+-    } catch (string e) {
+-        write("throw int → {e}");
+-    }
++// 4. throw d'un entier (converti en string)
++try {
++    throw 42;
++} catch (string e) {
++    write("throw int → {e}");
++}
+ 
+-    write("");
++write("");
+ 
+-    // 5. imbriqué
++// 5. imbriqué
++try {
+     try {
+-        try {
+-            throw "inner";
+-        } catch (string e) {
+-            write("inner catch: {e}");
+-            throw "rethrow-outer";
+-        }
++        throw "inner";
+     } catch (string e) {
+-        write("outer catch: {e}");
++        write("inner catch: {e}");
++        throw "rethrow-outer";
+     }
+-
+-    write("");
+-    write("Fin exceptions.");
++} catch (string e) {
++    write("outer catch: {e}");
+ }
++
++write("");
++write("Fin exceptions.");
+diff --git a/examples/file/main.nz b/examples/file/main.nz
+index 74cdb20..872ca90 100644
+--- a/examples/file/main.nz
++++ b/examples/file/main.nz
+@@ -1,49 +1,47 @@
+ // file/main.nz – File: text + binary stream (UTF-8 paths)
+ import nz.io;
+ 
+-void main() {
+-    const rakitra = File("soratra.txt");
++const rakitra = File("soratra.txt");
+ 
+-    // 1. Text write (default FileMode.Write overwrites)
+-    rakitra.writeAsString("Salama Tompoko!\nIty dia ohatra rakitra amin'ny NZ.");
+-    write("--- 1. Write (default) ---");
+-    write(rakitra.readAsString());
++// 1. Text write (default FileMode.Write overwrites)
++rakitra.writeAsString("Salama Tompoko!\nIty dia ohatra rakitra amin'ny NZ.");
++write("--- 1. Write (default) ---");
++write(rakitra.readAsString());
+ 
+-    // 2. Explicit Write
+-    rakitra.writeAsString("Manoratra sy mamerina manomboka eo am-piandohana.", FileMode.Write);
+-    write("--- 2. Write ---");
+-    write(rakitra.readAsString());
++// 2. Explicit Write
++rakitra.writeAsString("Manoratra sy mamerina manomboka eo am-piandohana.", FileMode.Write);
++write("--- 2. Write ---");
++write(rakitra.readAsString());
+ 
+-    // 3. Append
+-    rakitra.writeAsString("\nManampy andalana vaovao tsy tapaka.", FileMode.Append);
+-    write("--- 3. Append ---");
+-    if (rakitra.isExists()) {
+-        string votoatiny = rakitra.readAsString();
+-        write(votoatiny);
+-        write("Halavany (octets) : " + toString(votoatiny.length));
+-    }
++// 3. Append
++rakitra.writeAsString("\nManampy andalana vaovao tsy tapaka.", FileMode.Append);
++write("--- 3. Append ---");
++if (rakitra.isExists()) {
++    string votoatiny = rakitra.readAsString();
++    write(votoatiny);
++    write("Halavany (octets) : " + toString(votoatiny.length));
++}
+ 
+-    // 4. Binary stream (int[] of bytes 0..255)
+-    write("--- 4. Binary ---");
+-    File bin = File("sample.bin");
+-    int[] payload = [4Eh, 5Ah, 00h, 01h, 0FFh, 7Fh]; // 'N' 'Z' + raw bytes
+-    bin.writeBytes(payload);
+-    write("size = " + toString(bin.size()));
+-    int[] loaded = bin.readBytes();
+-    write("loaded length = " + toString(loaded.length));
+-    int i = 0;
+-    while (i < loaded.length) {
+-        write("byte[{i}] = " + toString(loaded[i]));
+-        i = i + 1;
+-    }
++// 4. Binary stream (int[] of bytes 0..255)
++write("--- 4. Binary ---");
++File bin = File("sample.bin");
++int[] payload = [4Eh, 5Ah, 00h, 01h, 0FFh, 7Fh]; // 'N' 'Z' + raw bytes
++bin.writeBytes(payload);
++write("size = " + toString(bin.size()));
++int[] loaded = bin.readBytes();
++write("loaded length = " + toString(loaded.length));
++int i = 0;
++while (i < loaded.length) {
++    write("byte[{i}] = " + toString(loaded[i]));
++    i = i + 1;
++}
+ 
+-    // 5. Missing file
+-    write("--- 5. Exceptions ---");
+-    const tsyMisy = File("tsy_misy.txt");
+-    write("isExists = {tsyMisy.isExists()}");
+-    try {
+-        write(tsyMisy.readAsString());
+-    } catch (string e) {
+-        write("Voasambotra : {e}");
+-    }
++// 5. Missing file
++write("--- 5. Exceptions ---");
++const tsyMisy = File("tsy_misy.txt");
++write("isExists = {tsyMisy.isExists()}");
++try {
++    write(tsyMisy.readAsString());
++} catch (string e) {
++    write("Voasambotra : {e}");
+ }
+diff --git a/examples/future/main.nz b/examples/future/main.nz
+index c70c24d..3aed0eb 100644
+--- a/examples/future/main.nz
++++ b/examples/future/main.nz
+@@ -5,13 +5,9 @@ int kajy_mavesatra(int n) {
+     return n * n;
+ }
+ 
+-int main() {
+-    Future<int> valiny = Future<int>(kajy_mavesatra, 5);  // Future<T>  T = int, string, double, bool, ...
++Future<int> valiny = Future<int>(kajy_mavesatra, 5);  // Future<T>  T = int, string, double, bool, ...
+ 
+-    write("Manao zavatra hafa aloha ny main thread...\n");
++write("Manao zavatra hafa aloha ny main thread...\n");
+ 
+-    int vokatra = valiny.get(); // Miandry sy maka ny valin'ny kajy_mavesatra
+-    write("Vokatry ny 5^2 = {vokatra} \n");
+-
+-    return 0;
+-}
++int vokatra = valiny.get(); // Miandry sy maka ny valin'ny kajy_mavesatra
++write("Vokatry ny 5^2 = {vokatra} \n");
+diff --git a/examples/generics/main.nz b/examples/generics/main.nz
+index 8bcfa97..6e7cad1 100644
+--- a/examples/generics/main.nz
++++ b/examples/generics/main.nz
+@@ -2,75 +2,73 @@
+ // Requires monomorphization: specialized methods match concrete T / K / V.
+ import nz.collections;
+ 
+-void main() {
+-    write("========== List<int> ==========");
+-    List<int> scores = List<int>();
+-    scores.add(15);
+-    scores.add(18);
+-    scores.add(12);
+-    scores.push(20);
+-    write("size = {scores.size()}");
+-    write("list = {scores.toString()}");
+-    write("contains 18? {scores.contains(18)}");
+-    write("indexOf 12 = {scores.indexOf(12)}");
+-    scores.set(0, 16);
+-    write("after set(0,16) = {scores.toString()}");
+-    write("pop = {scores.pop()}");
+-    write("firstOrZero = {firstOrZero(scores)}");
++write("========== List<int> ==========");
++List<int> scores = List<int>();
++scores.add(15);
++scores.add(18);
++scores.add(12);
++scores.push(20);
++write("size = {scores.size()}");
++write("list = {scores.toString()}");
++write("contains 18? {scores.contains(18)}");
++write("indexOf 12 = {scores.indexOf(12)}");
++scores.set(0, 16);
++write("after set(0,16) = {scores.toString()}");
++write("pop = {scores.pop()}");
++write("firstOrZero = {firstOrZero(scores)}");
+ 
+-    write("");
+-    write("========== List<string> ==========");
+-    List<string> team = List<string>();
+-    team.add("Aina");
+-    team.add("Heritiana");
+-    team.add("Noé");
+-    write(team.toString());
+-    write("contains Noé? {team.contains(\"Noé\")}");
++write("");
++write("========== List<string> ==========");
++List<string> team = List<string>();
++team.add("Aina");
++team.add("Heritiana");
++team.add("Noé");
++write(team.toString());
++write("contains Noé? {team.contains(\"Noé\")}");
+ 
+-    write("");
+-    write("========== Map<string, int> ==========");
+-    Map<string, int> ages = Map<string, int>();
+-    ages.put("Aina", 18);
+-    ages.put("Heritiana", 25);
+-    ages.put("Noé", 22);
+-    write(ages.toString());
+-    write("Aina = {ages.get(\"Aina\")}");
+-    write("missing = {ages.getOrDefault(\"X\", -1)}");
+-    ages.put("Aina", 19);
+-    ages.remove("Noé");
+-    write("after update/remove = {ages.toString()}");
++write("");
++write("========== Map<string, int> ==========");
++Map<string, int> ages = Map<string, int>();
++ages.put("Aina", 18);
++ages.put("Heritiana", 25);
++ages.put("Noé", 22);
++write(ages.toString());
++write("Aina = {ages.get(\"Aina\")}");
++write("missing = {ages.getOrDefault(\"X\", -1)}");
++ages.put("Aina", 19);
++ages.remove("Noé");
++write("after update/remove = {ages.toString()}");
+ 
+-    write("");
+-    write("========== Map<string, string> ==========");
+-    Map<string, string> cfg = Map<string, string>();
+-    cfg.put("host", "localhost");
+-    cfg.put("port", "8080");
+-    cfg.put("lang", "mg");
+-    write(cfg.toString());
+-    write("lang = {cfg.get(\"lang\")}");
++write("");
++write("========== Map<string, string> ==========");
++Map<string, string> cfg = Map<string, string>();
++cfg.put("host", "localhost");
++cfg.put("port", "8080");
++cfg.put("lang", "mg");
++write(cfg.toString());
++write("lang = {cfg.get(\"lang\")}");
+ 
+-    write("");
+-    write("========== Nested List<List<int>> ==========");
+-    List<List<int>> matrix = List<List<int>>();
+-    List<int> row0 = List<int>();
+-    row0.add(1);
+-    row0.add(2);
+-    row0.add(3);
+-    List<int> row1 = List<int>();
+-    row1.add(4);
+-    row1.add(5);
+-    matrix.add(row0);
+-    matrix.add(row1);
+-    write("rows = {matrix.size()}");
+-    write("row0 = {matrix.get(0).toString()}");
+-    write("row1 size = {matrix.get(1).size()}");
+-    write("matrix[1][0] = {matrix.get(1).get(0)}");
++write("");
++write("========== Nested List<List<int>> ==========");
++List<List<int>> matrix = List<List<int>>();
++List<int> row0 = List<int>();
++row0.add(1);
++row0.add(2);
++row0.add(3);
++List<int> row1 = List<int>();
++row1.add(4);
++row1.add(5);
++matrix.add(row0);
++matrix.add(row1);
++write("rows = {matrix.size()}");
++write("row0 = {matrix.get(0).toString()}");
++write("row1 size = {matrix.get(1).size()}");
++write("matrix[1][0] = {matrix.get(1).get(0)}");
+ 
+-    write("");
+-    write("========== identity<T> ==========");
+-    write("identity(42) = {identity(42)}");
+-    write("identity(\"NZ\") = {identity(\"NZ\")}");
++write("");
++write("========== identity<T> ==========");
++write("identity(42) = {identity(42)}");
++write("identity(\"NZ\") = {identity(\"NZ\")}");
+ 
+-    write("");
+-    write("generics example done");
+-}
++write("");
++write("generics example done");
+diff --git a/examples/hello/main.nz b/examples/hello/main.nz
+index 0f0c4b8..cc7d812 100644
+--- a/examples/hello/main.nz
++++ b/examples/hello/main.nz
+@@ -1,35 +1,33 @@
+ // hello.nz – interpolation + arrays demo
+ // A .nz program always starts from main.nz; this file shows the basics.
+ 
+-void main() {
+-    write("Hello from .nz language!");
++write("Hello from .nz language!");
+ 
+-    int x = 10;
+-    int y = 32;
+-    int sum = x + y;
+-    write(sum);
++int x = 10;
++int y = 32;
++int sum = x + y;
++write(sum);
+ 
+-    // Strings: "..." or '...' are equivalent
+-    string a = "double quotes";
+-    string b = 'single quotes';
+-    write(a);
+-    write(b);
++// Strings: "..." or '...' are equivalent
++string a = "double quotes";
++string b = 'single quotes';
++write(a);
++write(b);
+ 
+-    write("sum = {sum}");
++write("sum = {sum}");
+ 
+-    if (sum > 40) {
+-        write("sum is big");
+-    } else {
+-        write("sum is small");
+-    }
++if (sum > 40) {
++    write("sum is big");
++} else {
++    write("sum is small");
++}
+ 
+-    // Arrays: '{}' is NOT valid.  Declare, then assign [] (empty array)
+-    int[] nums;
+-    nums = [];
+-    nums.push(1);
+-    nums.push(2);
+-    nums.push(3);
+-    write(nums.length);
++// Arrays: '{}' is NOT valid.  Declare, then assign [] (empty array)
++int[] nums;
++nums = [];
++nums.push(1);
++nums.push(2);
++nums.push(3);
++write(nums.length);
+ 
+-    write("Done.");
+-}
++write("Done.");
+diff --git a/examples/http_client/main.nz b/examples/http_client/main.nz
+index 923092d..1207fad 100644
+--- a/examples/http_client/main.nz
++++ b/examples/http_client/main.nz
+@@ -1,27 +1,25 @@
+ // http_client/main.nz – nz.io HttpClient (plain http:// only)
+ import nz.io;
+ 
+-void main() {
+-    HttpClient client = HttpClient("127.0.0.1", 8080);
+-    client.setTimeout(3000);
+-    client.setHeader("Accept", "application/json");
++HttpClient client = HttpClient("127.0.0.1", 8080);
++client.setTimeout(3000);
++client.setHeader("Accept", "application/json");
+ 
+-    HttpResponse res = client.get("/");
+-    if (res.status == 0) {
+-        // transport failure: DNS, connection refused, timeout, malformed reply
+-        write("Request failed: " + client.lastError);
+-        write("Start a server on 127.0.0.1:8080 (e.g. nz.io HttpServer) and retry.");
+-        return;
+-    }
++HttpResponse res = client.get("/");
++if (res.status == 0) {
++    // transport failure: DNS, connection refused, timeout, malformed reply
++    write("Request failed: " + client.lastError);
++    write("Start a server on 127.0.0.1:8080 (e.g. nz.io HttpServer) and retry.");
++    return;
++}
+ 
+-    write("Status: " + toString(res.status) + " " + res.reasonPhrase);
+-    write("Content-Type: " + res.header("Content-Type", "(none)"));
+-    write(res.body);
++write("Status: " + toString(res.status) + " " + res.reasonPhrase);
++write("Content-Type: " + res.header("Content-Type", "(none)"));
++write(res.body);
+ 
+-    HttpResponse created = client.post("/items", "{\"name\":\"nz\"}");
+-    write("POST -> " + toString(created.status));
++HttpResponse created = client.post("/items", "{\"name\":\"nz\"}");
++write("POST -> " + toString(created.status));
+ 
+-    // One-shot request on a full URL
+-    HttpResponse other = HttpClient.fetch("http://127.0.0.1:8080/health");
+-    write("fetch -> " + toString(other.status));
+-}
++// One-shot request on a full URL
++HttpResponse other = HttpClient.fetch("http://127.0.0.1:8080/health");
++write("fetch -> " + toString(other.status));
+diff --git a/examples/import/main.nz b/examples/import/main.nz
+index e58d886..a90c098 100644
+--- a/examples/import/main.nz
++++ b/examples/import/main.nz
+@@ -9,21 +9,19 @@
+ import "lib/mathx.nz";
+ import "lib/animals";
+ 
+-void main() {
+-    // fonctions de lib/mathx.nz
+-    write(square(7));        // 49
+-    write(max(3, 9));        // 9
+-    write(sumTo(10));        // 55
++// fonctions de lib/mathx.nz
++write(square(7));        // 49
++write(max(3, 9));        // 9
++write(sumTo(10));        // 55
+ 
+-    // classes de lib/animals.nz
+-    Dog d = Dog('Rex');
+-    d.speak();
++// classes de lib/animals.nz
++Dog d = Dog('Rex');
++d.speak();
+ 
+-    Cat c = Cat('Mimi');
+-    c.speak();
+-    write(c.power());        // 81
++Cat c = Cat('Mimi');
++c.speak();
++write(c.power());        // 81
+ 
+-    Animal a = c;            // appel dynamique via la classe parente
+-    a.speak();
+-    write("{a.getName()} a {c.lives} vies");
+-}
++Animal a = c;            // appel dynamique via la classe parente
++a.speak();
++write("{a.getName()} a {c.lives} vies");
+diff --git a/examples/interface/main.nz b/examples/interface/main.nz
+index de7ebbc..9582559 100644
+--- a/examples/interface/main.nz
++++ b/examples/interface/main.nz
+@@ -29,12 +29,10 @@ class Square implements Shape {
+     override string name() => "Square";
+ }
+ 
+-void main() {
+-    Shape r = Rect(3.0, 4.0);
+-    Shape s = Square(5.0);
+-
+-    write(r.name());
+-    write(r.area());
+-    write(s.name());
+-    write(s.area());
+-}
++Shape r = Rect(3.0, 4.0);
++Shape s = Square(5.0);
++
++write(r.name());
++write(r.area());
++write(s.name());
++write(s.area());
+diff --git a/examples/json/main.nz b/examples/json/main.nz
+index 9c5064e..684a8d7 100644
+--- a/examples/json/main.nz
++++ b/examples/json/main.nz
+@@ -2,47 +2,45 @@
+ import nz.json;
+ import nz.io;
+ 
+-void main() {
+-    string source = "{\"name\":\"Rakoto\",\"active\":true,\"score\":18.5,\"profile\":{\"city\":\"Antananarivo\",\"level\":2},\"skills\":[\"NZ\",\"JavaScript\",\"JSON\"],\"extra\":null}";
+-
+-    // parse() returns JsonValue, like JavaScript JSON.parse(): any JSON kind.
+-    JsonValue data = JSON.parse(source);
+-    write("type = " + data.type());
+-    write("name = " + data.get("name").asString());
+-    write("active = " + toString(data.get("active").asBool()));
+-    write("score = " + toString(data.get("score").asDouble()));
+-
+-    // Nested dynamic object access.
+-    JsonValue profile = data.get("profile");
+-    write("city = " + profile.get("city").asString());
+-    write("level = " + toString(profile.get("level").asInt()));
+-
+-    // Dynamic array access.
+-    JsonValue skills = data.get("skills");
+-    write("skills count = " + toString(skills.length()));
+-    write("first skill = " + skills.at(0).asString());
+-    write("third skill = " + skills.at(2).asString());
+-    write("extra is null = " + toString(data.get("extra").isNull()));
+-
+-    // stringify validates the value and preserves its JSON representation.
+-    string output = JSON.stringify(data);
+-    write("stringify = " + output);
+-
+-    // Scalar serialization follows JavaScript JSON.stringify conventions.
+-    write(JSON.stringifyString("Hello \"NZ\"\n"));
+-    write(JSON.stringifyInt(42));
+-    write(JSON.stringifyDouble(3.5));
+-    write(JSON.stringifyBool(false));
+-    write(JSON.stringifyNull());
+-
+-    // UTF-8 file save/load.
+-    JSON.save("sample.json", output);
+-    JsonDocument loaded = JSON.load("sample.json");
+-    write("loaded name = " + loaded.getString("name"));
+-
+-    // RFC 8259 syntax checks: invalid numbers, trailing commas and trailing data.
+-    write("valid object = " + toString(JSON.isValid("{\"ok\":true}")));
+-    write("reject leading zero = " + toString(!JSON.isValid("01")));
+-    write("reject trailing comma = " + toString(!JSON.isValid("[1,2,]")));
+-    write("reject trailing data = " + toString(!JSON.isValid("true false")));
+-}
++string source = "{\"name\":\"Rakoto\",\"active\":true,\"score\":18.5,\"profile\":{\"city\":\"Antananarivo\",\"level\":2},\"skills\":[\"NZ\",\"JavaScript\",\"JSON\"],\"extra\":null}";
++
++// parse() returns JsonValue, like JavaScript JSON.parse(): any JSON kind.
++JsonValue data = JSON.parse(source);
++write("type = " + data.type());
++write("name = " + data.get("name").asString());
++write("active = " + toString(data.get("active").asBool()));
++write("score = " + toString(data.get("score").asDouble()));
++
++// Nested dynamic object access.
++JsonValue profile = data.get("profile");
++write("city = " + profile.get("city").asString());
++write("level = " + toString(profile.get("level").asInt()));
++
++// Dynamic array access.
++JsonValue skills = data.get("skills");
++write("skills count = " + toString(skills.length()));
++write("first skill = " + skills.at(0).asString());
++write("third skill = " + skills.at(2).asString());
++write("extra is null = " + toString(data.get("extra").isNull()));
++
++// stringify validates the value and preserves its JSON representation.
++string output = JSON.stringify(data);
++write("stringify = " + output);
++
++// Scalar serialization follows JavaScript JSON.stringify conventions.
++write(JSON.stringifyString("Hello \"NZ\"\n"));
++write(JSON.stringifyInt(42));
++write(JSON.stringifyDouble(3.5));
++write(JSON.stringifyBool(false));
++write(JSON.stringifyNull());
++
++// UTF-8 file save/load.
++JSON.save("sample.json", output);
++JsonDocument loaded = JSON.load("sample.json");
++write("loaded name = " + loaded.getString("name"));
++
++// RFC 8259 syntax checks: invalid numbers, trailing commas and trailing data.
++write("valid object = " + toString(JSON.isValid("{\"ok\":true}")));
++write("reject leading zero = " + toString(!JSON.isValid("01")));
++write("reject trailing comma = " + toString(!JSON.isValid("[1,2,]")));
++write("reject trailing data = " + toString(!JSON.isValid("true false")));
+diff --git a/examples/lock/main.nz b/examples/lock/main.nz
+index 0379c98..a14daca 100644
+--- a/examples/lock/main.nz
++++ b/examples/lock/main.nz
+@@ -11,15 +11,13 @@ void hampitombo(int inona_moa) {
+     }
+ }
+ 
+-void main() {
+-    Thread t1 = Thread(hampitombo, 10000);
+-    Thread t2 = Thread(hampitombo, 10000);
++Thread t1 = Thread(hampitombo, 10000);
++Thread t2 = Thread(hampitombo, 10000);
+ 
+-    t1.start();
+-    t2.start();
++t1.start();
++t2.start();
+ 
+-    t1.wait();
+-    t2.wait();
++t1.wait();
++t2.wait();
+ 
+-    write("Vokatra marina: {kaonty}"); // 20000
+-}
++write("Vokatra marina: {kaonty}"); // 20000
+diff --git a/examples/loops/main.nz b/examples/loops/main.nz
+index ecdb1e6..159e539 100644
+--- a/examples/loops/main.nz
++++ b/examples/loops/main.nz
+@@ -1,46 +1,44 @@
+ // loops/main.nz – for, while, do-while, for-each
+ 
+-void main() {
+-    // Classic C-style for
+-    for (int i = 0; i < 5; i++) {
+-        write("i = {i}");
+-    }
++// Classic C-style for
++for (int i = 0; i < 5; i++) {
++    write("i = {i}");
++}
+ 
+-    // while
+-    int n = 3;
+-    while (n > 0) {
+-        write("n = {n}");
+-        n = n - 1;
+-    }
++// while
++int n = 3;
++while (n > 0) {
++    write("n = {n}");
++    n = n - 1;
++}
+ 
+-    // do-while (runs at least once)
+-    int k = 0;
+-    do {
+-        write("k = {k}");
+-        k++;
+-    } while (k < 3);
++// do-while (runs at least once)
++int k = 0;
++do {
++    write("k = {k}");
++    k++;
++} while (k < 3);
+ 
+-    // Indexed walk of an array
+-    int[] nums;
+-    nums = [];
+-    nums.push(4);
+-    nums.push(5);
+-    nums.push(6);
+-    int sum = 0;
+-    for (int j = 0; j < nums.length; j++) {
+-        sum = sum + nums[j];
+-    }
+-    write("sum = {sum}");
++// Indexed walk of an array
++int[] nums;
++nums = [];
++nums.push(4);
++nums.push(5);
++nums.push(6);
++int sum = 0;
++for (int j = 0; j < nums.length; j++) {
++    sum = sum + nums[j];
++}
++write("sum = {sum}");
+ 
+-    // Enhanced for-each (Java / JS style)
+-    // for (Type name : collection) body
+-    int[] array = [0, 1, 2, 3, 4, 5];
+-    for (int b : array) {
+-        write("value: {b}");
+-    }
++// Enhanced for-each (Java / JS style)
++// for (Type name : collection) body
++int[] array = [0, 1, 2, 3, 4, 5];
++for (int b : array) {
++    write("value: {b}");
++}
+ 
+-    string[] names = ["Rakoto", "Rasoa", "Rivo"];
+-    for (string name : names) {
+-        write("name: {name}");
+-    }
++string[] names = ["Rakoto", "Rasoa", "Rivo"];
++for (string name : names) {
++    write("name: {name}");
+ }
+diff --git a/examples/main_exit_args/main.nz b/examples/main_exit_args/main.nz
+index 4a28218..57d7adc 100644
+--- a/examples/main_exit_args/main.nz
++++ b/examples/main_exit_args/main.nz
+@@ -1,18 +1,23 @@
+-// Demo: int main(string[] args) + exit()
++// Demo: command line arguments + exit code.
++// A .nz program has no main(): the statements of main.nz are the program.
++// System.args() (nz.system) gives the command line (args[0] = program name) and
++// exit(code) ends the program with an exit code.
+ import nz.system;
+ 
+-int main(string[] args) {
+-    write("argc = {args.length}");
+-    for (int i = 0; i < args.length; i = i + 1) {
+-        write("  args[{i}] = {args[i]}");
+-    }
++string[] args = System.args();
+ 
+-    if (args.length < 2) {
+-        write("Usage: provide at least one argument");
+-        exit(EXIT_FAILURE);
+-    }
++write("argc = {args.length}");
++for (int i = 0; i < args.length; i = i + 1) {
++    write("  args[{i}] = {args[i]}");
++}
+ 
+-    write("First user arg: {args[1]}");
+-    write("OK – exiting with EXIT_SUCCESS");
+-    return EXIT_SUCCESS;
++if (args.length < 2) {
++    // Nothing to do without an argument: this is not an error (the CI runs the example without any).
++    // Use exit(EXIT_FAILURE) for a real failure.
++    write("Usage: provide at least one argument");
++    exit(EXIT_SUCCESS);
+ }
++
++write("First user arg: {args[1]}");
++write("OK – exiting with EXIT_SUCCESS");
++exit(EXIT_SUCCESS);
+diff --git a/examples/math_demo/main.nz b/examples/math_demo/main.nz
+index c4fb213..954c01f 100644
+--- a/examples/math_demo/main.nz
++++ b/examples/math_demo/main.nz
+@@ -3,25 +3,23 @@
+ 
+ import nz.math;
+ 
+-void main() {
+-    write("=== Math lib (import nz.math) ===");
++write("=== Math lib (import nz.math) ===");
+ 
+-    write("--- constantes ---");
+-    write("pi = {Math.pi()}");
+-    write("e  = {Math.e()}");
++write("--- constantes ---");
++write("pi = {Math.pi()}");
++write("e  = {Math.e()}");
+ 
+-    write("--- sin / cos / tan ---");
+-    write("sin(pi/2)  = {Math.sin(Math.pi() / 2.0)}");
+-    write("cos(0)     = {Math.cos(0.0)}");
+-    write("tan(pi/4)  = {Math.tan(Math.pi() / 4.0)}");
++write("--- sin / cos / tan ---");
++write("sin(pi/2)  = {Math.sin(Math.pi() / 2.0)}");
++write("cos(0)     = {Math.cos(0.0)}");
++write("tan(pi/4)  = {Math.tan(Math.pi() / 4.0)}");
+ 
+-    write("--- sqrt / pow ---");
+-    write("sqrt(2)    = {Math.sqrt(2.0)}");
+-    write("pow(2,10)  = {Math.pow(2.0, 10.0)}");
++write("--- sqrt / pow ---");
++write("sqrt(2)    = {Math.sqrt(2.0)}");
++write("pow(2,10)  = {Math.pow(2.0, 10.0)}");
+ 
+-    write("--- exp / ln ---");
+-    write("exp(1)     = {Math.exp(1.0)}");
+-    write("ln(e)      = {Math.ln(Math.e())}");
++write("--- exp / ln ---");
++write("exp(1)     = {Math.exp(1.0)}");
++write("ln(e)      = {Math.ln(Math.e())}");
+ 
+-    write("Demo Math terminée.");
+-}
++write("Demo Math terminée.");
+diff --git a/examples/nullable/main.nz b/examples/nullable/main.nz
+index 5b2d40f..da09d2a 100644
+--- a/examples/nullable/main.nz
++++ b/examples/nullable/main.nz
+@@ -3,56 +3,54 @@ class Olona {
+     public string anarana;
+ }
+ 
+-void main() {
+-    int a;
+-    double x = null;
+-    bool b;
+-    string s;
+-    write(a);
+-    write("x={x} b={b} s={s}");
+-    write(a == null);
+-    write(x != null);
+-
+-    Olona o = Olona();
+-    write("taona={o.taona} anarana={o.anarana}");
+-
+-    a = 5;
++int a;
++double x = null;
++bool b;
++string s;
++write(a);
++write("x={x} b={b} s={s}");
++write(a == null);
++write(x != null);
++
++Olona o = Olona();
++write("taona={o.taona} anarana={o.anarana}");
++
++a = 5;
++write(a + 1);
++a = null;
++
++try {
+     write(a + 1);
+-    a = null;
+-
+-    try {
+-        write(a + 1);
+-    } catch (string e) {
+-        write(e);
+-    }
+-
+-    // add / pop
+-    int[] nums = [1, 2];
+-    nums.add(3);
+-    nums.add(null);
+-    write("pop={nums.pop()} pop={nums.pop()} length={nums.length}");
+-
+-    string[] anarana = [];
+-    anarana.add("Rabe");
+-    anarana.add(null);
+-    write("{anarana.pop()} {anarana.pop()}");
+-
+-    double[] vidiny = [1.5];
+-    vidiny.add(2.25);
+-    write("{vidiny[0] + vidiny.pop()}");
+-
+-    bool[] marina = [true];
+-    marina.add(false);
+-    write("{marina.pop()} {marina[0]}");
+-
+-    Olona[] vondrona = [];
+-    o.taona = 30;
+-    vondrona.add(o);
+-    write("{vondrona.pop().taona}");
+-
+-    try {
+-        int n = nums.pop() + nums.pop() + nums.pop() + nums.pop();
+-    } catch (string e) {
+-        write(e);
+-    }
++} catch (string e) {
++    write(e);
++}
++
++// add / pop
++int[] nums = [1, 2];
++nums.add(3);
++nums.add(null);
++write("pop={nums.pop()} pop={nums.pop()} length={nums.length}");
++
++string[] anarana = [];
++anarana.add("Rabe");
++anarana.add(null);
++write("{anarana.pop()} {anarana.pop()}");
++
++double[] vidiny = [1.5];
++vidiny.add(2.25);
++write("{vidiny[0] + vidiny.pop()}");
++
++bool[] marina = [true];
++marina.add(false);
++write("{marina.pop()} {marina[0]}");
++
++Olona[] vondrona = [];
++o.taona = 30;
++vondrona.add(o);
++write("{vondrona.pop().taona}");
++
++try {
++    int n = nums.pop() + nums.pop() + nums.pop() + nums.pop();
++} catch (string e) {
++    write(e);
+ }
+diff --git a/examples/numbers/main.nz b/examples/numbers/main.nz
+index c249790..72890f3 100644
+--- a/examples/numbers/main.nz
++++ b/examples/numbers/main.nz
+@@ -3,19 +3,17 @@
+ //   bin = 0101b
+ //   oct = 765o   (suffix letter after the digits: b = binary, o = octal, h = hexadecimal)
+ 
+-void main() {
+-    int h = 0FFFh;
+-    int b = 0101b;
+-    int o = 765o;
+-    int d = 42;
++int h = 0FFFh;
++int b = 0101b;
++int o = 765o;
++int d = 42;
+ 
+-    write("hex 0FFFh  = {h}");      // 4095
+-    write("bin 0101b = {b}");      // 5
+-    write("oct 765o  = {o}");      // 501
+-    write("dec 42     = {d}");
++write("hex 0FFFh  = {h}");      // 4095
++write("bin 0101b = {b}");      // 5
++write("oct 765o  = {o}");      // 501
++write("dec 42     = {d}");
+ 
+-    // mix in expressions
+-    write("10h + 10b + 10o = {10h + 10b + 10o}");  // 16 + 2 + 8 = 26
+-    write("0FFh = {0FFh}");
+-    write("11111111b = {11111111b}");  // 255
+-}
++// mix in expressions
++write("10h + 10b + 10o = {10h + 10b + 10o}");  // 16 + 2 + 8 = 26
++write("0FFh = {0FFh}");
++write("11111111b = {11111111b}");  // 255
+diff --git a/examples/regex/main.nz b/examples/regex/main.nz
+index ff9b6c5..1c79426 100644
+--- a/examples/regex/main.nz
++++ b/examples/regex/main.nz
+@@ -1,26 +1,24 @@
+ // regex/main.nz — basic Regex (* ? .)
+ import nz.system;
+ 
+-void main() {
+-    write("=== Regex basic ===");
++write("=== Regex basic ===");
+ 
+-    Regex re1 = Regex("hello");
+-    write("matches 'hello'? {re1.matches(\"hello\")}");
+-    write("matches 'hello world'? {re1.matches(\"hello world\")}");
++Regex re1 = Regex("hello");
++write("matches 'hello'? {re1.matches(\"hello\")}");
++write("matches 'hello world'? {re1.matches(\"hello world\")}");
+ 
+-    Regex re2 = Regex("a*b");
+-    write("a*b matches 'aaab'? {re2.matches(\"aaab\")}");
+-    write("a*b matches 'b'? {re2.matches(\"b\")}");
+-    write("a*b matches 'acb'? {re2.matches(\"acb\")}");
++Regex re2 = Regex("a*b");
++write("a*b matches 'aaab'? {re2.matches(\"aaab\")}");
++write("a*b matches 'b'? {re2.matches(\"b\")}");
++write("a*b matches 'acb'? {re2.matches(\"acb\")}");
+ 
+-    Regex re3 = Regex("file.?.txt");
+-    write("file.?.txt matches 'file1.txt'? {re3.matches(\"file1.txt\")}");
+-    write("file.?.txt matches 'file12.txt'? {re3.matches(\"file12.txt\")}");
++Regex re3 = Regex("file.?.txt");
++write("file.?.txt matches 'file1.txt'? {re3.matches(\"file1.txt\")}");
++write("file.?.txt matches 'file12.txt'? {re3.matches(\"file12.txt\")}");
+ 
+-    Regex re4 = Regex("*.nz");
+-    write("*.nz find in 'main.nz'? {re4.find(\"main.nz\")}");
+-    write("*.nz matches 'main.nz'? {re4.matches(\"main.nz\")}");
++Regex re4 = Regex("*.nz");
++write("*.nz find in 'main.nz'? {re4.find(\"main.nz\")}");
++write("*.nz matches 'main.nz'? {re4.matches(\"main.nz\")}");
+ 
+-    write("");
+-    write("regex example done");
+-}
++write("");
++write("regex example done");
+diff --git a/examples/security/main.nz b/examples/security/main.nz
+index fab7e11..2437af9 100644
+--- a/examples/security/main.nz
++++ b/examples/security/main.nz
+@@ -3,17 +3,15 @@
+ // Cipher is educational (AES-inspired structure) — NOT real AES.
+ import nz.security;
+ 
+-void main() {
+-    string message = "NZ compiler";
+-    write("checksum = " + Hash.checksum(message));
+-    write("same text = " + toString(Hash.equals(message, "NZ compiler")));
+-    write("deterministic sample = " + SecureToken.generateDeterministic(12));
++string message = "NZ compiler";
++write("checksum = " + Hash.checksum(message));
++write("same text = " + toString(Hash.equals(message, "NZ compiler")));
++write("deterministic sample = " + SecureToken.generateDeterministic(12));
+ 
+-    string key = "secret-key";
+-    string plain = "Salama Tompoko";
+-    string cipher = Cipher.encrypt(plain, key);
+-    write("cipher hex = " + cipher);
+-    string recovered = Cipher.decrypt(cipher, key);
+-    write("recovered = " + recovered);
+-    write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));
+-}
++string key = "secret-key";
++string plain = "Salama Tompoko";
++string cipher = Cipher.encrypt(plain, key);
++write("cipher hex = " + cipher);
++string recovered = Cipher.decrypt(cipher, key);
++write("recovered = " + recovered);
++write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));
+diff --git a/examples/showcase/main.nz b/examples/showcase/main.nz
+index 22af1b2..1cf0208 100644
+--- a/examples/showcase/main.nz
++++ b/examples/showcase/main.nz
+@@ -121,17 +121,15 @@ void demoMath() {
+     write("  randomRange(1,6) = {Math.randomRange(1, 6)}");
+ }
+ 
+-void main() {
+-    write("===== SHOWCASE .nz =====");
+-    write("");
++write("===== SHOWCASE .nz =====");
++write("");
+ 
+-    demoBreakContinue();
+-    demoExceptions();
+-    demoStrings();
+-    demoParseFormat();
+-    demoArrays();
+-    demoMath();
++demoBreakContinue();
++demoExceptions();
++demoStrings();
++demoParseFormat();
++demoArrays();
++demoMath();
+ 
+-    write("");
+-    write("===== FIN =====");
+-}
++write("");
++write("===== FIN =====");
+diff --git a/examples/strings/main.nz b/examples/strings/main.nz
+index 42c9030..387bf59 100644
+--- a/examples/strings/main.nz
++++ b/examples/strings/main.nz
+@@ -1,50 +1,48 @@
+ // strings/main.nz – méthodes string / parseInt / parseDouble / toHexString …
+ 
+-void main() {
+-    write("=== String methods ===");
+-    string s = "Hello World";
+-
+-    write("s = {s}");
+-    write("length = {s.length}");
+-    write("startsWith Hello? {s.startsWith(\"Hello\")}");
+-    write("endsWith World? {s.endsWith(\"World\")}");
+-    write("substring(6) = {s.substring(6)}");
+-    write("substring(0,5) = {s.substring(0, 5)}");
+-    write("indexOf World = {s.indexOf(\"World\")}");
+-    write("indexOf xyz = {s.indexOf(\"xyz\")}");
+-    write("lastIndexOf l = {s.lastIndexOf(\"l\")}");
+-    write("toLowerCase = {s.toLowerCase()}");
+-    write("toUpperCase = {s.toUpperCase()}");
+-
+-    write("");
+-    write("=== toString / parse ===");
+-    write(toString(42));
+-    write(toString(3.14));
+-    write(toString(true));
+-
+-    write("");
+-    write("=== toString(int, Base) ===");
+-    write(toString(9873));              // 9873 (base 10 par défaut)
+-    write(toString(10, Base.Bin));      // 1010
+-    write(toString(742, Base.Oct));     // 1346
+-    write(toString(61562, Base.Hex));   // F07A
+-    write(toString(9873, Base.Dec));    // 9873
+-    write(toString(-10, Base.Bin));     // -1010
+-
+-    int n = parseInt("12345");
+-    write("parseInt = {n}");
+-    write("Int.parseInt = {Int.parseInt(\"99\")}");
+-
+-    double d = parseDouble("3.14159");
+-    write("parseDouble = {d}");
+-    write("Double.parseDouble = {Double.parseDouble(\"2.5\")}");
+-
+-    write("");
+-    write("=== radix strings ===");
+-    write("toBinaryString(42) = {Int.toBinaryString(42)}");
+-    write("toHexString(255)   = {Int.toHexString(255)}");
+-    write("toOctalString(64)  = {Int.toOctalString(64)}");
+-
+-    write("");
+-    write("Done.");
+-}
++write("=== String methods ===");
++string s = "Hello World";
++
++write("s = {s}");
++write("length = {s.length}");
++write("startsWith Hello? {s.startsWith(\"Hello\")}");
++write("endsWith World? {s.endsWith(\"World\")}");
++write("substring(6) = {s.substring(6)}");
++write("substring(0,5) = {s.substring(0, 5)}");
++write("indexOf World = {s.indexOf(\"World\")}");
++write("indexOf xyz = {s.indexOf(\"xyz\")}");
++write("lastIndexOf l = {s.lastIndexOf(\"l\")}");
++write("toLowerCase = {s.toLowerCase()}");
++write("toUpperCase = {s.toUpperCase()}");
++
++write("");
++write("=== toString / parse ===");
++write(toString(42));
++write(toString(3.14));
++write(toString(true));
++
++write("");
++write("=== toString(int, Base) ===");
++write(toString(9873));              // 9873 (base 10 par défaut)
++write(toString(10, Base.Bin));      // 1010
++write(toString(742, Base.Oct));     // 1346
++write(toString(61562, Base.Hex));   // F07A
++write(toString(9873, Base.Dec));    // 9873
++write(toString(-10, Base.Bin));     // -1010
++
++int n = parseInt("12345");
++write("parseInt = {n}");
++write("Int.parseInt = {Int.parseInt(\"99\")}");
++
++double d = parseDouble("3.14159");
++write("parseDouble = {d}");
++write("Double.parseDouble = {Double.parseDouble(\"2.5\")}");
++
++write("");
++write("=== radix strings ===");
++write("toBinaryString(42) = {Int.toBinaryString(42)}");
++write("toHexString(255)   = {Int.toHexString(255)}");
++write("toOctalString(64)  = {Int.toOctalString(64)}");
++
++write("");
++write("Done.");
+diff --git a/examples/strings_extra/main.nz b/examples/strings_extra/main.nz
+index 8b435fd..c597845 100644
+--- a/examples/strings_extra/main.nz
++++ b/examples/strings_extra/main.nz
+@@ -1,32 +1,31 @@
+ // strings_extra/main.nz — new string methods: split, replace, contains, pad, repeat...
+-void main() {
+-    write("=== New String methods ===");
+-    string s = "  Hello NZ World  ";
+ 
+-    write("original = [{s}]");
+-    write("trim = [{s.trim()}]");
+-    write("contains 'NZ'? {s.contains(\"NZ\")}");
+-    write("contains 'xyz'? {s.contains(\"xyz\")}");
++write("=== New String methods ===");
++string s = "  Hello NZ World  ";
+ 
+-    string r1 = s.replace("World", "Universe");
+-    write("replace World→Universe = [{r1}]");
++write("original = [{s}]");
++write("trim = [{s.trim()}]");
++write("contains 'NZ'? {s.contains(\"NZ\")}");
++write("contains 'xyz'? {s.contains(\"xyz\")}");
+ 
+-    string multi = "aa-bb-aa-cc-aa";
+-    write("replaceAll aa→XX = [{multi.replaceAll(\"aa\", \"XX\")}]");
++string r1 = s.replace("World", "Universe");
++write("replace World→Universe = [{r1}]");
+ 
+-    string csv = "vary,tsaramaso,saosisy,hena";
+-    string[] parts = csv.split(",");
+-    write("split length = {parts.length}");
+-    for (string p : parts) {
+-        write("  part: [{p}]");
+-    }
++string multi = "aa-bb-aa-cc-aa";
++write("replaceAll aa→XX = [{multi.replaceAll(\"aa\", \"XX\")}]");
+ 
+-    string name = "aina";
+-    write("padLeft 8 = [{name.padLeft(8)}]");
+-    write("padLeft 8 with * = [{name.padLeft(8, \"*\")}]");
+-    write("padRight 8 with - = [{name.padRight(8, \"-\")}]");
+-    write("repeat 3 = [{name.repeat(3)}]");
+-
+-    write("");
+-    write("Done.");
++string csv = "vary,tsaramaso,saosisy,hena";
++string[] parts = csv.split(",");
++write("split length = {parts.length}");
++for (string p : parts) {
++    write("  part: [{p}]");
+ }
++
++string name = "aina";
++write("padLeft 8 = [{name.padLeft(8)}]");
++write("padLeft 8 with * = [{name.padLeft(8, \"*\")}]");
++write("padRight 8 with - = [{name.padRight(8, \"-\")}]");
++write("repeat 3 = [{name.repeat(3)}]");
++
++write("");
++write("Done.");
+diff --git a/examples/struct/main.nz b/examples/struct/main.nz
+index bfe77fa..2bcf771 100644
+--- a/examples/struct/main.nz
++++ b/examples/struct/main.nz
+@@ -11,17 +11,15 @@ struct User {
+     int[] scores;
+ }
+ 
+-void main() {
+-    Point p = Point();
+-    p.x = 3;
+-    p.y = 4;
+-    write("p = ({p.x}, {p.y})");
++Point p = Point();
++p.x = 3;
++p.y = 4;
++write("p = ({p.x}, {p.y})");
+ 
+-    User u = User();
+-    u.name = 'Rakoto';
+-    u.scores = [];
+-    u.scores.push(15);
+-    u.scores.push(18);
+-    write(u.name);
+-    write(u.scores.length);
+-}
++User u = User();
++u.name = 'Rakoto';
++u.scores = [];
++u.scores.push(15);
++u.scores.push(18);
++write(u.name);
++write(u.scores.length);
+diff --git a/examples/threads/main.nz b/examples/threads/main.nz
+index 84cc43c..87d8fc3 100644
+--- a/examples/threads/main.nz
++++ b/examples/threads/main.nz
+@@ -7,17 +7,15 @@ void asa_faha_iray(int isa) {
+     }
+ }
+ 
+-void main() {
+-    Thread t1 = Thread(asa_faha_iray, 1);
+-    Thread t2 = Thread(asa_faha_iray, 2);
++Thread t1 = Thread(asa_faha_iray, 1);
++Thread t2 = Thread(asa_faha_iray, 2);
+ 
+-    t1.start();
+-    t2.start();
+-    write("t1 mbola mandeha: {t1.isAlive()}");
++t1.start();
++t2.start();
++write("t1 mbola mandeha: {t1.isAlive()}");
+ 
+-    t1.wait();
+-    t2.wait();
++t1.wait();
++t2.wait();
+ 
+-    write("t1 mbola mandeha: {t1.isAlive()}");
+-    write("Vita daholo ny asa rehetra!");
+-}
++write("t1 mbola mandeha: {t1.isAlive()}");
++write("Vita daholo ny asa rehetra!");
+diff --git a/examples/visibility/main.nz b/examples/visibility/main.nz
+index db1c9e2..1f12c9a 100644
+--- a/examples/visibility/main.nz
++++ b/examples/visibility/main.nz
+@@ -26,8 +26,6 @@ class BankAccount {
+     }
+ }
+ 
+-void main() {
+-    BankAccount a = BankAccount("Heritiana");
+-    a.deposit(100.5);
+-    write("balance = {a.getBalance()}");
+-}
++BankAccount a = BankAccount("Heritiana");
++a.deposit(100.5);
++write("balance = {a.getBalance()}");
+diff --git a/examples/xml/main.nz b/examples/xml/main.nz
+index f2fed60..b99e5b6 100644
+--- a/examples/xml/main.nz
++++ b/examples/xml/main.nz
+@@ -2,34 +2,32 @@
+ import nz.xml;
+ import nz.io;
+ 
+-void main() {
+-    // Build a nested document
+-    XmlNode root = XmlNode("library");
+-    root.addTextChild("title", "Boky NZ");
++// Build a nested document
++XmlNode root = XmlNode("library");
++root.addTextChild("title", "Boky NZ");
+ 
+-    XmlNode book1 = XmlNode("book");
+-    book1.addTextChild("author", "Rakoto");
+-    book1.addTextChild("year", "2026");
+-    book1.text = "Intro <NZ> & friends";
+-    root.addChild(book1);
++XmlNode book1 = XmlNode("book");
++book1.addTextChild("author", "Rakoto");
++book1.addTextChild("year", "2026");
++book1.text = "Intro <NZ> & friends";
++root.addChild(book1);
+ 
+-    XmlNode book2 = XmlNode("book");
+-    book2.addTextChild("author", "Rasoa");
+-    book2.addTextChild("year", "2025");
+-    root.addChild(book2);
++XmlNode book2 = XmlNode("book");
++book2.addTextChild("author", "Rasoa");
++book2.addTextChild("year", "2025");
++root.addChild(book2);
+ 
+-    XmlDocument document = XmlDocument(root);
+-    string xmlText = document.toString();
+-    write(xmlText);
++XmlDocument document = XmlDocument(root);
++string xmlText = document.toString();
++write(xmlText);
+ 
+-    document.save("sample_nested.xml");
++document.save("sample_nested.xml");
+ 
+-    XmlDocument loaded = Xml.load("sample_nested.xml");
+-    write("root = " + loaded.root.name);
+-    write("child count = " + toString(loaded.root.childCount()));
+-    write("title = " + loaded.root.findChild("title").text);
++XmlDocument loaded = Xml.load("sample_nested.xml");
++write("root = " + loaded.root.name);
++write("child count = " + toString(loaded.root.childCount()));
++write("title = " + loaded.root.findChild("title").text);
+ 
+-    XmlNode firstBook = loaded.root.childAt(1);
+-    write("first book author = " + firstBook.findChild("author").text);
+-    write("first book text = " + firstBook.text);
+-}
++XmlNode firstBook = loaded.root.childAt(1);
++write("first book author = " + firstBook.findChild("author").text);
++write("first book text = " + firstBook.text);
+diff --git a/include/AST.hpp b/include/AST.hpp
+index 58e929b..acd2f0c 100644
+--- a/include/AST.hpp
++++ b/include/AST.hpp
+@@ -160,7 +160,8 @@ struct MapLiteralExpr : Expr {
+ // ------------------------------------------------------------
+ enum class StmtKind {
+     Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Break, Continue,
+-    Try, Throw, Empty
++    Try, Throw, Empty,
++    GlobalInit      // marker (entry file only): run the initializer of a top-level variable here
+ };
+ 
+ struct Stmt {
+@@ -187,11 +188,20 @@ struct VarDeclStmt : Stmt {
+     Type type;
+     std::string name;
+     ExprPtr initializer;            // may be null
++    // Top-level variable of the entry file (main.nz): its initializer is NOT run before the program
++    // starts but at the position of its GlobalInitStmt, so top-level code runs in source order.
++    bool initInPlace = false;
+     VarDeclStmt(Token loc, bool c, Type t, std::string n, ExprPtr init)
+         : Stmt(StmtKind::VarDecl, std::move(loc)), isConst(c), type(std::move(t)),
+           name(std::move(n)), initializer(std::move(init)) {}
+ };
+ 
++// Position of a top-level variable's initialization inside the program body (see VarDeclStmt::initInPlace).
++struct GlobalInitStmt : Stmt {
++    VarDeclStmt* var;               // not owned: belongs to the GlobalDecl
++    GlobalInitStmt(Token loc, VarDeclStmt* v) : Stmt(StmtKind::GlobalInit, std::move(loc)), var(v) {}
++};
++
+ struct IfStmt : Stmt {
+     ExprPtr condition;
+     StmtPtr thenBranch;
+diff --git a/include/Codegen.hpp b/include/Codegen.hpp
+index d717390..38db1c1 100644
+--- a/include/Codegen.hpp
++++ b/include/Codegen.hpp
+@@ -209,6 +209,7 @@ private:
+     void genCtorWrapper(ClassInfo& ci);
+     void genFunction(FunctionDecl* fn);
+     void genMain(FunctionDecl* mainFn);
++    void genGlobalInit(VarDeclStmt* g);
+ 
+     // Statements
+     void genStmt(Stmt* s);
+diff --git a/include/Parser.hpp b/include/Parser.hpp
+index 12ea044..6cca6ce 100644
+--- a/include/Parser.hpp
++++ b/include/Parser.hpp
+@@ -32,6 +32,8 @@ public:
+     ExprPtr parseExpression();
+     bool atEnd() const { return current_.type == TokenType::Eof; }
+     StmtPtr parseStatement();
++    bool startsDeclaration();          // Ident-led: `Type name`, `Type[] name`, `Generic<T> name`
++    bool isTopLevelStatementStart();   // top level: statement of the program (not a declaration)
+ 
+ private:
+     Lexer& lexer_;
+diff --git a/lib/nz/system.nz b/lib/nz/system.nz
+index 08e29e5..5fd775e 100644
+--- a/lib/nz/system.nz
++++ b/lib/nz/system.nz
+@@ -309,3 +309,16 @@ const int EXIT_FAILURE = 1;
+ void exit(int code) {
+     nzExit(code);
+ }
++
++// ---------------------------------------------------------------------------
++// System (nz.system): command line of the program
++// ---------------------------------------------------------------------------
++
++/// A .nz program has no main(string[] args): the statements of main.nz are the program.
++/// System.args() gives the command line: args[0] is the program name, then the arguments.
++///     string[] argv = System.args();
++class System {
++    static string[] args() {
++        return nzArgs();
++    }
++}
+diff --git a/nz-project-report.txt b/nz-project-report.txt
+new file mode 100644
+index 0000000..89e48ff
+--- /dev/null
++++ b/nz-project-report.txt
+@@ -0,0 +1,3 @@
++NZ project report
++Tasks created: 3
++{"application":"NZ Tasks","version":1,"active":true}
+\ No newline at end of file
+diff --git a/runtime/nz_runtime.c b/runtime/nz_runtime.c
+index f92ffd3..8fd25ba 100644
+--- a/runtime/nz_runtime.c
++++ b/runtime/nz_runtime.c
+@@ -925,7 +925,7 @@ void nz_exit(int32_t code) {
+     exit((int)code);
+ }
+ 
+-/* Build a string[] from C main's argc/argv (for NZ main(string[] args)). */
++/* Build a string[] from C main's argc/argv (see nz_set_args / nz_args below). */
+ NzStrArray* nz_args_from_argv(int argc, char** argv) {
+     NzStrArray* a = nz_str_array_new();
+     if (!a) return NULL;
+@@ -935,6 +935,19 @@ NzStrArray* nz_args_from_argv(int argc, char** argv) {
+     return a;
+ }
+ 
++/* Command line of the program (System.args() in nz.system): the first element is the program name. */
++static int    nz_saved_argc = 0;
++static char** nz_saved_argv = NULL;
++
++void nz_set_args(int argc, char** argv) {
++    nz_saved_argc = argc;
++    nz_saved_argv = argv;
++}
++
++NzStrArray* nz_args(void) {
++    return nz_args_from_argv(nz_saved_argc, nz_saved_argv);
++}
++
+ /* ---- Future<T>: a thread that returns a value (nz.system) ----
+    The result travels as a 64-bit slot (int, bool, double bits or a pointer). */
+ typedef struct {
+diff --git a/runtime/nz_runtime.h b/runtime/nz_runtime.h
+index 437d04c..7acf1c7 100644
+--- a/runtime/nz_runtime.h
++++ b/runtime/nz_runtime.h
+@@ -132,6 +132,8 @@ int32_t     nz_proc_current_pid(void);
+ /* ---- Process exit & command-line args (nz.system) ---- */
+ void        nz_exit(int32_t code);
+ NzStrArray* nz_args_from_argv(int argc, char** argv);
++void        nz_set_args(int argc, char** argv);   /* called by the generated main */
++NzStrArray* nz_args(void);                        /* System.args() */
+ 
+ /* ---- HTTP socket transport (nz.io.HttpServer / HttpClient) ---- */
+ int32_t     nz_http_listen(const char* host, int32_t port);
+diff --git a/runtime/nz_runtime_sys.c b/runtime/nz_runtime_sys.c
+index 4d96cbc..80199c2 100644
+--- a/runtime/nz_runtime_sys.c
++++ b/runtime/nz_runtime_sys.c
+@@ -150,7 +150,7 @@ void nz_exit(int32_t code) {
+     exit((int)code);
+ }
+ 
+-/* Build a string[] from C main's argc/argv (for NZ main(string[] args)). */
++/* Build a string[] from C main's argc/argv (see nz_set_args / nz_args below). */
+ NzStrArray* nz_args_from_argv(int argc, char** argv) {
+     NzStrArray* a = nz_str_array_new();
+     if (!a) return NULL;
+@@ -160,6 +160,19 @@ NzStrArray* nz_args_from_argv(int argc, char** argv) {
+     return a;
+ }
+ 
++/* Command line of the program (System.args() in nz.system): the first element is the program name. */
++static int    nz_saved_argc = 0;
++static char** nz_saved_argv = NULL;
++
++void nz_set_args(int argc, char** argv) {
++    nz_saved_argc = argc;
++    nz_saved_argv = argv;
++}
++
++NzStrArray* nz_args(void) {
++    return nz_args_from_argv(nz_saved_argc, nz_saved_argv);
++}
++
+ /* ---- Future<T>: a thread that returns a value (nz.system) ----
+    The result travels as a 64-bit slot (int, bool, double bits or a pointer). */
+ typedef struct {
+diff --git a/sample.bin b/sample.bin
+new file mode 100644
+index 0000000..01c891f
+Binary files /dev/null and b/sample.bin differ
+diff --git a/sample.json b/sample.json
+new file mode 100644
+index 0000000..81ec23e
+--- /dev/null
++++ b/sample.json
+@@ -0,0 +1 @@
++{"name":"Rakoto","active":true,"score":18.5,"profile":{"city":"Antananarivo","level":2},"skills":["NZ","JavaScript","JSON"],"extra":null}
+\ No newline at end of file
+diff --git a/sample_nested.xml b/sample_nested.xml
+new file mode 100644
+index 0000000..d47701f
+--- /dev/null
++++ b/sample_nested.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<library><title>Boky NZ</title><book>Intro &lt;NZ&gt; &amp; friends<author>Rakoto</author><year>2026</year></book><book><author>Rasoa</author><year>2025</year></book></library>
+\ No newline at end of file
+diff --git a/soratra.txt b/soratra.txt
+new file mode 100644
+index 0000000..a1dfa32
+--- /dev/null
++++ b/soratra.txt
+@@ -0,0 +1,2 @@
++Manoratra sy mamerina manomboka eo am-piandohana.
++Manampy andalana vaovao tsy tapaka.
+\ No newline at end of file
+diff --git a/src/Codegen.cpp b/src/Codegen.cpp
+index 9e99275..c88ed82 100644
+--- a/src/Codegen.cpp
++++ b/src/Codegen.cpp
+@@ -133,6 +133,8 @@ void Codegen::declareRuntimeHelpers() {
+         declare("nz_future_is_done", fty(boolTy(), {p}))->addRetAttr(llvm::Attribute::ZExt);
+         declare("nz_exit", fty(voidT, {i32}));
+         declare("nz_args_from_argv", fty(p, {i32, p}));  // (argc, argv) -> string[]
++        declare("nz_set_args", fty(voidT, {i32, p}));     // (argc, argv): kept for System.args()
++        declare("nz_args", fty(p, {}));                   // -> string[]
+         declare("nz_lock_new", fty(p, {}));
+         declare("nz_lock_lock", fty(voidT, {p}));
+         declare("nz_lock_unlock", fty(voidT, {p}));
+diff --git a/src/CodegenClass.cpp b/src/CodegenClass.cpp
+index bb59bc7..aaca96f 100644
+--- a/src/CodegenClass.cpp
++++ b/src/CodegenClass.cpp
+@@ -391,13 +391,22 @@ void Codegen::genFunction(FunctionDecl* fn) {
+     endFunction(it->second);
+ }
+ 
++// Initializer of a top-level variable (the stored value is coerced to the variable's type).
++void Codegen::genGlobalInit(VarDeclStmt* g) {
++    if (!g || !g->initializer) return;
++    auto it = globalValues_.find(g->name);
++    if (it == globalValues_.end()) return;
++    llvm::GlobalVariable* gv = it->second;
++    llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
++        ? genArrayLiteral(static_cast<ArrayLiteralExpr*>(g->initializer.get()),
++                          g->type.element ? elemKindOf(*g->type.element) : -1, g->type.element.get())
++        : genExpr(g->initializer.get());
++    if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
++}
++
++// `mainFn` is the entry function the parser builds from the top-level statements of main.nz
++// (a .nz program has no main()). It becomes the C entry point: int main(int argc, char** argv).
+ void Codegen::genMain(FunctionDecl* mainFn) {
+-    // Always emit C-compatible int main(int argc, char** argv).
+-    // NZ signatures supported:
+-    //   void main()
+-    //   int  main()
+-    //   void main(string[] args)
+-    //   int  main(string[] args)
+     std::vector<llvm::Type*> mainParamTys = { intTy(), ptrTy() };  // argc, argv
+     auto* fty = llvm::FunctionType::get(intTy(), mainParamTys, false);
+     auto* llvmFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, "main", *module_);
+@@ -415,45 +424,24 @@ void Codegen::genMain(FunctionDecl* mainFn) {
+         localTypes_[g->name] = g->type;
+     }
+ 
+-    // Map C argc/argv
++    // Keep argc/argv for System.args() (nz.system)
+     auto argIt = llvmFn->arg_begin();
+     argIt->setName("argc");
+     llvm::Value* argcVal = &*argIt;
+     ++argIt;
+     argIt->setName("argv");
+     llvm::Value* argvVal = &*argIt;
++    rt("nz_set_args", { argcVal, argvVal });
+ 
+-    // If NZ main takes string[] args, build it from argv
+-    bool hasArgs = false;
+-    std::string argsName;
+-    if (mainFn->params.size() == 1) {
+-        const Type& pt = mainFn->params[0].type;
+-        if (pt.kind == TypeKind::Array && pt.element && pt.element->kind == TypeKind::String) {
+-            hasArgs = true;
+-            argsName = mainFn->params[0].name;
+-            llvm::Value* arr = rt("nz_args_from_argv", { argcVal, argvVal });
+-            auto* a = createEntryBlockAlloca(llvmFn, ptrTy(), argsName);
+-            builder_->CreateStore(arr, a);
+-            namedValues_[argsName] = a;
+-            localTypes_[argsName] = pt;
+-        }
+-    }
+-
+-    // Initialize globals
+-    for (auto* g : globals_) {
+-        if (!g->initializer) continue;
+-        llvm::GlobalVariable* gv = globalValues_[g->name];
+-        llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
+-            ? genArrayLiteral(static_cast<ArrayLiteralExpr*>(g->initializer.get()),
+-                              g->type.element ? elemKindOf(*g->type.element) : -1, g->type.element.get())
+-            : genExpr(g->initializer.get());
+-        if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
+-    }
++    // Initialize globals (imported files and constants of libraries). The top-level variables of
++    // main.nz are initialized in place, in source order, by their GlobalInitStmt.
++    for (auto* g : globals_)
++        if (g->initializer && !g->initInPlace) genGlobalInit(g);
+ 
+-    // Body of NZ main
++    // Top-level statements of main.nz
+     if (mainFn->body) genStmt(mainFn->body.get());
+ 
+-    // Fall-through: wait threads, return 0 (or the int return value is handled in genReturn)
++    // Fall-through: wait for the threads, exit code 0
+     if (!builder_->GetInsertBlock()->getTerminator()) {
+         rt("nz_threads_wait_all", {});
+         builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+diff --git a/src/CodegenExpr.cpp b/src/CodegenExpr.cpp
+index 9be7cd9..095d988 100644
+--- a/src/CodegenExpr.cpp
++++ b/src/CodegenExpr.cpp
+@@ -902,6 +902,10 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
+         if (id->name == "nzProcCurrentPid" && c->args.empty())
+             return rt("nz_proc_current_pid", {});
+ 
++        // Command line (nz.system: System.args())
++        if (id->name == "nzArgs" && c->args.empty())
++            return rt("nz_args", {});
++
+         // Exit (nz.system)
+         if (id->name == "nzExit" && c->args.size() == 1)
+             return rt("nz_exit", {coerceValue(genExpr(c->args[0].get()), intTy())});
+diff --git a/src/CodegenStmt.cpp b/src/CodegenStmt.cpp
+index 395e778..e168862 100644
+--- a/src/CodegenStmt.cpp
++++ b/src/CodegenStmt.cpp
+@@ -39,6 +39,7 @@ void Codegen::genStmt(Stmt* s) {
+         case StmtKind::Continue:genContinue(static_cast<ContinueStmt*>(s)); break;
+         case StmtKind::Try:     genTry(static_cast<TryStmt*>(s)); break;
+         case StmtKind::Throw:   genThrow(static_cast<ThrowStmt*>(s)); break;
++        case StmtKind::GlobalInit: genGlobalInit(static_cast<GlobalInitStmt*>(s)->var); break;
+         default: break;
+     }
+ }
+@@ -242,15 +243,10 @@ void Codegen::genReturn(ReturnStmt* r) {
+     llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;
+     emitTryEnds(tryDepth_);
+     if (currentFn_->getName() == "main") {
+-        // C main always returns i32. If NZ main is int main(...), use the value;
+-        // otherwise force 0 (void main).
++        // C main always returns i32: `return;` at the top level of main.nz ends the program with code 0
++        // (another code: exit(code)). Running threads are waited for first.
+         rt("nz_threads_wait_all", {});
+-        llvm::Value* code = llvm::ConstantInt::get(intTy(), 0);
+-        auto it = freeFns_.find("main");
+-        if (it != freeFns_.end() && it->second->returnType.kind == TypeKind::Int && v) {
+-            code = coerceValue(v, intTy());
+-        }
+-        builder_->CreateRet(code);
++        builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+         return;
+     }
+     if (retTy->isVoidTy()) {
+diff --git a/src/Parser.cpp b/src/Parser.cpp
+index efa5a84..69563fd 100644
+--- a/src/Parser.cpp
++++ b/src/Parser.cpp
+@@ -265,10 +265,27 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
+     auto unit = std::make_unique<CompilationUnit>();
+     unit->filename = filename;
+ 
++    // The program of a .nz file is the list of its top-level statements (there is no main()).
++    // They are collected, in source order, together with a marker for each top-level variable that has
++    // an initializer, so that `int n = a.length;` runs where it is written and not before the program.
++    std::vector<StmtPtr> program;
++    bool hasStatement = false;
++    Token firstStatement;
++
+     recover_ = true;
+     while (!check(TokenType::Eof)) {
+         try {
+-            unit->declarations.push_back(parseDeclaration());
++            if (isTopLevelStatementStart()) {
++                if (!hasStatement) { hasStatement = true; firstStatement = current_; }
++                program.push_back(parseStatement());
++            } else {
++                DeclPtr d = parseDeclaration();
++                if (d->kind == DeclKind::Global) {
++                    VarDeclStmt* v = static_cast<GlobalDecl*>(d.get())->var.get();
++                    if (v->initializer) program.push_back(std::make_unique<GlobalInitStmt>(v->location, v));
++                }
++                unit->declarations.push_back(std::move(d));
++            }
+         } catch (const ParseError& e) {
+             reportError(e);
+             recoverTopLevel();
+@@ -278,6 +295,15 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
+     recover_ = false;
+     // Any syntax error (e.g. the forbidden `int[] a = {};`) stops the compilation.
+     if (errorCount_ > 0) return nullptr;
++
++    if (hasStatement) {
++        // Internal entry function "main" = the top-level statements. The driver accepts it only in main.nz.
++        for (auto& st : program)
++            if (st->kind == StmtKind::GlobalInit) static_cast<GlobalInitStmt*>(st.get())->var->initInPlace = true;
++        auto body = std::make_unique<BlockStmt>(firstStatement, std::move(program));
++        unit->declarations.push_back(std::make_unique<FunctionDecl>(
++            firstStatement, Type(TypeKind::Void), "main", std::vector<Param>{}, std::move(body)));
++    }
+     return unit;
+ }
+ 
+@@ -287,19 +313,13 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
+ DeclPtr Parser::parseDeclaration() {
+     if (check(TokenType::RBrace))
+         error(current_, "Unexpected '}': there is no matching '{' (one '}' too many?)");
+-    if (check(TokenType::KwElse) || check(TokenType::KwCase) || check(TokenType::KwCatch) ||
+-        check(TokenType::KwIf) || check(TokenType::KwFor) || check(TokenType::KwWhile) ||
+-        check(TokenType::KwDo) || check(TokenType::KwSwitch) || check(TokenType::KwReturn) ||
+-        check(TokenType::KwTry) || check(TokenType::KwThrow) || check(TokenType::KwBreak) ||
+-        check(TokenType::KwContinue))
+-        error(current_, "'" + current_.lexeme + "' is a statement: statements are only allowed inside a function body "
+-                        "(e.g. void main() { ... })");
++    if (check(TokenType::KwElse))
++        error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
++    if (check(TokenType::KwCase))
++        error(current_, "'case' is only allowed inside a switch statement");
++    if (check(TokenType::KwCatch))
++        error(current_, "'catch' without a matching 'try' block");
+     checkForeignKeyword(current_);
+-    if (check(TokenType::Ident) && lexer_.peekToken().type == TokenType::LParen) {
+-        // `Name(`: a function call at top level (a declaration would be `Type name(`)
+-        error(current_, "'" + current_.lexeme + "(...)' looks like a statement: code must be inside a function body "
+-                        "(e.g. void main() { ... })");
+-    }
+     if (match(TokenType::KwImport)) {
+         return parseImport();
+     }
+@@ -327,6 +347,10 @@ DeclPtr Parser::parseDeclaration() {
+ 
+         if (check(TokenType::Lt) || check(TokenType::LParen)) {
+             // Function (optionally generic: name<T>(...))
++            if (nameTok.lexeme == "main")
++                error(nameTok, "'main' is no longer a function: write the statements of the program directly in main.nz, "
++                               "without void main() (command-line arguments: System.args() from nz.system, "
++                               "exit code: exit(code))");
+             auto typeParams = parseTypeParamList();
+             auto params = parseParameterList();
+             StmtPtr body = nullptr;
+@@ -587,6 +611,61 @@ Param Parser::parseParameter() {
+ // ------------------------------------------------------------
+ // Statements
+ // ------------------------------------------------------------
++// Does the identifier under the cursor start a declaration (`Type name`, `Type[] name`, `Generic<T> name`)
++// rather than an expression statement (`name = 1;`, `name.call();`, `name(...)`)?
++// The generic case must be recognized before parsing an expression,
++// otherwise `List<int> items = ...` is misread as `List < int`.
++bool Parser::startsDeclaration() {
++    Token next = lexer_.peekToken();
++    bool genericDeclaration = false;
++    if (next.type == TokenType::Lt) {
++        size_t k = 0;
++        int angleDepth = 0;
++        bool closed = false;
++        for (; k < 64; ++k) {
++            Token t = lexer_.peekAhead(k);
++            if (t.type == TokenType::Lt) ++angleDepth;
++            else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
++                // '>>' closes two levels (List<List<int>> x)
++                angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
++                if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
++            } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
++                       t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
++                break;
++            }
++        }
++        genericDeclaration = closed && lexer_.peekAhead(k).type == TokenType::Ident;
++    }
++    return next.type == TokenType::Ident || genericDeclaration ||
++           (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket);
++}
++
++// Top level of a file: is the next thing a statement of the program (the body of main.nz)
++// rather than a declaration (import, class, interface, struct, function, global variable)?
++bool Parser::isTopLevelStatementStart() {
++    switch (current_.type) {
++        case TokenType::KwIf: case TokenType::KwWhile: case TokenType::KwDo: case TokenType::KwFor:
++        case TokenType::KwSwitch: case TokenType::KwReturn: case TokenType::KwBreak:
++        case TokenType::KwContinue: case TokenType::KwTry: case TokenType::KwThrow:
++        case TokenType::LBrace:
++            return true;
++        // declarations
++        case TokenType::KwImport: case TokenType::KwPackage: case TokenType::KwClass:
++        case TokenType::KwInterface: case TokenType::KwStruct: case TokenType::KwAbstract:
++        case TokenType::KwStatic: case TokenType::KwConst: case TokenType::KwVoid:
++            return false;
++        // stray tokens: parseDeclaration reports the proper error
++        case TokenType::KwElse: case TokenType::KwCase: case TokenType::KwCatch:
++        case TokenType::RBrace: case TokenType::RParen: case TokenType::RBracket:
++        case TokenType::Semicolon: case TokenType::Eof:
++            return false;
++        case TokenType::Ident:
++            return !startsDeclaration();
++        default:
++            return !isTypeKeyword(current_.type);   // int x ...: declaration; anything else: expression statement
++    }
++}
++
+ StmtPtr Parser::parseStatement() {
+     if (check(TokenType::KwElse))
+         error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
+@@ -625,35 +704,7 @@ StmtPtr Parser::parseStatement() {
+     if (isTypeKeyword(current_.type)) {
+         return parseVarDecl(false);
+     }
+-    if (check(TokenType::Ident)) {
+-        // Look ahead: Ident Ident, Ident[] Ident, or Generic<T,...> Ident.
+-        // The generic case must be recognized before parsing an expression,
+-        // otherwise `List<int> items = ...` is misread as `List < int`.
+-        Token next = lexer_.peekToken();
+-        bool genericDeclaration = false;
+-        if (next.type == TokenType::Lt) {
+-            size_t k = 0;
+-            int angleDepth = 0;
+-            bool closed = false;
+-            for (; k < 64; ++k) {
+-                Token t = lexer_.peekAhead(k);
+-                if (t.type == TokenType::Lt) ++angleDepth;
+-                else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
+-                    // '>>' closes two levels (List<List<int>> x)
+-                    angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
+-                    if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
+-                } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
+-                           t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
+-                    break;
+-                }
+-            }
+-            genericDeclaration = closed && lexer_.peekAhead(k).type == TokenType::Ident;
+-        }
+-        if (next.type == TokenType::Ident || genericDeclaration ||
+-            (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket)) {
+-            return parseVarDecl(false);
+-        }
+-    }
++    if (check(TokenType::Ident) && startsDeclaration()) return parseVarDecl(false);
+ 
+     if (check(TokenType::LBrace))    return parseBlock();
+ 
+diff --git a/src/SemanticAnalyzer.cpp b/src/SemanticAnalyzer.cpp
+index 732ff05..9c59588 100644
+--- a/src/SemanticAnalyzer.cpp
++++ b/src/SemanticAnalyzer.cpp
+@@ -504,6 +504,13 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
+             fs.returnType = arr;
+             symbols_.define("nzFileReadBytes", std::move(fs));
+         }
++        {   // nzArgs() -> string[]  (command line, see System.args() in nz.system)
++            Type arr(TypeKind::Array);
++            arr.element = std::make_shared<Type>(TypeKind::String);
++            Symbol fs(SymbolKind::Function, "nzArgs", arr, Token{});
++            fs.returnType = arr;
++            symbols_.define("nzArgs", std::move(fs));
++        }
+         {   // nzPathListDir(path) -> string[]
+             Type arr(TypeKind::Array);
+             arr.element = std::make_shared<Type>(TypeKind::String);
+diff --git a/src/SemanticDecl.cpp b/src/SemanticDecl.cpp
+index bc003c1..be6c68e 100644
+--- a/src/SemanticDecl.cpp
++++ b/src/SemanticDecl.cpp
+@@ -374,23 +374,6 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
+         if (p.defaultValue) analyzeExpr(p.defaultValue.get());
+     }
+ 
+-    // Validate main() signature AFTER params are resolved (safe, no early type walk)
+-    if (fn->name == "main" && !isMethod) {
+-        const bool retOk = (fn->returnType.kind == TypeKind::Void ||
+-                            fn->returnType.kind == TypeKind::Int);
+-        bool paramsOk = fn->params.empty();
+-        if (!paramsOk && fn->params.size() == 1) {
+-            const Type& pt = fn->params[0].type;
+-            paramsOk = (pt.kind == TypeKind::Array && pt.element &&
+-                        pt.element->kind == TypeKind::String);
+-        }
+-        if (!retOk || !paramsOk) {
+-            error(fn->location,
+-                  "main must be one of: void main(), int main(), "
+-                  "void main(string[] args), int main(string[] args)");
+-        }
+-    }
+-
+     // Register the function/method in the *outer* scope (class or global)
+     // We already pushed function scope, so we define in parent if possible.
+     // For simplicity define in current (function) scope is not visible outside;
+diff --git a/src/SemanticStmt.cpp b/src/SemanticStmt.cpp
+index 66a4354..7658f6a 100644
+--- a/src/SemanticStmt.cpp
++++ b/src/SemanticStmt.cpp
+@@ -161,7 +161,11 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
+                               ", got " + typeToString(rt) + mismatchHint(currentFunction_->returnType, rt));
+                     }
+                 } else if (currentFunction_ && currentFunction_->returnType.kind == TypeKind::Void) {
+-                    error(r->location, "Function '" + currentFunction_->name + "' is void: it cannot return a value");
++                    if (currentFunction_->name == "main")      // the top-level statements of main.nz
++                        error(r->location, "The program (main.nz) cannot return a value: use exit(code) from nz.system "
++                                           "to end it with an exit code");
++                    else
++                        error(r->location, "Function '" + currentFunction_->name + "' is void: it cannot return a value");
+                 }
+             } else if (currentFunction_ && currentFunction_->returnType.kind != TypeKind::Void) {
+                 error(r->location, "Function '" + currentFunction_->name + "' must return a " +
+@@ -216,6 +220,8 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
+             --switchDepth_;
+             break;
+         }
++        case StmtKind::GlobalInit:
++            break;   // the variable and its initializer were analyzed as a top-level declaration
+         default:
+             break;
+     }
+diff --git a/tests/test_audit.cpp b/tests/test_audit.cpp
+index ccf2f69..280dc68 100644
+--- a/tests/test_audit.cpp
++++ b/tests/test_audit.cpp
+@@ -38,56 +38,113 @@ static void expect(bool cond, const char* name) {
+ int main() {
+     std::cout << "=== audit regression tests ===\n";
+     // A1: out-of-range decimal literals must be rejected (used to wrap silently)
+-    expect(errorsMatching("void main() { int a = 99999999999; }", "out of range") == 1, "A1 decimal literal > int32 rejected");
+-    expect(errorsMatching("void main() { int a = 2147483648; }", "out of range") == 1, "A1 2147483648 rejected");
+-    expect(errorsMatching("void main() { int a = 2147483647; }", "out of range") == 0, "A1 INT32_MAX accepted");
++    expect(errorsMatching("int a = 99999999999;", "out of range") == 1, "A1 decimal literal > int32 rejected");
++    expect(errorsMatching("int a = 2147483648;", "out of range") == 1, "A1 2147483648 rejected");
++    expect(errorsMatching("int a = 2147483647;", "out of range") == 0, "A1 INT32_MAX accepted");
+     // hex keeps the full 32-bit pattern for bitwise code
+-    expect(errorsMatching("void main() { int a = 0FFFFFFFFh; }", "out of range") == 0, "A1 0FFFFFFFFh accepted");
+-    expect(errorsMatching("void main() { int a = 0FFFFFFFFFh; }", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
++    expect(errorsMatching("int a = 0FFFFFFFFh;", "out of range") == 0, "A1 0FFFFFFFFh accepted");
++    expect(errorsMatching("int a = 0FFFFFFFFFh;", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
+     // A2: assignment to const stays an error
+-    expect(errorsMatching("void main() { const int x = 5; x = 6; }", "const") == 1, "A2 const assignment rejected");
++    expect(errorsMatching("const int x = 5; x = 6;", "const") == 1, "A2 const assignment rejected");
+ 
+     // A3: break is valid in a switch, but not at top level of a function.
+-    expect(errorsMatching("void main() { switch (1) { case 1: break; default: break; } }", "break") == 0,
++    expect(errorsMatching("switch (1) { case 1: break; default: break; }", "break") == 0,
+            "A3 break accepted inside switch");
+-    expect(errorsMatching("void main() { break; }", "break") == 1,
++    expect(errorsMatching("break;", "break") == 1,
+            "A3 break rejected outside loop/switch");
+ 
+     // B: diagnostics pass
+-    expect(errorsMatching("void main() { int a = \"1\"; }", "Type mismatch") == 1, "B1 int a = \"1\" rejected");
+-    expect(errorsMatching("void main() { int a = 1.5; }", "Type mismatch") == 1, "B2 double -> int rejected");
+-    expect(errorsMatching("void main() { int cx = 5; int bx = cx; }", "") == 0, "B3 cx / bx are identifiers");
+-    expect(errorsMatching("void main() { write(); }", "write()") == 1, "B4 write() without argument rejected");
+-    expect(errorsMatching("void main() { String s = \"a\"; }", "Unknown type") == 1, "B5 unknown type String");
+-    expect(errorsMatching("void main() { bool b = \"a\" - 1 > 0; }", "Operator '-'") == 1, "B6 string - int rejected");
++    expect(errorsMatching("int a = \"1\";", "Type mismatch") == 1, "B1 int a = \"1\" rejected");
++    expect(errorsMatching("int a = 1.5;", "Type mismatch") == 1, "B2 double -> int rejected");
++    expect(errorsMatching("int cx = 5; int bx = cx;", "") == 0, "B3 cx / bx are identifiers");
++    expect(errorsMatching("write();", "write()") == 1, "B4 write() without argument rejected");
++    expect(errorsMatching("String s = \"a\";", "Unknown type") == 1, "B5 unknown type String");
++    expect(errorsMatching("bool b = \"a\" - 1 > 0;", "Operator '-'") == 1, "B6 string - int rejected");
+ 
+-    expect(errorsMatching("void main() { int a = 1010b + 1234o + FA21h + 0FFh; }", "") == 0, "C1 b/o/h literals accepted");
+-    expect(errorsMatching("void main() { int beach = 1; int ah = beach; }", "") == 0, "C2 beach / ah stay identifiers");
+-    expect(errorsMatching("void main() { int a = 2; int Bx1 = a; }", "") == 0, "C3 Bx1 is an identifier now");
++    expect(errorsMatching("int a = 1010b + 1234o + FA21h + 0FFh;", "") == 0, "C1 b/o/h literals accepted");
++    expect(errorsMatching("int beach = 1; int ah = beach;", "") == 0, "C2 beach / ah stay identifiers");
++    expect(errorsMatching("int a = 2; int Bx1 = a;", "") == 0, "C3 Bx1 is an identifier now");
+ 
+     // D: suffixes are lowercase only
+-    expect(parseFails("void main() { int a = 1010B; }"), "D1 1010B rejected");
+-    expect(parseFails("void main() { int a = FA21H; }"), "D2 FA21H rejected");
+-    expect(parseFails("void main() { int a = 1234O; }"), "D3 1234O rejected");
++    expect(parseFails("int a = 1010B;"), "D1 1010B rejected");
++    expect(parseFails("int a = FA21H;"), "D2 FA21H rejected");
++    expect(parseFails("int a = 1234O;"), "D3 1234O rejected");
+     // E: multi-dimensional arrays
+-    expect(errorsMatching("void main() { int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]); }", "") == 0, "E1 int[][] with push/pop/remove");
+-    expect(errorsMatching("void main() { int[][] g = [[1]]; g.push(5); }", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
+-    expect(errorsMatching("void main() { int[] a = [1]; a.insert(1); }", "no member") == 1, "E3 unknown array method rejected");
+-    expect(errorsMatching("void main() { int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } } }", "") == 0, "E4 nested for-each");
+-    expect(errorsMatching("void main() { string[][] g = [[1]]; }", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
++    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.push([4]); g[0].push(5); int[] r = g.pop(); g.remove(0); write(g[0][0]);", "") == 0, "E1 int[][] with push/pop/remove");
++    expect(errorsMatching("int[][] g = [[1]]; g.push(5);", "Cannot push") == 1, "E2 push(int) on int[][] rejected");
++    expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E3 unknown array method rejected");
++    expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E4 nested for-each");
++    expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E5 int rows in string[][] rejected");
+ 
+     // F: generic function type parameters must be scoped and preserved in signatures.
+-    expect(errorsMatching("T identity<T>(T value) => value; void main() { }", "") == 0,
++    expect(errorsMatching("T identity<T>(T value) => value; ", "") == 0,
+            "F1 generic function parameter and return type resolve to T");
+-    expect(errorsMatching("T invalid<T>(int value) => value; void main() { }", "Return type mismatch") == 1,
++    expect(errorsMatching("T invalid<T>(int value) => value; ", "Return type mismatch") == 1,
+            "F2 generic return type rejects an unrelated concrete type");
+-    expect(errorsMatching("T[] echo<T>(T[] values) => values; void main() { }", "") == 0,
++    expect(errorsMatching("T[] echo<T>(T[] values) => values; ", "") == 0,
+            "F3 generic type parameter is preserved inside array types");
+-    expect(errorsMatching("class Box<T> { } void main() { Box<int> box = Box<int>(); }", "") == 0,
++    expect(errorsMatching("class Box<T> { } Box<int> box = Box<int>();", "") == 0,
+            "F4 generic variable declarations and constructor calls parse");
+-    expect(errorsMatching("T identity<T>(T value) => value; int use(int x) => x; void main() { }", "") == 0,
++    expect(errorsMatching("T identity<T>(T value) => value; int use(int x) => x; ", "") == 0,
+            "F5 generic type parameter does not leak into later declarations");
+ 
++    // ---- Program = top-level statements of main.nz (there is no main()) ----
++    {
++        // a user-written main() is rejected with a helpful message
++        expect(parseFails("void main() { write(1); }"), "M1 void main() is rejected");
++        expect(parseFails("int main(string[] args) { return 0; }"), "M2 int main(string[] args) is rejected");
++
++        // top-level statements are collected, in source order, into the internal entry function
++        Lexer lx("int x = 1;\nwrite(x);\nint y = x + 1;\nwrite(y);\nint helper() { return 3; }");
++        Parser ps(lx);
++        auto unit = ps.parseCompilationUnit("main.nz");
++        bool ok = unit != nullptr;
++        FunctionDecl* entry = nullptr;
++        if (ok)
++            for (auto& d : unit->declarations)
++                if (d->kind == DeclKind::Function && static_cast<FunctionDecl*>(d.get())->name == "main")
++                    entry = static_cast<FunctionDecl*>(d.get());
++        expect(ok && entry && entry->params.empty() && entry->returnType.kind == TypeKind::Void,
++               "M3 top-level statements build a void entry function without parameters");
++        // body = GlobalInit(x), write(x), GlobalInit(y), write(y)
++        bool orderOk = false;
++        if (entry && entry->body && entry->body->kind == StmtKind::Block) {
++            auto& st = static_cast<BlockStmt*>(entry->body.get())->statements;
++            orderOk = st.size() == 4 && st[0]->kind == StmtKind::GlobalInit && st[1]->kind == StmtKind::Expr &&
++                      st[2]->kind == StmtKind::GlobalInit && st[3]->kind == StmtKind::Expr &&
++                      static_cast<GlobalInitStmt*>(st[2].get())->var->initInPlace;
++        }
++        expect(orderOk, "M4 top-level variable initializers stay in source order with the statements");
++
++        // a file with declarations only has no entry function (the driver reports "nothing to run")
++        Lexer lx2("int twice(int a) { return a * 2; }\nclass A { }");
++        Parser ps2(lx2);
++        auto lib = ps2.parseCompilationUnit("lib.nz");
++        bool hasEntry = false;
++        if (lib) for (auto& d : lib->declarations)
++            if (d->kind == DeclKind::Function && static_cast<FunctionDecl*>(d.get())->name == "main") hasEntry = true;
++        expect(lib && !hasEntry, "M5 a file without top-level statements has no entry function");
++        // initInPlace is only set when the file has statements
++        Lexer lx3("int g = 5;\nint f() { return g; }");
++        Parser ps3(lx3);
++        auto lib3 = ps3.parseCompilationUnit("lib3.nz");
++        bool hoisted = false;
++        if (lib3) for (auto& d : lib3->declarations)
++            if (d->kind == DeclKind::Global) hoisted = !static_cast<GlobalDecl*>(d.get())->var->initInPlace;
++        expect(hoisted, "M6 variables of an imported/library file are initialized before the program");
++
++        // statements of every kind at top level
++        expect(errorsMatching("int[] a; a = []; a.push(1); for (int v : a) { write(v); } while (false) { } "
++                              "try { throw \"x\"; } catch (string e) { write(e); } if (a.length > 0) { write(1); } else { write(2); }", "") == 0,
++               "M7 if / for / while / try / calls / assignments are valid at top level");
++        expect(errorsMatching("write(1); return 3;", "cannot return a value") == 1, "M8 return <value> at top level is rejected");
++        expect(errorsMatching("write(1); return;", "") == 0, "M9 plain return ends the program");
++        expect(errorsMatching("int f(int n) { return n + 1; } write(f(1)); int f2(int n) { return n; }", "") == 0,
++               "M10 functions are visible before and after the statements that use them");
++        expect(parseFails("write(1) write(2);"), "M11 a top-level statement needs its ';'");
++        expect(parseFails("else { write(1); }"), "M12 stray else at top level");
++    }
++
+     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
+     std::cout << "audit tests passed\n";
+     return 0;
+diff --git a/tests/test_codegen.cpp b/tests/test_codegen.cpp
+index cbc122e..78a2306 100644
+--- a/tests/test_codegen.cpp
++++ b/tests/test_codegen.cpp
+@@ -10,41 +10,39 @@ using namespace nz;
+ 
+ int main() {
+     const char* source = R"(
+-void main() {
+-    int x = 10;
+-    int y = 20;
+-    int z = x + y;
+-    write(z);
+-    if (z > 25) {
+-        write("big");
+-    } else {
+-        write("small");
+-    }
+-    int[] t;
+-    t = [];
+-    t.push(42);
+-    write(t.length);
+-    write("Hello from .nz");
+-
+-    // Regression: break inside a switch nested in a loop must leave the switch,
+-    // not the surrounding loop. Codegen must also stop emitting after the branch.
+-    int i = 0;
+-    while (i < 3) {
+-        switch (i) {
+-            case 1:
+-                break;
+-            default:
+-                write(i);
+-        }
+-        i++;
+-    }
++int x = 10;
++int y = 20;
++int z = x + y;
++write(z);
++if (z > 25) {
++    write("big");
++} else {
++    write("small");
++}
++int[] t;
++t = [];
++t.push(42);
++write(t.length);
++write("Hello from .nz");
+ 
+-    switch (2) {
+-        case 2:
++// Regression: break inside a switch nested in a loop must leave the switch,
++// not the surrounding loop. Codegen must also stop emitting after the branch.
++int i = 0;
++while (i < 3) {
++    switch (i) {
++        case 1:
+             break;
+         default:
+-            write("default");
++            write(i);
+     }
++    i++;
++}
++
++switch (2) {
++    case 2:
++        break;
++    default:
++        write("default");
+ }
+ )";
+ 
+@@ -83,10 +81,8 @@ class Box {
+     Box(string r) { this.raw = r; }
+     bool isEmpty() { return this.raw.isEmpty(); }
+ }
+-void main() {
+-    string s = "OK";
+-    write(s.isEmpty());
+-}
++string s = "OK";
++write(s.isEmpty());
+ )";
+         Lexer lx2(src2);
+         Parser ps2(lx2);
+diff --git a/tests/test_generics.cpp b/tests/test_generics.cpp
+index 2e29dfd..6812d4f 100644
+--- a/tests/test_generics.cpp
++++ b/tests/test_generics.cpp
+@@ -42,27 +42,23 @@ int main() {
+ 
+     ok &= run(R"(
+ T identity<T>(T value) => value;
+-void main() {
+-    int a = identity(42);
+-    string s = identity("NZ");
+-    write(a);
+-    write(s);
+-}
++int a = identity(42);
++string s = identity("NZ");
++write(a);
++write(s);
+ )", "identity.nz");
+ 
+     // Specialization from a nested basic block must restore the caller's
+     // exact IRBuilder insertion point (not merely the entry block).
+     ok &= run(R"(
+ T identity<T>(T value) => value;
+-void main() {
+-    int before = 1;
+-    if (before == 1) {
+-        int inside = identity(9);
+-        write(inside);
+-    }
+-    int after = identity(10);
+-    write(after);
++int before = 1;
++if (before == 1) {
++    int inside = identity(9);
++    write(inside);
+ }
++int after = identity(10);
++write(after);
+ )", "identity_inside_branch.nz");
+ 
+     ok &= run(R"(
+@@ -73,13 +69,11 @@ class List<T> {
+     int size() => this.data.length;
+     T get(int i) => this.data[i];
+ }
+-void main() {
+-    List<int> nums = List<int>();
+-    nums.add(10);
+-    nums.add(20);
+-    write(nums.size());
+-    write(nums.get(0));
+-}
++List<int> nums = List<int>();
++nums.add(10);
++nums.add(20);
++write(nums.size());
++write(nums.get(0));
+ )", "list_int.nz");
+ 
+     ok &= run(R"(
+@@ -89,12 +83,10 @@ class List<T> {
+     void add(T x) { this.data.push(x); }
+     int size() => this.data.length;
+ }
+-void main() {
+-    List<string> names = List<string>();
+-    names.add("Aina");
+-    names.add("Heritiana");
+-    write(names.size());
+-}
++List<string> names = List<string>();
++names.add("Aina");
++names.add("Heritiana");
++write(names.size());
+ )", "list_string.nz");
+ 
+     ok &= run(R"(
+@@ -108,12 +100,10 @@ class Map<K, V> {
+     }
+     int size() => this.keys.length;
+ }
+-void main() {
+-    Map<string, int> ages = Map<string, int>();
+-    ages.put("Aina", 18);
+-    ages.put("Noé", 22);
+-    write(ages.size());
+-}
++Map<string, int> ages = Map<string, int>();
++ages.put("Aina", 18);
++ages.put("Noé", 22);
++write(ages.size());
+ )", "map_si.nz");
+ 
+     // Generic function inference through a nested generic parameter.
+@@ -125,12 +115,10 @@ class List<T> {
+     T get(int index) => this.data[index];
+ }
+ T first<T>(List<T> values) => values.get(0);
+-void main() {
+-    List<string> names = List<string>();
+-    names.add("NZ");
+-    string result = first(names);
+-    write(result);
+-}
++List<string> names = List<string>();
++names.add("NZ");
++string result = first(names);
++write(result);
+ )", "generic_function_nested_parameter.nz");
+ 
+     // Nested generics: List<List<int>>
+@@ -142,15 +130,13 @@ class List<T> {
+     int size() => this.data.length;
+     T get(int i) => this.data[i];
+ }
+-void main() {
+-    List<List<int>> matrix = List<List<int>>();
+-    List<int> row = List<int>();
+-    row.add(1);
+-    row.add(2);
+-    matrix.add(row);
+-    write(matrix.size());
+-    write(matrix.get(0).size());
+-}
++List<List<int>> matrix = List<List<int>>();
++List<int> row = List<int>();
++row.add(1);
++row.add(2);
++matrix.add(row);
++write(matrix.size());
++write(matrix.get(0).size());
+ )", "list_list_int.nz");
+ 
+     // T[] field uses array of substituted type
+@@ -161,12 +147,10 @@ class Box<T> {
+     void push(T v) { this.items.push(v); }
+     int len() => this.items.length;
+ }
+-void main() {
+-    Box<int> b = Box<int>();
+-    b.push(7);
+-    b.push(8);
+-    write(b.len());
+-}
++Box<int> b = Box<int>();
++b.push(7);
++b.push(8);
++write(b.len());
+ )", "box_t_array.nz");
+ 
+     if (ok) {
+diff --git a/tests/test_parser.cpp b/tests/test_parser.cpp
+index 990fdc0..5529664 100644
+--- a/tests/test_parser.cpp
++++ b/tests/test_parser.cpp
+@@ -222,18 +222,16 @@ class Personne {
+     void setNom(string n) => nom = n;
+ }
+ 
+-void main() {
+-    Personne p = Personne("Rakoto", 25);
+-    write("Nom: {p.nom}, Age: {p.age}");
+-    int[] t;
+-    t = [];
+-    t.push(10);
+-    if (t.length > 0) {
+-        write("ok");
+-    }
+-    for (int i = 0; i < 5; i = i + 1) {
+-        write("i");
+-    }
++Personne p = Personne("Rakoto", 25);
++write("Nom: {p.nom}, Age: {p.age}");
++int[] t;
++t = [];
++t.push(10);
++if (t.length > 0) {
++    write("ok");
++}
++for (int i = 0; i < 5; i = i + 1) {
++    write("i");
+ }
+ )";
+ 
+@@ -274,11 +272,11 @@ void main() {
+ 
+         // Arrays: `[]` is the empty array literal; `{}` is rejected
+         {
+-            Lexer okLx("void main() { int[] a; a = []; int[] b = [1, 2]; }");
++            Lexer okLx("int[] a; a = []; int[] b = [1, 2];");
+             Parser okP(okLx);
+             assert(okP.parseCompilationUnit("ok.nz") != nullptr);
+ 
+-            Lexer badLx("void main() { int[] a = {}; }");
++            Lexer badLx("int[] a = {};");
+             Parser badP(badLx);
+             assert(badP.parseCompilationUnit("bad.nz") == nullptr);
+         }
+diff --git a/tests/test_poo.cpp b/tests/test_poo.cpp
+index b69095e..6471a07 100644
+--- a/tests/test_poo.cpp
++++ b/tests/test_poo.cpp
+@@ -184,13 +184,13 @@ class Rect extends Figure { }
+     // 4. abstract classes cannot be instantiated
+     expectError("abstract class cannot be instantiated", R"(
+ abstract class Animal { void speak(); }
+-void main() { Animal a = Animal(); }
++Animal a = Animal();
+ )", "Cannot instantiate abstract class 'Animal'");
+ 
+     expectOk("concrete subclass can be instantiated and upcast", R"(
+ abstract class Animal { void speak(); }
+ class Dog extends Animal { override void speak() { write("woof"); } }
+-void main() { Animal a = Dog(); a.speak(); }
++Animal a = Dog(); a.speak();
+ )");
+ 
+     expectOk("parent constructor call is not an instantiation", R"(
+@@ -203,7 +203,7 @@ class Rect extends Figure {
+     Rect() { Figure("rect"); }
+     override double perimeter() => 4.0;
+ }
+-void main() { Rect r = Rect(); }
++Rect r = Rect();
+ )");
+ 
+     // 5. interface A extends B, C
+@@ -219,17 +219,17 @@ class C implements B { override void b() { } }
+ 
+     expectOk("an object is usable through the parent and the sub-interface", chain + R"(
+ class C implements B { override void a() { } override void b() { } }
+-void main() { C c = C(); B y = c; A x = c; y.a(); y.b(); x.a(); }
++C c = C(); B y = c; A x = c; y.a(); y.b(); x.a();
+ )");
+ 
+     expectError("a parent interface variable cannot call a sub-interface method", chain + R"(
+ class C implements B { override void a() { } override void b() { } }
+-void main() { A x = C(); x.b(); }
++A x = C(); x.b();
+ )", "no member 'b'");
+ 
+     expectError("a class implementing only the parent is not a sub-interface value", chain + R"(
+ class OnlyA implements A { override void a() { } }
+-void main() { B y = OnlyA(); }
++B y = OnlyA();
+ )", "OnlyA");
+ 
+     expectOk("an interface can extend several interfaces (diamond is fine)", R"(
+@@ -278,27 +278,27 @@ class Acct {
+ )";
+ 
+     expectError("private field is not reachable from outside", acct + R"(
+-void main() { Acct a = Acct(); a.bal = 1.0; }
++Acct a = Acct(); a.bal = 1.0;
+ )", "'bal' has private access in 'Acct'");
+ 
+     expectError("private method is not reachable from outside", acct + R"(
+-void main() { Acct a = Acct(); a.audit(); }
++Acct a = Acct(); a.audit();
+ )", "'audit' has private access in 'Acct'");
+ 
+     expectError("protected field is not reachable from outside", acct + R"(
+-void main() { Acct a = Acct(); int x = a.pin; }
++Acct a = Acct(); int x = a.pin;
+ )", "'pin' has protected access in 'Acct'");
+ 
+     expectError("protected method is not reachable from outside", acct + R"(
+-void main() { Acct a = Acct(); a.log(); }
++Acct a = Acct(); a.log();
+ )", "'log' has protected access in 'Acct'");
+ 
+     expectError("unmarked field defaults to protected and is not reachable from outside", acct + R"(
+-void main() { Acct a = Acct(); a.label = "y"; }
++Acct a = Acct(); a.label = "y";
+ )", "'label' has protected access in 'Acct'");
+ 
+     expectOk("public and own-class access are allowed", acct + R"(
+-void main() { Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a); }
++Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a);
+ )");
+ 
+     expectOk("a subclass may use protected and unmarked members", acct + R"(
+@@ -329,12 +329,12 @@ class Spy { void peek(Acct a) { a.pin = 3; } }
+ 
+     expectError("private constructor cannot be called from outside", R"(
+ class One { private One() { } static One make() => One(); }
+-void main() { One o = One(); }
++One o = One();
+ )", "Constructor of 'One' has private access in 'One'");
+ 
+     expectOk("private constructor is usable inside its class", R"(
+ class One { private One() { } static One make() => One(); }
+-void main() { One o = One.make(); }
++One o = One.make();
+ )");
+ 
+     expectOk("protected constructor can be chained from a subclass", R"(
+@@ -344,7 +344,7 @@ class Sub extends Base { Sub() { Base(1); } }
+ 
+     expectError("protected constructor cannot be called from outside", R"(
+ class Base { protected Base(int x) { } }
+-void main() { Base b = Base(1); }
++Base b = Base(1);
+ )", "Constructor of 'Base' has protected access in 'Base'");
+ 
+     std::cout << (g_failures == 0 ? "\n✅ OOP rule tests passed.\n" : "\n❌ OOP rule tests FAILED.\n");
+@@ -391,17 +391,15 @@ class Etudiant extends Personne implements Printable {
+     }
+ }
+ 
+-void main() {
+-    Personne p = Personne("Rakoto", 25);
+-    const int x = 10;
+-    int[] t;
+-    t = [];
+-    t.push(10);
+-    if (t.length > 0) {
+-        write("ok");
+-    }
+-    write("Nom: {p.nom}");
++Personne p = Personne("Rakoto", 25);
++const int x = 10;
++int[] t;
++t = [];
++t.push(10);
++if (t.length > 0) {
++    write("ok");
+ }
++write("Nom: {p.nom}");
+ )";
+ 
+     std::cout << "=== Semantic analysis of sample .nz ===\n\n";
+diff --git a/tests/test_semantic.cpp b/tests/test_semantic.cpp
+index 350a142..f54c45b 100644
+--- a/tests/test_semantic.cpp
++++ b/tests/test_semantic.cpp
+@@ -46,17 +46,15 @@ class Etudiant extends Personne implements Printable {
+     }
+ }
+ 
+-void main() {
+-    Personne p = Personne("Rakoto", 25);
+-    const int x = 10;
+-    int[] t;
+-    t = [];
+-    t.push(10);
+-    if (t.length > 0) {
+-        write("ok");
+-    }
+-    write("Nom: {p.nom}");
++Personne p = Personne("Rakoto", 25);
++const int x = 10;
++int[] t;
++t = [];
++t.push(10);
++if (t.length > 0) {
++    write("ok");
+ }
++write("Nom: {p.nom}");
+ )";
+ 
+     std::cout << "=== Semantic analysis of sample .nz ===\n\n";
+diff --git a/tests/test_system.cpp b/tests/test_system.cpp
+index 51b98e1..92adc3d 100644
+--- a/tests/test_system.cpp
++++ b/tests/test_system.cpp
+@@ -40,16 +40,16 @@ int main() {
+     std::cout << "=== nz.system: Thread / Lock / Future ===\n";
+     const std::string fut = "int sq(int n) { return n * n; }\nvoid job(int n) { }\n";
+ 
+-    expectOk("Future<int> with get()", fut + "void main() { Future<int> f = Future<int>(sq, 5); int r = f.get(); bool d = f.isDone(); }");
+-    expectOk("Thread and Lock with the import", fut + "Lock l = Lock();\nvoid main() { Thread t = Thread(job, 1); t.start(); t.wait(); l.lock(); l.unlock(); }");
+-    expectError("Thread needs the import", fut + "void main() { Thread t = Thread(job, 1); }", "import nz.system", false);
+-    expectError("Lock needs the import", "Lock l = Lock();\nvoid main() { }", "import nz.system", false);
+-    expectError("Future needs the import", fut + "void main() { Future<int> f = Future<int>(sq, 5); }", "import nz.system", false);
+-    expectError("Future function must return a value", fut + "void main() { Future<int> f = Future<int>(job, 1); }", "returns nothing");
+-    expectError("Future type argument must match", fut + "void main() { Future<string> f = Future<string>(sq, 1); }", "returns int but the Future is declared as Future<string>");
+-    expectError("Future argument count", fut + "void main() { Future<int> f = Future<int>(sq); }", "Missing argument 1");
+-    expectError("Future needs a function name", "void main() { Future<int> f = Future<int>(5); }", "top-level function");
+-    expectError("get() has the type argument as type", fut + "void main() { Future<int> f = Future<int>(sq, 2); string s = f.get(); }", "string");
++    expectOk("Future<int> with get()", fut + "Future<int> f = Future<int>(sq, 5); int r = f.get(); bool d = f.isDone();");
++    expectOk("Thread and Lock with the import", fut + "Lock l = Lock();\nThread t = Thread(job, 1); t.start(); t.wait(); l.lock(); l.unlock();");
++    expectError("Thread needs the import", fut + "Thread t = Thread(job, 1);", "import nz.system", false);
++    expectError("Lock needs the import", "Lock l = Lock();\n", "import nz.system", false);
++    expectError("Future needs the import", fut + "Future<int> f = Future<int>(sq, 5);", "import nz.system", false);
++    expectError("Future function must return a value", fut + "Future<int> f = Future<int>(job, 1);", "returns nothing");
++    expectError("Future type argument must match", fut + "Future<string> f = Future<string>(sq, 1);", "returns int but the Future is declared as Future<string>");
++    expectError("Future argument count", fut + "Future<int> f = Future<int>(sq);", "Missing argument 1");
++    expectError("Future needs a function name", "Future<int> f = Future<int>(5);", "top-level function");
++    expectError("get() has the type argument as type", fut + "Future<int> f = Future<int>(sq, 2); string s = f.get();", "string");
+ 
+     std::cout << (g_failures == 0 ? "\n✅ nz.system tests passed.\n" : "\n❌ nz.system tests FAILED.\n");
+     return g_failures == 0 ? 0 : 1;
+diff --git a/tools/nzc.cpp b/tools/nzc.cpp
+index 8128a55..dbed142 100644
+--- a/tools/nzc.cpp
++++ b/tools/nzc.cpp
+@@ -67,7 +67,8 @@ static std::string readFile(const std::string& path) {
+ //   * a file is loaded once, even if several files import it
+ //   * circular imports and duplicate top-level names are errors
+ //   * imported declarations are merged in front of the importing file's own
+-//   * only the entry file (main.nz) may define main()
++//   * the program is the list of top-level statements of the entry file (main.nz): there is no main();
++//     imported files may only contain declarations (import, class, interface, struct, function, variable)
+ // ---------------------------------------------------------------------------
+ struct UnitLoader {
+     std::set<std::string> done;
+@@ -199,9 +200,11 @@ struct UnitLoader {
+             const char* what = declName(d.get(), name);
+             if (what) {
+                 if (name == "main" && !entry) {
+-                    std::cerr << "[nzc] warning: main() in imported file " << file.string()
+-                              << " is ignored (only the entry file has a main)\n";
+-                    continue;
++                    // "main" is the entry function the parser builds from the top-level statements
++                    std::cerr << Diagnostics::format(d->location, "error",
++                                 "statements are only allowed at the top level of the entry file main.nz, "
++                                 "not in an imported file (put them in a function)") << "\n";
++                    return false;
+                 }
+                 auto prev = declaredIn.find(name);
+                 if (prev != declaredIn.end()) {
+@@ -472,8 +475,8 @@ int main(int argc, char** argv) {
+             }
+         }
+         if (!loader.declaredIn.count("main")) {
+-            std::cerr << inputPath << ": error: no main() function: a .nz program starts with one of:\n"
+-                      << "  void main() / int main() / void main(string[] args) / int main(string[] args)\n";
++            std::cerr << inputPath << ": error: nothing to run: a .nz program is the list of statements written at the top\n"
++                      << "  level of main.nz (there is no main()), e.g.  write(\"Hello\");\n";
+             ++semaErrors;
+         }
+         if (semaErrors > 0) {

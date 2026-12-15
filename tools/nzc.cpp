@@ -67,7 +67,8 @@ static std::string readFile(const std::string& path) {
 //   * a file is loaded once, even if several files import it
 //   * circular imports and duplicate top-level names are errors
 //   * imported declarations are merged in front of the importing file's own
-//   * only the entry file (main.nz) may define main()
+//   * the program is the list of top-level statements of the entry file (main.nz): there is no main();
+//     imported files may only contain declarations (import, class, interface, struct, function, variable)
 // ---------------------------------------------------------------------------
 struct UnitLoader {
     std::set<std::string> done;
@@ -199,9 +200,11 @@ struct UnitLoader {
             const char* what = declName(d.get(), name);
             if (what) {
                 if (name == "main" && !entry) {
-                    std::cerr << "[nzc] warning: main() in imported file " << file.string()
-                              << " is ignored (only the entry file has a main)\n";
-                    continue;
+                    // "main" is the entry function the parser builds from the top-level statements
+                    std::cerr << Diagnostics::format(d->location, "error",
+                                 "statements are only allowed at the top level of the entry file main.nz, "
+                                 "not in an imported file (put them in a function)") << "\n";
+                    return false;
                 }
                 auto prev = declaredIn.find(name);
                 if (prev != declaredIn.end()) {
@@ -472,8 +475,8 @@ int main(int argc, char** argv) {
             }
         }
         if (!loader.declaredIn.count("main")) {
-            std::cerr << inputPath << ": error: no main() function: a .nz program starts with one of:\n"
-                      << "  int main() / int main(string[] args)\n";
+            std::cerr << inputPath << ": error: nothing to run: a .nz program is the list of statements written at the top\n"
+                      << "  level of main.nz (there is no main()), e.g.  write(\"Hello\");\n";
             ++semaErrors;
         }
         if (semaErrors > 0) {

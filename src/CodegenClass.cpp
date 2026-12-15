@@ -391,12 +391,22 @@ void Codegen::genFunction(FunctionDecl* fn) {
     endFunction(it->second);
 }
 
+// Initializer of a top-level variable (the stored value is coerced to the variable's type).
+void Codegen::genGlobalInit(VarDeclStmt* g) {
+    if (!g || !g->initializer) return;
+    auto it = globalValues_.find(g->name);
+    if (it == globalValues_.end()) return;
+    llvm::GlobalVariable* gv = it->second;
+    llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
+        ? genArrayLiteral(static_cast<ArrayLiteralExpr*>(g->initializer.get()),
+                          g->type.element ? elemKindOf(*g->type.element) : -1, g->type.element.get())
+        : genExpr(g->initializer.get());
+    if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
+}
+
+// `mainFn` is the entry function the parser builds from the top-level statements of main.nz
+// (a .nz program has no main()). It becomes the C entry point: int main(int argc, char** argv).
 void Codegen::genMain(FunctionDecl* mainFn) {
-    // Always emit C-compatible int main(int argc, char** argv).
-    // NZ signatures supported:
-    //   int  main()
-    //   int  main(string[] args)
-    // (void main removed — only int return is allowed)
     std::vector<llvm::Type*> mainParamTys = { intTy(), ptrTy() };  // argc, argv
     auto* fty = llvm::FunctionType::get(intTy(), mainParamTys, false);
     auto* llvmFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, "main", *module_);
@@ -414,45 +424,24 @@ void Codegen::genMain(FunctionDecl* mainFn) {
         localTypes_[g->name] = g->type;
     }
 
-    // Map C argc/argv
+    // Keep argc/argv for System.args() (nz.system)
     auto argIt = llvmFn->arg_begin();
     argIt->setName("argc");
     llvm::Value* argcVal = &*argIt;
     ++argIt;
     argIt->setName("argv");
     llvm::Value* argvVal = &*argIt;
+    rt("nz_set_args", { argcVal, argvVal });
 
-    // If NZ main takes string[] args, build it from argv
-    bool hasArgs = false;
-    std::string argsName;
-    if (mainFn->params.size() == 1) {
-        const Type& pt = mainFn->params[0].type;
-        if (pt.kind == TypeKind::Array && pt.element && pt.element->kind == TypeKind::String) {
-            hasArgs = true;
-            argsName = mainFn->params[0].name;
-            llvm::Value* arr = rt("nz_args_from_argv", { argcVal, argvVal });
-            auto* a = createEntryBlockAlloca(llvmFn, ptrTy(), argsName);
-            builder_->CreateStore(arr, a);
-            namedValues_[argsName] = a;
-            localTypes_[argsName] = pt;
-        }
-    }
+    // Initialize globals (imported files and constants of libraries). The top-level variables of
+    // main.nz are initialized in place, in source order, by their GlobalInitStmt.
+    for (auto* g : globals_)
+        if (g->initializer && !g->initInPlace) genGlobalInit(g);
 
-    // Initialize globals
-    for (auto* g : globals_) {
-        if (!g->initializer) continue;
-        llvm::GlobalVariable* gv = globalValues_[g->name];
-        llvm::Value* v = g->initializer->kind == ExprKind::ArrayLiteral
-            ? genArrayLiteral(static_cast<ArrayLiteralExpr*>(g->initializer.get()),
-                              g->type.element ? elemKindOf(*g->type.element) : -1, g->type.element.get())
-            : genExpr(g->initializer.get());
-        if (v) builder_->CreateStore(coerceValue(v, gv->getValueType()), gv);
-    }
-
-    // Body of NZ main
+    // Top-level statements of main.nz
     if (mainFn->body) genStmt(mainFn->body.get());
 
-    // Fall-through: wait threads, return 0 (or the int return value is handled in genReturn)
+    // Fall-through: wait for the threads, exit code 0
     if (!builder_->GetInsertBlock()->getTerminator()) {
         rt("nz_threads_wait_all", {});
         builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));

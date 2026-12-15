@@ -33,7 +33,7 @@ class Personne {
     void setNom(string n) => nom = n;
 }
 
-int main() {
+void main() {
     Personne p = Personne("Rakoto", 25);
     write("Nom: {p.nom}, Age: {p.age}");
     int[] t;

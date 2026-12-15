@@ -150,7 +150,7 @@ void nz_exit(int32_t code) {
     exit((int)code);
 }
 
-/* Build a string[] from C main's argc/argv (for NZ main(string[] args)). */
+/* Build a string[] from C main's argc/argv (see nz_set_args / nz_args below). */
 NzStrArray* nz_args_from_argv(int argc, char** argv) {
     NzStrArray* a = nz_str_array_new();
     if (!a) return NULL;
@@ -158,6 +158,19 @@ NzStrArray* nz_args_from_argv(int argc, char** argv) {
         nz_str_array_push(a, argv[i] ? argv[i] : "");
     }
     return a;
+}
+
+/* Command line of the program (System.args() in nz.system): the first element is the program name. */
+static int    nz_saved_argc = 0;
+static char** nz_saved_argv = NULL;
+
+void nz_set_args(int argc, char** argv) {
+    nz_saved_argc = argc;
+    nz_saved_argv = argv;
+}
+
+NzStrArray* nz_args(void) {
+    return nz_args_from_argv(nz_saved_argc, nz_saved_argv);
 }
 
 /* ---- Future<T>: a thread that returns a value (nz.system) ----

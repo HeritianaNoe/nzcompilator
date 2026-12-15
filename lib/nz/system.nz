@@ -309,3 +309,16 @@ const int EXIT_FAILURE = 1;
 void exit(int code) {
     nzExit(code);
 }
+
+// ---------------------------------------------------------------------------
+// System (nz.system): command line of the program
+// ---------------------------------------------------------------------------
+
+/// A .nz program has no main(string[] args): the statements of main.nz are the program.
+/// System.args() gives the command line: args[0] is the program name, then the arguments.
+///     string[] argv = System.args();
+class System {
+    static string[] args() {
+        return nzArgs();
+    }
+}

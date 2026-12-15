@@ -504,6 +504,13 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             fs.returnType = arr;
             symbols_.define("nzFileReadBytes", std::move(fs));
         }
+        {   // nzArgs() -> string[]  (command line, see System.args() in nz.system)
+            Type arr(TypeKind::Array);
+            arr.element = std::make_shared<Type>(TypeKind::String);
+            Symbol fs(SymbolKind::Function, "nzArgs", arr, Token{});
+            fs.returnType = arr;
+            symbols_.define("nzArgs", std::move(fs));
+        }
         {   // nzPathListDir(path) -> string[]
             Type arr(TypeKind::Array);
             arr.element = std::make_shared<Type>(TypeKind::String);

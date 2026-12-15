@@ -209,6 +209,7 @@ private:
     void genCtorWrapper(ClassInfo& ci);
     void genFunction(FunctionDecl* fn);
     void genMain(FunctionDecl* mainFn);
+    void genGlobalInit(VarDeclStmt* g);
 
     // Statements
     void genStmt(Stmt* s);

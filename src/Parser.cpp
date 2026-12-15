@@ -265,10 +265,27 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
     auto unit = std::make_unique<CompilationUnit>();
     unit->filename = filename;
 
+    // The program of a .nz file is the list of its top-level statements (there is no main()).
+    // They are collected, in source order, together with a marker for each top-level variable that has
+    // an initializer, so that `int n = a.length;` runs where it is written and not before the program.
+    std::vector<StmtPtr> program;
+    bool hasStatement = false;
+    Token firstStatement;
+
     recover_ = true;
     while (!check(TokenType::Eof)) {
         try {
-            unit->declarations.push_back(parseDeclaration());
+            if (isTopLevelStatementStart()) {
+                if (!hasStatement) { hasStatement = true; firstStatement = current_; }
+                program.push_back(parseStatement());
+            } else {
+                DeclPtr d = parseDeclaration();
+                if (d->kind == DeclKind::Global) {
+                    VarDeclStmt* v = static_cast<GlobalDecl*>(d.get())->var.get();
+                    if (v->initializer) program.push_back(std::make_unique<GlobalInitStmt>(v->location, v));
+                }
+                unit->declarations.push_back(std::move(d));
+            }
         } catch (const ParseError& e) {
             reportError(e);
             recoverTopLevel();
@@ -278,6 +295,15 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
     recover_ = false;
     // Any syntax error (e.g. the forbidden `int[] a = {};`) stops the compilation.
     if (errorCount_ > 0) return nullptr;
+
+    if (hasStatement) {
+        // Internal entry function "main" = the top-level statements. The driver accepts it only in main.nz.
+        for (auto& st : program)
+            if (st->kind == StmtKind::GlobalInit) static_cast<GlobalInitStmt*>(st.get())->var->initInPlace = true;
+        auto body = std::make_unique<BlockStmt>(firstStatement, std::move(program));
+        unit->declarations.push_back(std::make_unique<FunctionDecl>(
+            firstStatement, Type(TypeKind::Void), "main", std::vector<Param>{}, std::move(body)));
+    }
     return unit;
 }
 
@@ -287,19 +313,13 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
 DeclPtr Parser::parseDeclaration() {
     if (check(TokenType::RBrace))
         error(current_, "Unexpected '}': there is no matching '{' (one '}' too many?)");
-    if (check(TokenType::KwElse) || check(TokenType::KwCase) || check(TokenType::KwCatch) ||
-        check(TokenType::KwIf) || check(TokenType::KwFor) || check(TokenType::KwWhile) ||
-        check(TokenType::KwDo) || check(TokenType::KwSwitch) || check(TokenType::KwReturn) ||
-        check(TokenType::KwTry) || check(TokenType::KwThrow) || check(TokenType::KwBreak) ||
-        check(TokenType::KwContinue))
-        error(current_, "'" + current_.lexeme + "' is a statement: statements are only allowed inside a function body "
-                        "(e.g. int main() { ... })");
+    if (check(TokenType::KwElse))
+        error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
+    if (check(TokenType::KwCase))
+        error(current_, "'case' is only allowed inside a switch statement");
+    if (check(TokenType::KwCatch))
+        error(current_, "'catch' without a matching 'try' block");
     checkForeignKeyword(current_);
-    if (check(TokenType::Ident) && lexer_.peekToken().type == TokenType::LParen) {
-        // `Name(`: a function call at top level (a declaration would be `Type name(`)
-        error(current_, "'" + current_.lexeme + "(...)' looks like a statement: code must be inside a function body "
-                        "(e.g. int main() { ... })");
-    }
     if (match(TokenType::KwImport)) {
         return parseImport();
     }
@@ -327,6 +347,10 @@ DeclPtr Parser::parseDeclaration() {
 
         if (check(TokenType::Lt) || check(TokenType::LParen)) {
             // Function (optionally generic: name<T>(...))
+            if (nameTok.lexeme == "main")
+                error(nameTok, "'main' is no longer a function: write the statements of the program directly in main.nz, "
+                               "without void main() (command-line arguments: System.args() from nz.system, "
+                               "exit code: exit(code))");
             auto typeParams = parseTypeParamList();
             auto params = parseParameterList();
             StmtPtr body = nullptr;
@@ -587,6 +611,61 @@ Param Parser::parseParameter() {
 // ------------------------------------------------------------
 // Statements
 // ------------------------------------------------------------
+// Does the identifier under the cursor start a declaration (`Type name`, `Type[] name`, `Generic<T> name`)
+// rather than an expression statement (`name = 1;`, `name.call();`, `name(...)`)?
+// The generic case must be recognized before parsing an expression,
+// otherwise `List<int> items = ...` is misread as `List < int`.
+bool Parser::startsDeclaration() {
+    Token next = lexer_.peekToken();
+    bool genericDeclaration = false;
+    if (next.type == TokenType::Lt) {
+        size_t k = 0;
+        int angleDepth = 0;
+        bool closed = false;
+        for (; k < 64; ++k) {
+            Token t = lexer_.peekAhead(k);
+            if (t.type == TokenType::Lt) ++angleDepth;
+            else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
+                // '>>' closes two levels (List<List<int>> x)
+                angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
+                if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
+            } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
+                       t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
+                break;
+            }
+        }
+        genericDeclaration = closed && lexer_.peekAhead(k).type == TokenType::Ident;
+    }
+    return next.type == TokenType::Ident || genericDeclaration ||
+           (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket);
+}
+
+// Top level of a file: is the next thing a statement of the program (the body of main.nz)
+// rather than a declaration (import, class, interface, struct, function, global variable)?
+bool Parser::isTopLevelStatementStart() {
+    switch (current_.type) {
+        case TokenType::KwIf: case TokenType::KwWhile: case TokenType::KwDo: case TokenType::KwFor:
+        case TokenType::KwSwitch: case TokenType::KwReturn: case TokenType::KwBreak:
+        case TokenType::KwContinue: case TokenType::KwTry: case TokenType::KwThrow:
+        case TokenType::LBrace:
+            return true;
+        // declarations
+        case TokenType::KwImport: case TokenType::KwPackage: case TokenType::KwClass:
+        case TokenType::KwInterface: case TokenType::KwStruct: case TokenType::KwAbstract:
+        case TokenType::KwStatic: case TokenType::KwConst: case TokenType::KwVoid:
+            return false;
+        // stray tokens: parseDeclaration reports the proper error
+        case TokenType::KwElse: case TokenType::KwCase: case TokenType::KwCatch:
+        case TokenType::RBrace: case TokenType::RParen: case TokenType::RBracket:
+        case TokenType::Semicolon: case TokenType::Eof:
+            return false;
+        case TokenType::Ident:
+            return !startsDeclaration();
+        default:
+            return !isTypeKeyword(current_.type);   // int x ...: declaration; anything else: expression statement
+    }
+}
+
 StmtPtr Parser::parseStatement() {
     if (check(TokenType::KwElse))
         error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
@@ -625,35 +704,7 @@ StmtPtr Parser::parseStatement() {
     if (isTypeKeyword(current_.type)) {
         return parseVarDecl(false);
     }
-    if (check(TokenType::Ident)) {
-        // Look ahead: Ident Ident, Ident[] Ident, or Generic<T,...> Ident.
-        // The generic case must be recognized before parsing an expression,
-        // otherwise `List<int> items = ...` is misread as `List < int`.
-        Token next = lexer_.peekToken();
-        bool genericDeclaration = false;
-        if (next.type == TokenType::Lt) {
-            size_t k = 0;
-            int angleDepth = 0;
-            bool closed = false;
-            for (; k < 64; ++k) {
-                Token t = lexer_.peekAhead(k);
-                if (t.type == TokenType::Lt) ++angleDepth;
-                else if (t.type == TokenType::Gt || t.type == TokenType::Shr) {
-                    // '>>' closes two levels (List<List<int>> x)
-                    angleDepth -= (t.type == TokenType::Shr) ? 2 : 1;
-                    if (angleDepth <= 0) { ++k; closed = (angleDepth == 0); break; }
-                } else if (t.type == TokenType::Eof || t.type == TokenType::Semicolon ||
-                           t.type == TokenType::LBrace || t.type == TokenType::RBrace) {
-                    break;
-                }
-            }
-            genericDeclaration = closed && lexer_.peekAhead(k).type == TokenType::Ident;
-        }
-        if (next.type == TokenType::Ident || genericDeclaration ||
-            (next.type == TokenType::LBracket && lexer_.peekSecondToken().type == TokenType::RBracket)) {
-            return parseVarDecl(false);
-        }
-    }
+    if (check(TokenType::Ident) && startsDeclaration()) return parseVarDecl(false);
 
     if (check(TokenType::LBrace))    return parseBlock();
 

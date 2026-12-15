@@ -902,6 +902,10 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (id->name == "nzProcCurrentPid" && c->args.empty())
             return rt("nz_proc_current_pid", {});
 
+        // Command line (nz.system: System.args())
+        if (id->name == "nzArgs" && c->args.empty())
+            return rt("nz_args", {});
+
         // Exit (nz.system)
         if (id->name == "nzExit" && c->args.size() == 1)
             return rt("nz_exit", {coerceValue(genExpr(c->args[0].get()), intTy())});

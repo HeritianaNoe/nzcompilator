@@ -39,6 +39,7 @@ void Codegen::genStmt(Stmt* s) {
         case StmtKind::Continue:genContinue(static_cast<ContinueStmt*>(s)); break;
         case StmtKind::Try:     genTry(static_cast<TryStmt*>(s)); break;
         case StmtKind::Throw:   genThrow(static_cast<ThrowStmt*>(s)); break;
+        case StmtKind::GlobalInit: genGlobalInit(static_cast<GlobalInitStmt*>(s)->var); break;
         default: break;
     }
 }
@@ -242,15 +243,10 @@ void Codegen::genReturn(ReturnStmt* r) {
     llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;
     emitTryEnds(tryDepth_);
     if (currentFn_->getName() == "main") {
-        // C main always returns i32. NZ main is always int main(...); use the
-        // returned value, or 0 on fall-through / missing return.
+        // C main always returns i32: `return;` at the top level of main.nz ends the program with code 0
+        // (another code: exit(code)). Running threads are waited for first.
         rt("nz_threads_wait_all", {});
-        llvm::Value* code = llvm::ConstantInt::get(intTy(), 0);
-        auto it = freeFns_.find("main");
-        if (it != freeFns_.end() && it->second->returnType.kind == TypeKind::Int && v) {
-            code = coerceValue(v, intTy());
-        }
-        builder_->CreateRet(code);
+        builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
         return;
     }
     if (retTy->isVoidTy()) {

@@ -26,8 +26,6 @@ class BankAccount {
     }
 }
 
-int main() {
-    BankAccount a = BankAccount("Heritiana");
-    a.deposit(100.5);
-    write("balance = {a.getBalance()}");
-}
+BankAccount a = BankAccount("Heritiana");
+a.deposit(100.5);
+write("balance = {a.getBalance()}");

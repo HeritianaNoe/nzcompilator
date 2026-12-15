@@ -118,47 +118,46 @@ void listPrimes(int max) {
 // ------------------------------------------------------------
 // main
 // ------------------------------------------------------------
-int main() {
-    // --- 1. Static & calculs ---
-    write("=== 1. Static MathUtils ===");
-    write("add(7, 5)  = {MathUtils.add(7, 5)}");
-    write("mul(6, 9)  = {MathUtils.mul(6, 9)}");
-    write("abs(-42)   = {MathUtils.abs(-42)}");
-    write("fact(6)    = {MathUtils.fact(6)}");
 
-    // --- 2. Fibonacci ---
-    write("");
-    write("=== 2. Fibonacci ===");
-    for (int i = 0; i <= 10; i++) {
-        int fi = fibIter(i);
-        int fr = fibRec(i);
-        write("fib({i}) iter={fi}  rec={fr}");
-    }
+// --- 1. Static & calculs ---
+write("=== 1. Static MathUtils ===");
+write("add(7, 5)  = {MathUtils.add(7, 5)}");
+write("mul(6, 9)  = {MathUtils.mul(6, 9)}");
+write("abs(-42)   = {MathUtils.abs(-42)}");
+write("fact(6)    = {MathUtils.fact(6)}");
 
-    // --- 3. QuickSort ---
-    write("");
-    write("=== 3. Tri rapide (qsort) ===");
-    int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10];  // length 10
-    write("Avant :");
-    printArray(data);
-    qsort(data, 0, data.length - 1);
-    write("Après  :");
-    printArray(data);
-
-    // --- 4. Nombres premiers ---
-    write("");
-    write("=== 4. Nombres premiers ===");
-    listPrimes(100);
-
-    // Petit test break/continue
-    write("");
-    write("=== bonus break/continue ===");
-    for (int x = 0; x < 20; x++) {
-        if (x % 2 == 0) continue;
-        if (x > 11) break;
-        write("impair < 12 : {x}");
-    }
-
-    write("");
-    write("Projet demo terminé.");
+// --- 2. Fibonacci ---
+write("");
+write("=== 2. Fibonacci ===");
+for (int i = 0; i <= 10; i++) {
+    int fi = fibIter(i);
+    int fr = fibRec(i);
+    write("fib({i}) iter={fi}  rec={fr}");
 }
+
+// --- 3. QuickSort ---
+write("");
+write("=== 3. Tri rapide (qsort) ===");
+int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10];  // length 10
+write("Avant :");
+printArray(data);
+qsort(data, 0, data.length - 1);
+write("Après  :");
+printArray(data);
+
+// --- 4. Nombres premiers ---
+write("");
+write("=== 4. Nombres premiers ===");
+listPrimes(100);
+
+// Petit test break/continue
+write("");
+write("=== bonus break/continue ===");
+for (int x = 0; x < 20; x++) {
+    if (x % 2 == 0) continue;
+    if (x > 11) break;
+    write("impair < 12 : {x}");
+}
+
+write("");
+write("Projet demo terminé.");

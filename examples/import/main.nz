@@ -9,21 +9,19 @@
 import "lib/mathx.nz";
 import "lib/animals";
 
-int main() {
-    // fonctions de lib/mathx.nz
-    write(square(7));        // 49
-    write(max(3, 9));        // 9
-    write(sumTo(10));        // 55
+// fonctions de lib/mathx.nz
+write(square(7));        // 49
+write(max(3, 9));        // 9
+write(sumTo(10));        // 55
 
-    // classes de lib/animals.nz
-    Dog d = Dog('Rex');
-    d.speak();
+// classes de lib/animals.nz
+Dog d = Dog('Rex');
+d.speak();
 
-    Cat c = Cat('Mimi');
-    c.speak();
-    write(c.power());        // 81
+Cat c = Cat('Mimi');
+c.speak();
+write(c.power());        // 81
 
-    Animal a = c;            // appel dynamique via la classe parente
-    a.speak();
-    write("{a.getName()} a {c.lives} vies");
-}
+Animal a = c;            // appel dynamique via la classe parente
+a.speak();
+write("{a.getName()} a {c.lives} vies");

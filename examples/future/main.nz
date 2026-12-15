@@ -5,13 +5,9 @@ int kajy_mavesatra(int n) {
     return n * n;
 }
 
-int main() {
-    Future<int> valiny = Future<int>(kajy_mavesatra, 5);  // Future<T>  T = int, string, double, bool, ...
+Future<int> valiny = Future<int>(kajy_mavesatra, 5);  // Future<T>  T = int, string, double, bool, ...
 
-    write("Manao zavatra hafa aloha ny main thread...\n");
+write("Manao zavatra hafa aloha ny main thread...\n");
 
-    int vokatra = valiny.get(); // Miandry sy maka ny valin'ny kajy_mavesatra
-    write("Vokatry ny 5^2 = {vokatra} \n");
-
-    return 0;
-}
+int vokatra = valiny.get(); // Miandry sy maka ny valin'ny kajy_mavesatra
+write("Vokatry ny 5^2 = {vokatra} \n");

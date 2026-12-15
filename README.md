@@ -17,8 +17,32 @@
   - `nz.datetime` — Date, time, and duration utilities
   - `nz.json` & `nz.xml` — Serialization and parsing
   - `nz.security` — Hashing and cryptographic helpers
-  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), OS utilities
+  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), command line (`System.args()`), OS utilities
   - `nz.exception` — Base exception definitions
+
+---
+
+## Program entry (no `main()`)
+
+A `.nz` program has no `main()` function: the statements written at the top level of `main.nz` **are** the program, run in source order. Functions, classes and imports can be declared before or after them.
+
+```nz
+import nz.system;
+
+string[] args = System.args();   // args[0] = program name
+int count = 0;
+
+void hit() { count = count + 1; }
+
+hit();
+write("count = {count}, args = {args.length}");
+if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exits with 0
+```
+
+- Top-level variables are global (visible in functions) and are initialized where they are written.
+- `return;` ends the program; for an exit code use `exit(code)` (`nz.system`).
+- Imported files may only contain declarations; statements are allowed only in `main.nz`.
+- `void main()` / `int main(string[] args)` are no longer accepted (the compiler explains how to migrate).
 
 ---
 

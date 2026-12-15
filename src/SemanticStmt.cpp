@@ -161,7 +161,11 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                               ", got " + typeToString(rt) + mismatchHint(currentFunction_->returnType, rt));
                     }
                 } else if (currentFunction_ && currentFunction_->returnType.kind == TypeKind::Void) {
-                    error(r->location, "Function '" + currentFunction_->name + "' is void: it cannot return a value");
+                    if (currentFunction_->name == "main")      // the top-level statements of main.nz
+                        error(r->location, "The program (main.nz) cannot return a value: use exit(code) from nz.system "
+                                           "to end it with an exit code");
+                    else
+                        error(r->location, "Function '" + currentFunction_->name + "' is void: it cannot return a value");
                 }
             } else if (currentFunction_ && currentFunction_->returnType.kind != TypeKind::Void) {
                 error(r->location, "Function '" + currentFunction_->name + "' must return a " +
@@ -216,6 +220,8 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             --switchDepth_;
             break;
         }
+        case StmtKind::GlobalInit:
+            break;   // the variable and its initializer were analyzed as a top-level declaration
         default:
             break;
     }

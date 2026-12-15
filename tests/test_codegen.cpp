@@ -10,41 +10,39 @@ using namespace nz;
 
 int main() {
     const char* source = R"(
-int main() {
-    int x = 10;
-    int y = 20;
-    int z = x + y;
-    write(z);
-    if (z > 25) {
-        write("big");
-    } else {
-        write("small");
-    }
-    int[] t;
-    t = [];
-    t.push(42);
-    write(t.length);
-    write("Hello from .nz");
+int x = 10;
+int y = 20;
+int z = x + y;
+write(z);
+if (z > 25) {
+    write("big");
+} else {
+    write("small");
+}
+int[] t;
+t = [];
+t.push(42);
+write(t.length);
+write("Hello from .nz");
 
-    // Regression: break inside a switch nested in a loop must leave the switch,
-    // not the surrounding loop. Codegen must also stop emitting after the branch.
-    int i = 0;
-    while (i < 3) {
-        switch (i) {
-            case 1:
-                break;
-            default:
-                write(i);
-        }
-        i++;
-    }
-
-    switch (2) {
-        case 2:
+// Regression: break inside a switch nested in a loop must leave the switch,
+// not the surrounding loop. Codegen must also stop emitting after the branch.
+int i = 0;
+while (i < 3) {
+    switch (i) {
+        case 1:
             break;
         default:
-            write("default");
+            write(i);
     }
+    i++;
+}
+
+switch (2) {
+    case 2:
+        break;
+    default:
+        write("default");
 }
 )";
 
@@ -83,10 +81,8 @@ class Box {
     Box(string r) { this.raw = r; }
     bool isEmpty() { return this.raw.isEmpty(); }
 }
-int main() {
-    string s = "OK";
-    write(s.isEmpty());
-}
+string s = "OK";
+write(s.isEmpty());
 )";
         Lexer lx2(src2);
         Parser ps2(lx2);

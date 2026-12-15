@@ -133,6 +133,8 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_future_is_done", fty(boolTy(), {p}))->addRetAttr(llvm::Attribute::ZExt);
         declare("nz_exit", fty(voidT, {i32}));
         declare("nz_args_from_argv", fty(p, {i32, p}));  // (argc, argv) -> string[]
+        declare("nz_set_args", fty(voidT, {i32, p}));     // (argc, argv): kept for System.args()
+        declare("nz_args", fty(p, {}));                   // -> string[]
         declare("nz_lock_new", fty(p, {}));
         declare("nz_lock_lock", fty(voidT, {p}));
         declare("nz_lock_unlock", fty(voidT, {p}));

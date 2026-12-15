@@ -97,42 +97,40 @@ void printPerson(Person person) {
     person.speak();
 }
 
-int main() {
-    write("========== NZ / EXAMPLE 02 ==========");
+write("========== NZ / EXAMPLE 02 ==========");
 
-    Student student = Student("Soa", 19, "Lycée");
-    student.addMark(15);
-    student.addMark(17);
-    student.addMark(13);
+Student student = Student("Soa", 19, "Lycée");
+student.addMark(15);
+student.addMark(17);
+student.addMark(13);
 
-    Teacher teacher = Teacher("Hery", 35, "Computer Science");
+Teacher teacher = Teacher("Hery", 35, "Computer Science");
 
-    // Polymorphism: variables typed as the parent class
-    Person first = student;
-    Person second = teacher;
-    printPerson(first);
-    printPerson(second);
+// Polymorphism: variables typed as the parent class
+Person first = student;
+Person second = teacher;
+printPerson(first);
+printPerson(second);
 
-    // Interface references
-    Describable item = student;
-    write(item.describe());
-    write(teacher.describe());
+// Interface references
+Describable item = student;
+write(item.describe());
+write(teacher.describe());
 
-    write("student={student.getName()}");
-    write("age={student.getAge()}");
-    write("average={student.average()}");
-    write("pass mark={Student.passingMark()}");
+write("student={student.getName()}");
+write("age={student.getAge()}");
+write("average={student.average()}");
+write("pass mark={Student.passingMark()}");
 
-    Counter counter = Counter();
-    counter.increment();
-    counter.increment();
-    counter.increment();
-    write("counter={counter.getValue()}");
+Counter counter = Counter();
+counter.increment();
+counter.increment();
+counter.increment();
+write("counter={counter.getValue()}");
 
-    Coordinate point = Coordinate();
-    point.x = 12;
-    point.y = 8;
-    write("point=({point.x}, {point.y})");
+Coordinate point = Coordinate();
+point.x = 12;
+point.y = 8;
+write("point=({point.x}, {point.y})");
 
-    write("========== END EXAMPLE 02 ==========");
-}
+write("========== END EXAMPLE 02 ==========");

@@ -606,22 +606,20 @@ void section14() {
     write("  école : {SCHOOL}");
 }
 
-int main() {
-    write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
-    section01();
-    section02();
-    section03();
-    section04();
-    section05();
-    section06();
-    section07();
-    section08();
-    section09();
-    section10();
-    section11();
-    section12();
-    section13();
-    section14();
-    write("");
-    write("########## FIN ##########"); return 0;
-}
+write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
+section01();
+section02();
+section03();
+section04();
+section05();
+section06();
+section07();
+section08();
+section09();
+section10();
+section11();
+section12();
+section13();
+section14();
+write("");
+write("########## FIN ##########");

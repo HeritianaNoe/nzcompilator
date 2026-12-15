@@ -1,18 +1,23 @@
-// Demo: int main(string[] args) + exit()
+// Demo: command line arguments + exit code.
+// A .nz program has no main(): the statements of main.nz are the program.
+// System.args() (nz.system) gives the command line (args[0] = program name) and
+// exit(code) ends the program with an exit code.
 import nz.system;
 
-int main(string[] args) {
-    write("argc = {args.length}");
-    for (int i = 0; i < args.length; i = i + 1) {
-        write("  args[{i}] = {args[i]}");
-    }
+string[] args = System.args();
 
-    if (args.length < 2) {
-        write("Usage: provide at least one argument");
-        exit(EXIT_FAILURE);
-    }
-
-    write("First user arg: {args[1]}");
-    write("OK – exiting with EXIT_SUCCESS");
-    return EXIT_SUCCESS;
+write("argc = {args.length}");
+for (int i = 0; i < args.length; i = i + 1) {
+    write("  args[{i}] = {args[i]}");
 }
+
+if (args.length < 2) {
+    // Nothing to do without an argument: this is not an error (the CI runs the example without any).
+    // Use exit(EXIT_FAILURE) for a real failure.
+    write("Usage: provide at least one argument");
+    exit(EXIT_SUCCESS);
+}
+
+write("First user arg: {args[1]}");
+write("OK – exiting with EXIT_SUCCESS");
+exit(EXIT_SUCCESS);

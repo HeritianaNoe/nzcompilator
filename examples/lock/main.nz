@@ -11,15 +11,13 @@ void hampitombo(int inona_moa) {
     }
 }
 
-int main() {
-    Thread t1 = Thread(hampitombo, 10000);
-    Thread t2 = Thread(hampitombo, 10000);
+Thread t1 = Thread(hampitombo, 10000);
+Thread t2 = Thread(hampitombo, 10000);
 
-    t1.start();
-    t2.start();
+t1.start();
+t2.start();
 
-    t1.wait();
-    t2.wait();
+t1.wait();
+t2.wait();
 
-    write("Vokatra marina: {kaonty}"); // 20000
-}
+write("Vokatra marina: {kaonty}"); // 20000

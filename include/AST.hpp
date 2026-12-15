@@ -160,7 +160,8 @@ struct MapLiteralExpr : Expr {
 // ------------------------------------------------------------
 enum class StmtKind {
     Block, Expr, VarDecl, If, While, DoWhile, For, Switch, Return, Break, Continue,
-    Try, Throw, Empty
+    Try, Throw, Empty,
+    GlobalInit      // marker (entry file only): run the initializer of a top-level variable here
 };
 
 struct Stmt {
@@ -187,9 +188,18 @@ struct VarDeclStmt : Stmt {
     Type type;
     std::string name;
     ExprPtr initializer;            // may be null
+    // Top-level variable of the entry file (main.nz): its initializer is NOT run before the program
+    // starts but at the position of its GlobalInitStmt, so top-level code runs in source order.
+    bool initInPlace = false;
     VarDeclStmt(Token loc, bool c, Type t, std::string n, ExprPtr init)
         : Stmt(StmtKind::VarDecl, std::move(loc)), isConst(c), type(std::move(t)),
           name(std::move(n)), initializer(std::move(init)) {}
+};
+
+// Position of a top-level variable's initialization inside the program body (see VarDeclStmt::initInPlace).
+struct GlobalInitStmt : Stmt {
+    VarDeclStmt* var;               // not owned: belongs to the GlobalDecl
+    GlobalInitStmt(Token loc, VarDeclStmt* v) : Stmt(StmtKind::GlobalInit, std::move(loc)), var(v) {}
 };
 
 struct IfStmt : Stmt {
