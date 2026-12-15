@@ -408,9 +408,9 @@ void section07() {
 void section08() {
     banner("8. Fichier importé (lib/geometry.nz)");
     Shape[] shapes = [];
-    shapes.add(Rectangle(3.0, 4.0));
-    shapes.add(Square(2.0));
-    shapes.add(Circle.unit());
+    shapes.push(Rectangle(3.0, 4.0));
+    shapes.push(Square(2.0));
+    shapes.push(Circle.unit());
     for (Shape s : shapes) {
         write("  {s.name()} -> aire {s.area()}");
     }
