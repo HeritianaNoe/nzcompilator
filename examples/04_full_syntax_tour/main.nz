@@ -596,7 +596,7 @@ void section14() {
         Student s = Student(names[i], 18 + i);
         s.addMark(seeds[i]);
         s.addMark(seeds[i] + 1);
-        class1.add(s);
+        class1.append(s);
         enrolled++;
     }
     for (Student s : class1) {
