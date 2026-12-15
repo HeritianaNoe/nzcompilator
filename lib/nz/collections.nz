@@ -72,7 +72,7 @@ class List<T> {
 
     T removeAt(int index) {
         T v = this.data[index];
-        this.data.remove(index);
+        this.data.remove(v);
         return v;
     }
 
@@ -80,14 +80,14 @@ class List<T> {
         if (this.isEmpty()) throw "Cannot pop an empty List";
         int lastIndex = this.data.length - 1;
         T v = this.data[lastIndex];
-        this.data.remove(lastIndex);
+        this.data.remove(v);
         return v;
     }
 
     bool removeValue(T value) {
         int index = this.indexOf(value);
         if (index < 0) return false;
-        this.data.remove(index);
+        this.data.remove(value);
         return true;
     }
 
