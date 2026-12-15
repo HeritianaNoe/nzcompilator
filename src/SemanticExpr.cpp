@@ -276,10 +276,10 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             {   // arrays: length, isEmpty, push, add, pop, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "push", "add", "pop", "remove"};
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "push", "append", "add", "pop", "remove", "removeAt"};
                     if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, push, add, pop, remove)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, push, append, add, pop, remove, removeAt)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
@@ -563,7 +563,8 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 Type ot = typeOf(m->object.get());
                 if (ot.kind == TypeKind::Array) {
                     if (m->member == "pop" && ot.element) return *ot.element;
-                    if (m->member == "push" || m->member == "add" || m->member == "remove") return makeBuiltin(TypeKind::Void);
+                    if (m->member == "push" || m->member == "append" || m->member == "add" ||
+                        m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
                     if (m->member == "length") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
                     return makeBuiltin(TypeKind::Unknown);
