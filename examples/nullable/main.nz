@@ -25,28 +25,28 @@ try {
     write(e);
 }
 
-// add / pop
+// push / pop
 int[] nums = [1, 2];
-nums.add(3);
-nums.add(null);
+nums.push(3);
+nums.push(null);
 write("pop={nums.pop()} pop={nums.pop()} length={nums.length}");
 
 string[] anarana = [];
-anarana.add("Rabe");
-anarana.add(null);
+anarana.push("Rabe");
+anarana.push(null);
 write("{anarana.pop()} {anarana.pop()}");
 
 double[] vidiny = [1.5];
-vidiny.add(2.25);
+vidiny.push(2.25);
 write("{vidiny[0] + vidiny.pop()}");
 
 bool[] marina = [true];
-marina.add(false);
+marina.push(false);
 write("{marina.pop()} {marina[0]}");
 
 Olona[] vondrona = [];
 o.taona = 30;
-vondrona.add(o);
+vondrona.push(o);
 write("{vondrona.pop().taona}");
 
 try {

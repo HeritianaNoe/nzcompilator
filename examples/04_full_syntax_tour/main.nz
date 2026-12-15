@@ -9,7 +9,7 @@
 //  3. Chaînes : '' et "", interpolation {}, méthodes, toString(int, Base), parse
 //  4. Fonctions à corps en blocs, récursion, paramètres par défaut, génériques
 //  5. Contrôle : if/else, switch, for, while, do-while, for-each, break/continue
-//  6. Tableaux : 1D, 2D, push/add/pop/remove/isEmpty, tableaux d'objets
+//  6. Tableaux : 1D, 2D, push/pop/remove/isEmpty, tableaux d'objets
 //  7. struct, interface, classe abstraite, héritage, override, static, visibilité
 //  8. Import d'un fichier (lib/geometry.nz) et polymorphisme
 //  9. Génériques : classe Box<T>, Pair<K,V>, List<T>, Map<K,V>, List<List<int>>
@@ -346,16 +346,16 @@ void section06() {
     banner("6. Tableaux");
     int[] nums = [5, 3, 8];
     nums.push(1);
-    nums.add(9);
+    nums.push(9);
     nums[0] = 50;
     write("nums.length={nums.length} nums[0]={nums[0]} pop={nums.pop()}");
     nums.removeAt(1);
-    write("après remove(1) : length={nums.length} isEmpty={nums.isEmpty}");
+    write("après removeAt(1) : length={nums.length} isEmpty={nums.isEmpty}");
 
     string[] names;
     names = [];
-    names.add("Aina");
-    names.add("Hery");
+    names.push("Aina");
+    names.push("Hery");
     write("names = {names[0]}, {names[1]}");
 
     int[][] grid = [[1, 2, 3], [4, 5, 6]];
@@ -370,8 +370,8 @@ void section06() {
 
     // tableau d'objets
     Student[] roster = [];
-    roster.add(Student("Aina", 19));
-    roster.add(Student("Hery", 21));
+    roster.push(Student("Aina", 19));
+    roster.push(Student("Hery", 21));
     write("roster : {roster.length} étudiants, premier = {roster[0].getName()}");
 }
 
