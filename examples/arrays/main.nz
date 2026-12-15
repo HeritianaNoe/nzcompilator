@@ -23,12 +23,13 @@ names.push("Mamy");
 write(names.length);    // 3
 
 // remove(T) removes the first matching value (Python list semantics)
-nums.remove(99);
+nums.remove(99);          // nums = [10, 30]
+nums.push(40);            // nums = [10, 30, 40]
 // removeAt(index) removes by position
-nums.removeAt(1);         // enlève 20
+nums.removeAt(1);         // enlève 30 -> nums = [10, 40]
 write(nums.length);     // 2
 write(nums[0]);         // 10
-write(nums[1]);        // 30
+write(nums[1]);         // 40
 
 names.remove("Rakoto");
 names.removeAt(0);

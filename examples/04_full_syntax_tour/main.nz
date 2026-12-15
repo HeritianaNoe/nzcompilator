@@ -1,0 +1,625 @@
+// =============================================================================
+// NZ COMPLETE EXAMPLE 04 — Visite complète de la syntaxe (« NZ Academy »)
+// =============================================================================
+// Un seul programme cohérent : on gère une petite école (NZ Academy) et chaque
+// section réutilise ce que les précédentes ont construit.
+//
+//  1. Commentaires, imports, const, globals, littéraux (déc/hex/bin/oct), null
+//  2. Opérateurs : arithmétique, composés, ++/--, bit à bit, logiques, ternaire
+//  3. Chaînes : '' et "", interpolation {}, méthodes, toString(int, Base), parse
+//  4. Fonctions à corps en blocs, récursion, paramètres par défaut, génériques
+//  5. Contrôle : if/else, switch, for, while, do-while, for-each, break/continue
+//  6. Tableaux : 1D, 2D, push/pop/remove/isEmpty, tableaux d'objets
+//  7. struct, interface, classe abstraite, héritage, override, static, visibilité
+//  8. Import d'un fichier (lib/geometry.nz) et polymorphisme
+//  9. Génériques : classe Box<T>, Pair<K,V>, List<T>, Map<K,V>, List<List<int>>
+// 10. Exceptions : try/catch/throw, imbriquées, erreurs d'exécution
+// 11. Threads et Lock
+// 12. Bibliothèque : Math, Date/DateTime, Regex
+// 13. JSON, XML, sécurité, fichiers (nz.json, nz.xml, nz.security, nz.io)
+// 14. Bilan final qui relie tout
+//
+// Compilation :
+//   nzc examples/04_full_syntax_tour -o tour -run
+// =============================================================================
+
+import "lib/geometry.nz";      // import relatif (fichier .nz)
+import nz.math;                // import de paquet (lib/nz/math.nz)
+import nz.collections;
+import nz.system;
+import nz.system;
+import nz.json;
+import nz.xml;
+import nz.security;
+import nz.io;
+import nz.exception;
+
+// ----------------------------------------------------------------------------
+// Constantes et variables globales
+// ----------------------------------------------------------------------------
+const string SCHOOL = "NZ Academy";
+const int MAX_STUDENTS = 8;
+int enrolled = 0;              // global modifiable
+int memberCount = 0;           // compteur global (utilisé par Member.count())
+Lock enrolledLock = Lock();    // verrou partagé par les threads
+
+// ----------------------------------------------------------------------------
+// Types de l'école : struct, interface, classe abstraite, héritage
+// ----------------------------------------------------------------------------
+struct Address {
+    string city = "Antananarivo";
+    int zip = 101;
+}
+
+interface Gradable {
+    double average();
+    string mention();
+}
+
+abstract class Member {
+    protected string name;
+    private int age;
+    static const int ADULT_AGE = 18;      // constante statique de classe
+
+    Member(string name, int age) {
+        this.name = name;
+        this.age = age;
+        memberCount++;
+    }
+
+    string getName() { return this.name; }
+    int getAge() { return this.age; }
+
+    // méthode abstraite
+    string role();
+
+    void introduce() {
+        write("  {this.role()} {this.name} ({this.age} ans)");
+    }
+
+    static int count() { return memberCount; }       // méthode statique
+}
+
+class Student extends Member implements Gradable {
+    private int[] marks;
+    public Address address;
+
+    Student(string name, int age) {
+        Member(name, age);
+        this.marks = [];
+        this.address = Address();
+    }
+
+    void addMark(int mark) {
+        Err.ensureRange(mark, 0, 20, "note hors de [0,20] : {mark}");
+        this.marks.push(mark);
+    }
+
+    int markCount() { return this.marks.length; }
+
+    override double average() {
+        if (this.marks.isEmpty) return 0.0;
+        double total = 0.0;                 // int / int donnerait une division entière
+        for (int m : this.marks) total += m;
+        return total / this.marks.length;
+    }
+
+    override string mention() {
+        double a = this.average();
+        return a >= 16.0 ? "Très bien" : (a >= 12.0 ? "Bien" : (a >= 10.0 ? "Passable" : "Insuffisant"));
+    }
+
+    override string role() { return "Étudiant"; }
+}
+
+class Teacher extends Member {
+    private string subject;
+
+    Teacher(string name, int age, string subject) {
+        Member(name, age);
+        this.subject = subject;
+    }
+
+    string getSubject() { return this.subject; }
+    override string role() { return "Professeur"; }
+}
+
+// ----------------------------------------------------------------------------
+// Génériques définis par l'utilisateur
+// ----------------------------------------------------------------------------
+class Box<T> {
+    T[] items;
+
+    Box() {
+        this.items = [];
+    }
+
+    void put(T value) {
+        this.items.push(value);
+    }
+
+    T take() {
+        if (this.items.isEmpty) throw "Box vide";
+        return this.items.pop();
+    }
+
+    int size() { return this.items.length; }
+}
+
+class Pair<K, V> {
+    K key;
+    V value;
+
+    Pair(K key, V value) {
+        this.key = key;
+        this.value = value;
+    }
+
+    string show() { return "({this.key} => {this.value})"; }
+}
+
+T identityOf<T>(T value) { return value; }
+
+// ----------------------------------------------------------------------------
+// Fonctions libres
+// ----------------------------------------------------------------------------
+int fibonacci(int n) {
+    if (n < 2) return n;
+    return fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+int power(int base, int exponent = 2) {      // paramètre par défaut
+    int result = 1;
+    for (int i = 0; i < exponent; i++) result *= base;
+    return result;
+}
+
+bool isEven(int n) { return n % 2 == 0; }            // corps de fonction en bloc
+
+void banner(string title) {
+    write("");
+    write("===== {title} =====");
+}
+
+// Fonction exécutée par les threads (Thread(fonction, argument))
+void enroll(int times) {
+    for (int i = 0; i < times; i++) {
+        enrolledLock.lock();
+        enrolled++;
+        enrolledLock.unlock();
+    }
+}
+
+// =============================================================================
+// 1. Déclarations, littéraux, null
+// =============================================================================
+void section01() {
+    banner("1. Déclarations et littéraux");
+    int a = 42;
+    double ratio = 2.5;
+    double sci = 1.5e3;
+    bool open = true;
+    string title = SCHOOL;
+    write("a={a} ratio={ratio} sci={sci} open={open} title={title}");
+
+    // littéraux entiers : suffixe MINUSCULE b / o / h
+    write("42 = {42} = {2Ah} (hex) = {101010b} (bin) = {52o} (oct)");
+    write("0FFh + 1010b + 17o = {0FFh + 1010b + 17o}");
+
+    // toutes les variables valent null par défaut
+    int unset;
+    string text;
+    double none = null;
+    write("unset={unset} text={text} none={none}");
+    write("unset == null ? {unset == null}");
+    unset = 7;
+    write("unset après affectation = {unset}");
+
+    // chaînes avec '' ou ""
+    write('guillemets simples' + " et doubles");
+    write("constantes : {SCHOOL}, MAX_STUDENTS={MAX_STUDENTS}");
+}
+
+// =============================================================================
+// 2. Opérateurs
+// =============================================================================
+void section02() {
+    banner("2. Opérateurs");
+    int x = 10 + 5 * 2 - 6 / 3;                  // priorités : 10 + 10 - 2
+    write("10 + 5*2 - 6/3 = {x}   7 % 3 = {7 % 3}");
+
+    int t = 10;
+    t += 5; t -= 3; t *= 2; t /= 4; t %= 4;
+    write("opérateurs composés -> {t}");
+
+    int c = 5;
+    c++; ++c; c--; --c;
+    write("++/-- -> {c}");
+
+    int flags = 0Fh;
+    int mask = 3;
+    write("| & ^ ~ : {flags | mask} {flags & mask} {flags ^ mask} {~mask}");
+    write("<< >> : {mask << 4} {flags >> 2}");
+    flags |= 16; flags &= 0F0h; flags ^= 0FFh; flags <<= 1; flags >>= 1;
+    write("flags composés = {flags}");
+
+    bool a = true;
+    bool b = false;
+    write("&& || ! : {a && b} {a || b} {!a}");
+    write("comparaisons : {3 == 3} {3 != 3} {3 < 4} {3 <= 3} {5 > 4} {5 >= 6}");
+
+    int age = 19;
+    string status = age >= 18 ? "majeur" : "mineur";
+    write("ternaire -> {status}");
+}
+
+// =============================================================================
+// 3. Chaînes
+// =============================================================================
+void section03() {
+    banner("3. Chaînes");
+    string s = "  Bonjour NZ Academy  ";
+    string t = s.trim();
+    write("trim=[{t}] length={t.length}");
+    write("upper={t.toUpperCase()} lower={t.toLowerCase()}");
+    write("startsWith={t.startsWith('Bonjour')} endsWith={t.endsWith('Academy')}");
+    write("contains(NZ)={t.contains('NZ')} indexOf(NZ)={t.indexOf('NZ')}");
+    write("substring(8,10)={t.substring(8, 10)} replace={t.replace('NZ', 'nz')}");
+
+    string[] parts = "vary,tsaramaso,hena".split(",");
+    write("split -> {parts.length} morceaux, dernier = {parts[2]}");
+    write("padLeft=[{'7'.padLeft(3, '0')}] padRight=[{'ab'.padRight(5, '.')}] repeat={'=-'.repeat(4)}");
+
+    write("toString : {toString(255)} {toString(255, Base.Hex)} {toString(10, Base.Bin)} {toString(64, Base.Oct)}");
+    write("parse : {parseInt('123') + 1} {parseDouble('2.5') * 2.0} {parseInt('FF', Base.Hex)}");
+    write("concaténation : " + "a" + 1 + true);
+}
+
+// =============================================================================
+// 4. Fonctions
+// =============================================================================
+void section04() {
+    banner("4. Fonctions");
+    write("fibonacci(15) = {fibonacci(15)}");
+    write("power(3) = {power(3)}  power(2, 10) = {power(2, 10)}");
+    write("isEven(8) = {isEven(8)}  isEven(7) = {isEven(7)}");
+    write("identityOf(42) = {identityOf(42)}  identityOf(\"NZ\") = {identityOf('NZ')}");
+}
+
+// =============================================================================
+// 5. Structures de contrôle
+// =============================================================================
+void section05() {
+    banner("5. Contrôle de flux");
+    int note = 14;
+    if (note >= 16) {
+        write("très bien");
+    } else if (note >= 12) {
+        write("bien");
+    } else {
+        write("à améliorer");
+    }
+
+    for (int day = 1; day <= 3; day++) {
+        switch (day) {
+            case 1:
+                write("  jour 1 : lundi");
+                break;
+            case 2:
+                write("  jour 2 : mardi");
+                break;
+            default:
+                write("  jour {day} : autre");
+        }
+    }
+
+    int n = 3;
+    while (n > 0) {
+        write("  while n={n}");
+        n--;
+    }
+
+    int k = 0;
+    do {
+        write("  do-while k={k}");
+        k++;
+    } while (k < 2);
+
+    string seen = "";
+    for (int i = 0; i < 20; i++) {
+        if (i % 2 == 0) continue;     // saute les pairs
+        if (i > 9) break;             // stoppe après 9
+        seen += i + " ";
+    }
+    write("impairs <= 9 : {seen.trim()}");
+
+    int[] values = [4, 8, 15, 16, 23, 42];
+    int sum = 0;
+    for (int v : values) sum += v;
+    write("for-each : somme={sum}");
+}
+
+// =============================================================================
+// 6. Tableaux
+// =============================================================================
+void section06() {
+    banner("6. Tableaux");
+    int[] nums = [5, 3, 8];
+    nums.push(1);
+    nums.push(9);
+    nums[0] = 50;
+    write("nums.length={nums.length} nums[0]={nums[0]} pop={nums.pop()}");
+    nums.removeAt(1);
+    write("après removeAt(1) : length={nums.length} isEmpty={nums.isEmpty}");
+
+    string[] names;
+    names = [];
+    names.push("Aina");
+    names.push("Hery");
+    write("names = {names[0]}, {names[1]}");
+
+    int[][] grid = [[1, 2, 3], [4, 5, 6]];
+    grid[0][1] = 20;
+    grid[1].push(7);
+    grid.push([8, 9]);
+    int total = 0;
+    for (int[] row : grid) {
+        for (int cell : row) total += cell;
+    }
+    write("grille : {grid.length} lignes, grid[1][3]={grid[1][3]}, somme={total}");
+
+    // tableau d'objets
+    Student[] roster = [];
+    roster.push(Student("Aina", 19));
+    roster.push(Student("Hery", 21));
+    write("roster : {roster.length} étudiants, premier = {roster[0].getName()}");
+}
+
+// =============================================================================
+// 7. Classes, interfaces, héritage
+// =============================================================================
+void section07() {
+    banner("7. Objets : struct, interface, abstract, extends, override");
+    Teacher prof = Teacher("Rakoto", 41, "Informatique");
+    Student aina = Student("Aina", 19);
+    aina.addMark(15);
+    aina.addMark(18);
+    aina.addMark(12);
+    aina.address.city = "Toamasina";
+
+    Member m1 = prof;          // polymorphisme : variable typée par la classe parente
+    Member m2 = aina;
+    m1.introduce();
+    m2.introduce();
+
+    Gradable g = aina;          // référence via une interface
+    write("  moyenne={g.average()} mention={g.mention()}");
+    write("  adresse={aina.address.city} ({aina.address.zip})  matière du prof={prof.getSubject()}");
+    write("  Member.count() = {Member.count()}   majeure ? {aina.getAge() >= Member.ADULT_AGE}");
+
+    Address a2 = Address();
+    a2.zip = 202;
+    write("  struct par défaut : {a2.city} / {a2.zip}");
+}
+
+// =============================================================================
+// 8. Import de fichier + polymorphisme
+// =============================================================================
+void section08() {
+    banner("8. Fichier importé (lib/geometry.nz)");
+    Shape[] shapes = [];
+    shapes.push(Rectangle(3.0, 4.0));
+    shapes.push(Square(2.0));
+    shapes.push(Circle.unit());
+    for (Shape s : shapes) {
+        write("  {s.name()} -> aire {s.area()}");
+    }
+    Figure fig = Circle(2.0);
+    write("  {fig.summary()}");
+    write("  aire totale = {totalArea(shapes)}  epsilon={GEOMETRY_EPSILON}");
+}
+
+// =============================================================================
+// 9. Génériques
+// =============================================================================
+void section09() {
+    banner("9. Génériques");
+    Box<int> box = Box<int>();
+    box.put(10);
+    box.put(20);
+    write("  Box<int> size={box.size()} take={box.take()}");
+
+    Pair<string, int> pair = Pair<string, int>("note", 18);
+    write("  Pair = {pair.show()}");
+
+    List<string> langs = List<string>();
+    langs.add("NZ");
+    langs.add("C++");
+    langs.add("LLVM");
+    write("  List<string> = {langs.toString()} contains(NZ)={langs.contains('NZ')}");
+
+    Map<string, int> points = Map<string, int>();
+    points.put("Aina", 18);
+    points.put("Hery", 14);
+    points.put("Aina", 19);
+    write("  Map = {points.toString()} getOrDefault={points.getOrDefault('Zo', -1)}");
+
+    List<List<int>> matrix = List<List<int>>();
+    List<int> r0 = List<int>();
+    r0.add(1);
+    r0.add(2);
+    matrix.add(r0);
+    write("  List<List<int>> -> {matrix.get(0).toString()}");
+}
+
+// =============================================================================
+// 10. Exceptions
+// =============================================================================
+void riskyDivide(int a, int b) {
+    if (b == 0) throw "division par zéro demandée";
+    write("  {a} / {b} = {a / b}");
+}
+
+void section10() {
+    banner("10. Exceptions");
+    try {
+        riskyDivide(10, 2);
+        riskyDivide(1, 0);
+        write("  jamais affiché");
+    } catch (string e) {
+        write("  attrapé : {e}");
+    }
+
+    try {
+        Student s = Student("Test", 20);
+        s.addMark(25);
+    } catch (err) {                    // type string implicite
+        write("  validation : {err}");
+    }
+
+    try {
+        try {
+            throw "interne";
+        } catch (string e) {
+            write("  catch interne : {e}");
+            throw "relancée";
+        }
+    } catch (string e) {
+        write("  catch externe : {e}");
+    }
+
+    try {
+        int[] small = [1, 2, 3];
+        write("  hors limites : {small[10]}");
+    } catch (string e) {
+        write("  tableau : {e}");
+    }
+
+    try {
+        int zero = 0;
+        write("  {5 / zero}");
+    } catch (string e) {
+        write("  arithmétique : {e}");
+    }
+
+    try {
+        Box<string> empty = Box<string>();
+        empty.take();
+    } catch (string e) {
+        write("  générique : {e}");
+    }
+}
+
+// =============================================================================
+// 11. Threads et verrou
+// =============================================================================
+void section11() {
+    banner("11. Threads + Lock");
+    enrolled = 0;
+    Thread t1 = Thread(enroll, 500);
+    Thread t2 = Thread(enroll, 500);
+    t1.start();
+    t2.start();
+    t1.wait();
+    t2.wait();
+    write("  inscriptions (attendu 1000) = {enrolled}");
+    write("  t1 encore actif ? {t1.isAlive()}");
+    Thread.sleep(10);                 // pause en millisecondes
+}
+
+// =============================================================================
+// 12. Bibliothèque standard : Math, Date, Regex
+// =============================================================================
+void section12() {
+    banner("12. Math, Date/DateTime, Regex");
+    write("  sqrt(2)={Math.sqrt(2.0)} pow(2,8)={Math.pow(2, 8)} gcd(48,18)={Math.gcd(48, 18)} isPrime(17)={Math.isPrime(17)}");
+    write("  max={Math.max(3, 9)} clamp={Math.clamp(15, 0, 10)} fact(5)={Math.fact(5)}");
+
+    Date opening = Date(2026, 9, 1);
+    write("  rentrée : {opening}  +30 j = {opening.plusDays(30)}  +1 mois = {opening.plusMonths(1)}");
+    write("  année bissextile 2028 ? {Date(2028, 1, 1).isLeapYear()}");
+    DateTime exam = DateTime(2026, 12, 15, 8, 30);
+    write("  examen : {exam.getDate()} à {exam.getTime()}");
+
+    Regex files = Regex("*.nz");
+    write("  *.nz ~ main.nz ? {files.matches('main.nz')}   *.nz ~ main.cpp ? {files.matches('main.cpp')}");
+}
+
+// =============================================================================
+// 13. JSON, XML, sécurité, fichiers
+// =============================================================================
+void section13() {
+    banner("13. JSON, XML, sécurité, fichiers");
+
+    // JSON
+    string raw = "{\"school\":\"NZ Academy\",\"students\":[\"Aina\",\"Hery\"],\"open\":true,\"fee\":12.5}";
+    JsonValue doc = JSON.parse(raw);
+    write("  json : {doc.get('school').asString()} / {doc.get('students').length()} étudiants / open={doc.get('open').asBool()}");
+    write("  premier étudiant = {doc.get('students').at(0).asString()}  valide? {JSON.isValid(raw)}");
+    write("  stringifyString = {JSON.stringifyString('dit salama')}");
+
+    // XML
+    XmlNode root = XmlNode("school");
+    root.addTextChild("name", SCHOOL);
+    XmlNode st = XmlNode("student");
+    st.addTextChild("name", "Aina");
+    st.addTextChild("mark", "17");
+    root.addChild(st);
+    XmlDocument xdoc = XmlDocument(root);
+    write("  xml : {xdoc.toString()}");
+
+    // Sécurité (démonstration pédagogique)
+    string secret = Cipher.encrypt("note=17", "cle-nz");
+    write("  chiffré -> déchiffré : {Cipher.decrypt(secret, 'cle-nz')}");
+    write("  checksum({SCHOOL}) = {Hash.checksum(SCHOOL)}");
+
+    // Fichiers
+    File report = File("tour_report.txt");
+    report.writeAsString("ligne 1\n");
+    report.writeAsString("ligne 2\n", FileMode.Append);
+    write("  fichier existe ? {report.isExists()}  contenu = {report.readAsString().trim().replace('\n', ' | ')}");
+    Path p = Path("tour_report.txt");
+    write("  Path : nom={p.fileName()} extension={p.extension()}");
+    p.remove();
+    write("  après suppression : {report.isExists()}");
+}
+
+// =============================================================================
+// 14. Bilan final
+// =============================================================================
+void section14() {
+    banner("14. Bilan");
+    Student[] class1 = [];
+    string[] names = ["Aina", "Hery", "Soa", "Faly"];
+    int[] seeds = [15, 9, 18, 12];
+    for (int i = 0; i < names.length; i++) {
+        Student s = Student(names[i], 18 + i);
+        s.addMark(seeds[i]);
+        s.addMark(seeds[i] + 1);
+        class1.add(s);
+        enrolled++;
+    }
+    for (Student s : class1) {
+        write("  {s.getName().padRight(6)} moyenne={s.average()} -> {s.mention()}");
+    }
+    write("  membres créés = {Member.count()}  places restantes = {MAX_STUDENTS - class1.length}");
+    write("  école : {SCHOOL}");
+}
+
+write("########## {SCHOOL} — visite complète de la syntaxe NZ ##########");
+section01();
+section02();
+section03();
+section04();
+section05();
+section06();
+section07();
+section08();
+section09();
+section10();
+section11();
+section12();
+section13();
+section14();
+write("");
+write("########## FIN ##########");
