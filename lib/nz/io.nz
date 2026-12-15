@@ -204,7 +204,7 @@ class Path {
         string[] raw = n.split("/");
         string[] out = [];
         for (int i = 0; i < raw.length; i++) {
-            if (!raw[i].isEmpty()) out.add(raw[i]);
+            if (!raw[i].isEmpty()) out.append(raw[i]);
         }
         return out;
     }
@@ -487,8 +487,8 @@ class HttpRequest {
                 return;
             }
         }
-        this.headerNames.add(name);
-        this.headerValues.add(value != null ? value : "");
+        this.headerNames.append(name);
+        this.headerValues.append(value != null ? value : "");
     }
 
     string param(string key, string fallback = "") {
@@ -583,8 +583,8 @@ class HttpResponse {
                 return;
             }
         }
-        this.headerNames.add(name);
-        this.headerValues.add(value != null ? value : "");
+        this.headerNames.append(name);
+        this.headerValues.append(value != null ? value : "");
     }
 
     string header(string name, string fallback = "") {
@@ -657,8 +657,8 @@ class HttpResponse {
         string v = (name != null ? name : "") + "=" + (value != null ? value : "");
         if (extra != null && !extra.isEmpty()) v = v + "; " + extra;
         // Allow multiple Set-Cookie by always adding
-        this.headerNames.add("Set-Cookie");
-        this.headerValues.add(v);
+        this.headerNames.append("Set-Cookie");
+        this.headerValues.append(v);
     }
 
     /** Serve a file from disk (text or binary as-is). */
@@ -778,8 +778,8 @@ class HttpServer {
             if (colon > 0) {
                 string hName = ln.substring(0, colon).trim();
                 string hVal = ln.substring(colon + 1).trim();
-                req.headerNames.add(hName);
-                req.headerValues.add(hVal);
+                req.headerNames.append(hName);
+                req.headerValues.append(hVal);
             }
         }
         return req;
@@ -862,8 +862,8 @@ class HttpClient {
             this.defaultHeaderValues[idx] = value != null ? value : "";
             return;
         }
-        this.defaultHeaderNames.add(name);
-        this.defaultHeaderValues.add(value != null ? value : "");
+        this.defaultHeaderNames.append(name);
+        this.defaultHeaderValues.append(value != null ? value : "");
     }
 
     void setTimeout(int ms) {
@@ -970,8 +970,8 @@ class HttpClient {
         string[] names = [];
         string[] values = [];
         for (int i = 0; i < this.defaultHeaderNames.length; i++) {
-            names.add(this.defaultHeaderNames[i]);
-            values.add(this.defaultHeaderValues[i]);
+            names.append(this.defaultHeaderNames[i]);
+            values.append(this.defaultHeaderValues[i]);
         }
         if (headerNames != null && headerValues != null) {
             int n = headerNames.length < headerValues.length ? headerNames.length : headerValues.length;
@@ -981,8 +981,8 @@ class HttpClient {
                 if (at >= 0) {
                     values[at] = headerValues[j];
                 } else {
-                    names.add(headerNames[j]);
-                    values.add(headerValues[j]);
+                    names.append(headerNames[j]);
+                    values.append(headerValues[j]);
                 }
             }
         }
@@ -1060,8 +1060,8 @@ class HttpClient {
             string ln = lines[i];
             int colon = ln.indexOf(":");
             if (colon > 0) {
-                res.headerNames.add(ln.substring(0, colon).trim());
-                res.headerValues.add(ln.substring(colon + 1).trim());
+                res.headerNames.append(ln.substring(0, colon).trim());
+                res.headerValues.append(ln.substring(colon + 1).trim());
             }
         }
 
