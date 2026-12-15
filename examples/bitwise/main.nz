@@ -1,5 +1,5 @@
 // bitwise/main.nz – & | ^ ~ << >>, compound |= &= ^= <<= >>=, braces in strings, indexOf(text, from)
-void main() {
+int main() {
     int a = 12;
     int b = 10;
     write(a & b);        // 8

@@ -29,7 +29,7 @@ class Square implements Shape {
     override string name() => "Square";
 }
 
-void main() {
+int main() {
     Shape r = Rect(3.0, 4.0);
     Shape s = Square(5.0);
 

@@ -2,7 +2,7 @@
 // Requires monomorphization: specialized methods match concrete T / K / V.
 import nz.collections;
 
-void main() {
+int main() {
     write("========== List<int> ==========");
     List<int> scores = List<int>();
     scores.add(15);

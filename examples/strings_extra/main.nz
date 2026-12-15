@@ -1,5 +1,5 @@
 // strings_extra/main.nz — new string methods: split, replace, contains, pad, repeat...
-void main() {
+int main() {
     write("=== New String methods ===");
     string s = "  Hello NZ World  ";
 

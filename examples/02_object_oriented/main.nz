@@ -97,7 +97,7 @@ void printPerson(Person person) {
     person.speak();
 }
 
-void main() {
+int main() {
     write("========== NZ / EXAMPLE 02 ==========");
 
     Student student = Student("Soa", 19, "Lycée");

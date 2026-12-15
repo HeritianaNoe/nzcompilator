@@ -118,7 +118,7 @@ void listPrimes(int max) {
 // ------------------------------------------------------------
 // main
 // ------------------------------------------------------------
-void main() {
+int main() {
     // --- 1. Static & calculs ---
     write("=== 1. Static MathUtils ===");
     write("add(7, 5)  = {MathUtils.add(7, 5)}");

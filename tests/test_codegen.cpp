@@ -10,7 +10,7 @@ using namespace nz;
 
 int main() {
     const char* source = R"(
-void main() {
+int main() {
     int x = 10;
     int y = 20;
     int z = x + y;
@@ -83,7 +83,7 @@ class Box {
     Box(string r) { this.raw = r; }
     bool isEmpty() { return this.raw.isEmpty(); }
 }
-void main() {
+int main() {
     string s = "OK";
     write(s.isEmpty());
 }

@@ -222,7 +222,7 @@ class Personne {
     void setNom(string n) => nom = n;
 }
 
-void main() {
+int main() {
     Personne p = Personne("Rakoto", 25);
     write("Nom: {p.nom}, Age: {p.age}");
     int[] t;
@@ -274,11 +274,11 @@ void main() {
 
         // Arrays: `[]` is the empty array literal; `{}` is rejected
         {
-            Lexer okLx("void main() { int[] a; a = []; int[] b = [1, 2]; }");
+            Lexer okLx("int main() { int[] a; a = []; int[] b = [1, 2]; }");
             Parser okP(okLx);
             assert(okP.parseCompilationUnit("ok.nz") != nullptr);
 
-            Lexer badLx("void main() { int[] a = {}; }");
+            Lexer badLx("int main() { int[] a = {}; }");
             Parser badP(badLx);
             assert(badP.parseCompilationUnit("bad.nz") == nullptr);
         }

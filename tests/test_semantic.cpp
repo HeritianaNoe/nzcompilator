@@ -46,7 +46,7 @@ class Etudiant extends Personne implements Printable {
     }
 }
 
-void main() {
+int main() {
     Personne p = Personne("Rakoto", 25);
     const int x = 10;
     int[] t;
@@ -106,6 +106,31 @@ void main() {
     std::cout << "  Personne  → " << (personne ? "OK" : "MISSING") << "\n";
     std::cout << "  Printable → " << (printable ? "OK" : "MISSING") << "\n";
     std::cout << "  Etudiant  → " << (etudiant ? "OK" : "MISSING") << "\n";
+
+
+    // --- void main() is no longer allowed ---
+    {
+        const char* voidMainSrc = R"(
+void main() {
+    write("nope");
+}
+)";
+        Lexer lx(voidMainSrc);
+        Parser pr(lx);
+        auto u = pr.parseCompilationUnit("void_main.nz");
+        assert(u != nullptr);
+        SemanticAnalyzer sa;
+        sa.analyze(*u);
+        bool found = false;
+        for (const auto& e : sa.errors()) {
+            if (e.message.find("main must be one of") != std::string::npos) {
+                found = true;
+                break;
+            }
+        }
+        assert(found && "void main() must be rejected by semantic analysis");
+        std::cout << "  ok   void main() is rejected\n";
+    }
 
     if (!hasHardError) {
         std::cout << "\n✅ Semantic analyzer unit tests passed (no hard errors).\n";

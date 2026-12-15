@@ -40,16 +40,16 @@ int main() {
     std::cout << "=== nz.system: Thread / Lock / Future ===\n";
     const std::string fut = "int sq(int n) { return n * n; }\nvoid job(int n) { }\n";
 
-    expectOk("Future<int> with get()", fut + "void main() { Future<int> f = Future<int>(sq, 5); int r = f.get(); bool d = f.isDone(); }");
-    expectOk("Thread and Lock with the import", fut + "Lock l = Lock();\nvoid main() { Thread t = Thread(job, 1); t.start(); t.wait(); l.lock(); l.unlock(); }");
-    expectError("Thread needs the import", fut + "void main() { Thread t = Thread(job, 1); }", "import nz.system", false);
-    expectError("Lock needs the import", "Lock l = Lock();\nvoid main() { }", "import nz.system", false);
-    expectError("Future needs the import", fut + "void main() { Future<int> f = Future<int>(sq, 5); }", "import nz.system", false);
-    expectError("Future function must return a value", fut + "void main() { Future<int> f = Future<int>(job, 1); }", "returns nothing");
-    expectError("Future type argument must match", fut + "void main() { Future<string> f = Future<string>(sq, 1); }", "returns int but the Future is declared as Future<string>");
-    expectError("Future argument count", fut + "void main() { Future<int> f = Future<int>(sq); }", "Missing argument 1");
-    expectError("Future needs a function name", "void main() { Future<int> f = Future<int>(5); }", "top-level function");
-    expectError("get() has the type argument as type", fut + "void main() { Future<int> f = Future<int>(sq, 2); string s = f.get(); }", "string");
+    expectOk("Future<int> with get()", fut + "int main() { Future<int> f = Future<int>(sq, 5); int r = f.get(); bool d = f.isDone(); }");
+    expectOk("Thread and Lock with the import", fut + "Lock l = Lock();\nint main() { Thread t = Thread(job, 1); t.start(); t.wait(); l.lock(); l.unlock(); }");
+    expectError("Thread needs the import", fut + "int main() { Thread t = Thread(job, 1); }", "import nz.system", false);
+    expectError("Lock needs the import", "Lock l = Lock();\nint main() { }", "import nz.system", false);
+    expectError("Future needs the import", fut + "int main() { Future<int> f = Future<int>(sq, 5); }", "import nz.system", false);
+    expectError("Future function must return a value", fut + "int main() { Future<int> f = Future<int>(job, 1); }", "returns nothing");
+    expectError("Future type argument must match", fut + "int main() { Future<string> f = Future<string>(sq, 1); }", "returns int but the Future is declared as Future<string>");
+    expectError("Future argument count", fut + "int main() { Future<int> f = Future<int>(sq); }", "Missing argument 1");
+    expectError("Future needs a function name", "int main() { Future<int> f = Future<int>(5); }", "top-level function");
+    expectError("get() has the type argument as type", fut + "int main() { Future<int> f = Future<int>(sq, 2); string s = f.get(); }", "string");
 
     std::cout << (g_failures == 0 ? "\n✅ nz.system tests passed.\n" : "\n❌ nz.system tests FAILED.\n");
     return g_failures == 0 ? 0 : 1;

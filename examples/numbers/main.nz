@@ -3,7 +3,7 @@
 //   bin = 0101b
 //   oct = 765o   (suffix letter after the digits: b = binary, o = octal, h = hexadecimal)
 
-void main() {
+int main() {
     int h = 0FFFh;
     int b = 0101b;
     int o = 765o;

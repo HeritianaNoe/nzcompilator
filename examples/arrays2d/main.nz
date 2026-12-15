@@ -1,7 +1,7 @@
 // arrays2d/main.nz - multi-dimensional arrays (arrays of arrays)
 // Same methods as every array: push / add / pop / remove / length / isEmpty
 
-void main() {
+int main() {
     int[][] grid = [[1, 2, 3], [4, 5, 6]];
     write(grid.length);        // 2 rows
     write(grid[1][2]);         // 6

@@ -42,7 +42,7 @@ int main() {
 
     ok &= run(R"(
 T identity<T>(T value) => value;
-void main() {
+int main() {
     int a = identity(42);
     string s = identity("NZ");
     write(a);
@@ -54,7 +54,7 @@ void main() {
     // exact IRBuilder insertion point (not merely the entry block).
     ok &= run(R"(
 T identity<T>(T value) => value;
-void main() {
+int main() {
     int before = 1;
     if (before == 1) {
         int inside = identity(9);
@@ -73,7 +73,7 @@ class List<T> {
     int size() => this.data.length;
     T get(int i) => this.data[i];
 }
-void main() {
+int main() {
     List<int> nums = List<int>();
     nums.add(10);
     nums.add(20);
@@ -89,7 +89,7 @@ class List<T> {
     void add(T x) { this.data.push(x); }
     int size() => this.data.length;
 }
-void main() {
+int main() {
     List<string> names = List<string>();
     names.add("Aina");
     names.add("Heritiana");
@@ -108,7 +108,7 @@ class Map<K, V> {
     }
     int size() => this.keys.length;
 }
-void main() {
+int main() {
     Map<string, int> ages = Map<string, int>();
     ages.put("Aina", 18);
     ages.put("Noé", 22);
@@ -125,7 +125,7 @@ class List<T> {
     T get(int index) => this.data[index];
 }
 T first<T>(List<T> values) => values.get(0);
-void main() {
+int main() {
     List<string> names = List<string>();
     names.add("NZ");
     string result = first(names);
@@ -142,7 +142,7 @@ class List<T> {
     int size() => this.data.length;
     T get(int i) => this.data[i];
 }
-void main() {
+int main() {
     List<List<int>> matrix = List<List<int>>();
     List<int> row = List<int>();
     row.add(1);
@@ -161,7 +161,7 @@ class Box<T> {
     void push(T v) { this.items.push(v); }
     int len() => this.items.length;
 }
-void main() {
+int main() {
     Box<int> b = Box<int>();
     b.push(7);
     b.push(8);

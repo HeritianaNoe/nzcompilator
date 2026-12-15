@@ -1,7 +1,7 @@
 // file/main.nz – File: text + binary stream (UTF-8 paths)
 import nz.io;
 
-void main() {
+int main() {
     const rakitra = File("soratra.txt");
 
     // 1. Text write (default FileMode.Write overwrites)

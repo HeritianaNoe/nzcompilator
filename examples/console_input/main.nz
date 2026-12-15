@@ -1,5 +1,5 @@
 // Lecture clavier et parseInt avec bases numeriques
-void main() {
+int main() {
     write("Anaranao:");
     string s = readLine();
     if (s == null || s.trim().isEmpty) {

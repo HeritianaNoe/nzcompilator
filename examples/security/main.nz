@@ -3,7 +3,7 @@
 // Cipher is educational (AES-inspired structure) — NOT real AES.
 import nz.security;
 
-void main() {
+int main() {
     string message = "NZ compiler";
     write("checksum = " + Hash.checksum(message));
     write("same text = " + toString(Hash.equals(message, "NZ compiler")));

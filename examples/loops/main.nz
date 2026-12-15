@@ -1,6 +1,6 @@
 // loops/main.nz – for, while, do-while, for-each
 
-void main() {
+int main() {
     // Classic C-style for
     for (int i = 0; i < 5; i++) {
         write("i = {i}");

@@ -1,7 +1,7 @@
 // arrays/main.nz – tableaux 1D de plusieurs types + for-each
 // Multi-dimensionnel (jusqu'à 3D) : support partiel via nested literals (voir TODO codegen)
 
-void main() {
+int main() {
     // int[]
     int[] nums;
     nums = [];              // tableau vide

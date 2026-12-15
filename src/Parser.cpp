@@ -293,12 +293,12 @@ DeclPtr Parser::parseDeclaration() {
         check(TokenType::KwTry) || check(TokenType::KwThrow) || check(TokenType::KwBreak) ||
         check(TokenType::KwContinue))
         error(current_, "'" + current_.lexeme + "' is a statement: statements are only allowed inside a function body "
-                        "(e.g. void main() { ... })");
+                        "(e.g. int main() { ... })");
     checkForeignKeyword(current_);
     if (check(TokenType::Ident) && lexer_.peekToken().type == TokenType::LParen) {
         // `Name(`: a function call at top level (a declaration would be `Type name(`)
         error(current_, "'" + current_.lexeme + "(...)' looks like a statement: code must be inside a function body "
-                        "(e.g. void main() { ... })");
+                        "(e.g. int main() { ... })");
     }
     if (match(TokenType::KwImport)) {
         return parseImport();

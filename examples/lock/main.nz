@@ -11,7 +11,7 @@ void hampitombo(int inona_moa) {
     }
 }
 
-void main() {
+int main() {
     Thread t1 = Thread(hampitombo, 10000);
     Thread t2 = Thread(hampitombo, 10000);
 

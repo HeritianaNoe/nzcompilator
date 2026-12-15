@@ -1,7 +1,7 @@
 // datetime/main.nz - package nz.system (Date, Time, DateTime)
 import nz.system;
 
-void main() {
+int main() {
     Date daty = Date.now();
     Time ora = Time.now();
     write('Daty: {daty}');

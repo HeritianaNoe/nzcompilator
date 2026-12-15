@@ -375,9 +375,9 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
     }
 
     // Validate main() signature AFTER params are resolved (safe, no early type walk)
+    // Only int main() / int main(string[] args) are allowed (void main removed).
     if (fn->name == "main" && !isMethod) {
-        const bool retOk = (fn->returnType.kind == TypeKind::Void ||
-                            fn->returnType.kind == TypeKind::Int);
+        const bool retOk = (fn->returnType.kind == TypeKind::Int);
         bool paramsOk = fn->params.empty();
         if (!paramsOk && fn->params.size() == 1) {
             const Type& pt = fn->params[0].type;
@@ -386,8 +386,7 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
         }
         if (!retOk || !paramsOk) {
             error(fn->location,
-                  "main must be one of: void main(), int main(), "
-                  "void main(string[] args), int main(string[] args)");
+                  "main must be one of: int main(), int main(string[] args)");
         }
     }
 

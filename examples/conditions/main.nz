@@ -1,6 +1,6 @@
 // conditions/main.nz – if / else, switch, ternaire, && || !
 
-void main() {
+int main() {
     int age = 20;
 
     if (age >= 18) {

@@ -1,7 +1,7 @@
 // datetime_advanced/main.nz — format, parse, more Date/DateTime usage
 import nz.system;
 
-void main() {
+int main() {
     write("=== Date format / parse ===");
     Date d = Date(2026, 12, 11);
     write("toString = {d.toString()}");

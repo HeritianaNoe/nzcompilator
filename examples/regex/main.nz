@@ -1,7 +1,7 @@
 // regex/main.nz — basic Regex (* ? .)
 import nz.system;
 
-void main() {
+int main() {
     write("=== Regex basic ===");
 
     Regex re1 = Regex("hello");

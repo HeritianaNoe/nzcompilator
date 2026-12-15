@@ -1,6 +1,6 @@
 // break_continue/main.nz – break et continue dans les boucles
 
-void main() {
+int main() {
     // break : quitte la boucle
     write("--- break ---");
     for (int i = 0; i < 10; i++) {

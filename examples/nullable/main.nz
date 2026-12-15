@@ -3,7 +3,7 @@ class Olona {
     public string anarana;
 }
 
-void main() {
+int main() {
     int a;
     double x = null;
     bool b;

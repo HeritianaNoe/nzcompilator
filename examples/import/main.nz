@@ -9,7 +9,7 @@
 import "lib/mathx.nz";
 import "lib/animals";
 
-void main() {
+int main() {
     // fonctions de lib/mathx.nz
     write(square(7));        // 49
     write(max(3, 9));        // 9

@@ -2,7 +2,7 @@
 import nz.json;
 import nz.io;
 
-void main() {
+int main() {
     string source = "{\"name\":\"Rakoto\",\"active\":true,\"score\":18.5,\"profile\":{\"city\":\"Antananarivo\",\"level\":2},\"skills\":[\"NZ\",\"JavaScript\",\"JSON\"],\"extra\":null}";
 
     // parse() returns JsonValue, like JavaScript JSON.parse(): any JSON kind.

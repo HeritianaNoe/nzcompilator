@@ -24,7 +24,7 @@ void showArray(int[] values) {
     }
 }
 
-void main() {
+int main() {
     write("========== NZ / EXAMPLE 01 ==========");
 
     // 1. Primitive types and constants

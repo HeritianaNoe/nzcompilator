@@ -121,7 +121,7 @@ void demoMath() {
     write("  randomRange(1,6) = {Math.randomRange(1, 6)}");
 }
 
-void main() {
+int main() {
     write("===== SHOWCASE .nz =====");
     write("");
 

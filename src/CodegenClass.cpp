@@ -394,10 +394,9 @@ void Codegen::genFunction(FunctionDecl* fn) {
 void Codegen::genMain(FunctionDecl* mainFn) {
     // Always emit C-compatible int main(int argc, char** argv).
     // NZ signatures supported:
-    //   void main()
     //   int  main()
-    //   void main(string[] args)
     //   int  main(string[] args)
+    // (void main removed — only int return is allowed)
     std::vector<llvm::Type*> mainParamTys = { intTy(), ptrTy() };  // argc, argv
     auto* fty = llvm::FunctionType::get(intTy(), mainParamTys, false);
     auto* llvmFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, "main", *module_);

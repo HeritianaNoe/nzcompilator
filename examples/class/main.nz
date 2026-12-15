@@ -32,7 +32,7 @@ class Counter {
     int get() => this.value;
 }
 
-void main() {
+int main() {
     Dog d = Dog('Rex');
     d.speak();
     write(d.getName());

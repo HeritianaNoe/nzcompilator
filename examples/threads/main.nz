@@ -7,7 +7,7 @@ void asa_faha_iray(int isa) {
     }
 }
 
-void main() {
+int main() {
     Thread t1 = Thread(asa_faha_iray, 1);
     Thread t2 = Thread(asa_faha_iray, 2);
 

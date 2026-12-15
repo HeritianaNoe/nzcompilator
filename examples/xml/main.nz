@@ -2,7 +2,7 @@
 import nz.xml;
 import nz.io;
 
-void main() {
+int main() {
     // Build a nested document
     XmlNode root = XmlNode("library");
     root.addTextChild("title", "Boky NZ");

@@ -1,6 +1,6 @@
 // strings/main.nz – méthodes string / parseInt / parseDouble / toHexString …
 
-void main() {
+int main() {
     write("=== String methods ===");
     string s = "Hello World";
 

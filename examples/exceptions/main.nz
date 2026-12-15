@@ -10,7 +10,7 @@ void mayFail(int x) {
     write("100 / {x} = {100 / x}");
 }
 
-void main() {
+int main() {
     write("=== try / catch / throw ===");
     write("");
 

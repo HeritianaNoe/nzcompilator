@@ -3,7 +3,7 @@
 
 import nz.math;
 
-void main() {
+int main() {
     write("=== Math lib (import nz.math) ===");
 
     write("--- constantes ---");

@@ -184,13 +184,13 @@ class Rect extends Figure { }
     // 4. abstract classes cannot be instantiated
     expectError("abstract class cannot be instantiated", R"(
 abstract class Animal { void speak(); }
-void main() { Animal a = Animal(); }
+int main() { Animal a = Animal(); }
 )", "Cannot instantiate abstract class 'Animal'");
 
     expectOk("concrete subclass can be instantiated and upcast", R"(
 abstract class Animal { void speak(); }
 class Dog extends Animal { override void speak() { write("woof"); } }
-void main() { Animal a = Dog(); a.speak(); }
+int main() { Animal a = Dog(); a.speak(); }
 )");
 
     expectOk("parent constructor call is not an instantiation", R"(
@@ -203,7 +203,7 @@ class Rect extends Figure {
     Rect() { Figure("rect"); }
     override double perimeter() => 4.0;
 }
-void main() { Rect r = Rect(); }
+int main() { Rect r = Rect(); }
 )");
 
     // 5. interface A extends B, C
@@ -219,17 +219,17 @@ class C implements B { override void b() { } }
 
     expectOk("an object is usable through the parent and the sub-interface", chain + R"(
 class C implements B { override void a() { } override void b() { } }
-void main() { C c = C(); B y = c; A x = c; y.a(); y.b(); x.a(); }
+int main() { C c = C(); B y = c; A x = c; y.a(); y.b(); x.a(); }
 )");
 
     expectError("a parent interface variable cannot call a sub-interface method", chain + R"(
 class C implements B { override void a() { } override void b() { } }
-void main() { A x = C(); x.b(); }
+int main() { A x = C(); x.b(); }
 )", "no member 'b'");
 
     expectError("a class implementing only the parent is not a sub-interface value", chain + R"(
 class OnlyA implements A { override void a() { } }
-void main() { B y = OnlyA(); }
+int main() { B y = OnlyA(); }
 )", "OnlyA");
 
     expectOk("an interface can extend several interfaces (diamond is fine)", R"(
@@ -278,27 +278,27 @@ class Acct {
 )";
 
     expectError("private field is not reachable from outside", acct + R"(
-void main() { Acct a = Acct(); a.bal = 1.0; }
+int main() { Acct a = Acct(); a.bal = 1.0; }
 )", "'bal' has private access in 'Acct'");
 
     expectError("private method is not reachable from outside", acct + R"(
-void main() { Acct a = Acct(); a.audit(); }
+int main() { Acct a = Acct(); a.audit(); }
 )", "'audit' has private access in 'Acct'");
 
     expectError("protected field is not reachable from outside", acct + R"(
-void main() { Acct a = Acct(); int x = a.pin; }
+int main() { Acct a = Acct(); int x = a.pin; }
 )", "'pin' has protected access in 'Acct'");
 
     expectError("protected method is not reachable from outside", acct + R"(
-void main() { Acct a = Acct(); a.log(); }
+int main() { Acct a = Acct(); a.log(); }
 )", "'log' has protected access in 'Acct'");
 
     expectError("unmarked field defaults to protected and is not reachable from outside", acct + R"(
-void main() { Acct a = Acct(); a.label = "y"; }
+int main() { Acct a = Acct(); a.label = "y"; }
 )", "'label' has protected access in 'Acct'");
 
     expectOk("public and own-class access are allowed", acct + R"(
-void main() { Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a); }
+int main() { Acct a = Acct(); a.owner = "x"; write("{a.balance()}"); a.touch(a); }
 )");
 
     expectOk("a subclass may use protected and unmarked members", acct + R"(
@@ -329,12 +329,12 @@ class Spy { void peek(Acct a) { a.pin = 3; } }
 
     expectError("private constructor cannot be called from outside", R"(
 class One { private One() { } static One make() => One(); }
-void main() { One o = One(); }
+int main() { One o = One(); }
 )", "Constructor of 'One' has private access in 'One'");
 
     expectOk("private constructor is usable inside its class", R"(
 class One { private One() { } static One make() => One(); }
-void main() { One o = One.make(); }
+int main() { One o = One.make(); }
 )");
 
     expectOk("protected constructor can be chained from a subclass", R"(
@@ -344,7 +344,7 @@ class Sub extends Base { Sub() { Base(1); } }
 
     expectError("protected constructor cannot be called from outside", R"(
 class Base { protected Base(int x) { } }
-void main() { Base b = Base(1); }
+int main() { Base b = Base(1); }
 )", "Constructor of 'Base' has protected access in 'Base'");
 
     std::cout << (g_failures == 0 ? "\n✅ OOP rule tests passed.\n" : "\n❌ OOP rule tests FAILED.\n");
@@ -391,7 +391,7 @@ class Etudiant extends Personne implements Printable {
     }
 }
 
-void main() {
+int main() {
     Personne p = Personne("Rakoto", 25);
     const int x = 10;
     int[] t;
