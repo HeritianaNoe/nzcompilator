@@ -1,0 +1,111 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -40,6 +40,13 @@
+     set_property(TARGET LLVMDebugInfoPDB PROPERTY INTERFACE_LINK_LIBRARIES "${_pdb_fixed}")
+ endif()
+ 
++# macOS: link zstd statically so nzc does not depend on Homebrew on the user's machine.
++if(APPLE AND TARGET LLVMSupport AND TARGET zstd::libzstd_static)
++    get_target_property(_support_libs LLVMSupport INTERFACE_LINK_LIBRARIES)
++    string(REPLACE "zstd::libzstd_shared" "zstd::libzstd_static" _support_libs "${_support_libs}")
++    set_property(TARGET LLVMSupport PROPERTY INTERFACE_LINK_LIBRARIES "${_support_libs}")
++endif()
++
+ include_directories(${LLVM_INCLUDE_DIRS})
+ separate_arguments(LLVM_DEFS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
+ add_definitions(${LLVM_DEFS_LIST})
+--- a/.github/workflows/build-llvm.yml
++++ b/.github/workflows/build-llvm.yml
+@@ -271,11 +271,49 @@
+           if-no-files-found: error
+ 
+   # ---------------------------------------------------------------------------
++  # macOS universal: one archive for both Intel and Apple Silicon
++  # ---------------------------------------------------------------------------
++  macos-universal:
++    needs: [macos]
++    runs-on: macos-15
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/download-artifact@v4
++        with:
++          pattern: "*-macos-*"
++          path: in
++          merge-multiple: true
++
++      - name: Merge x64 and arm64 with lipo
++        run: bash scripts/merge-macos-universal.sh in dist
++
++      - name: Verify both architectures and dependencies
++        run: |
++          T="$(mktemp -d)"; unzip -q dist/nz-macos-universal.zip -d "$T"
++          BIN="$T/nz-macos-universal/bin/nzc"
++          lipo "$BIN" -verify_arch x86_64 arm64
++          for a in x86_64 arm64; do
++            if otool -arch "$a" -L "$BIN" | grep -E '/opt/homebrew|/usr/local'; then
++              echo "nzc ($a) depends on a Homebrew library"; exit 1
++            fi
++          done
++          mkdir "$T/w"; cd "$T/w"
++          for d in "$T"/nz-macos-universal/examples/*/; do
++            "$BIN" "$d" -o app
++            ./app < /dev/null > /dev/null
++          done
++
++      - uses: actions/upload-artifact@v4
++        with: { name: nz-macos-universal, path: dist/nz-macos-universal.zip, if-no-files-found: error }
++      - uses: actions/upload-artifact@v4
++        with: { name: nzc-compiler-macos-universal, path: dist/nzc-compiler-macos-universal.zip, if-no-files-found: error }
++
++  # ---------------------------------------------------------------------------
+   # Release gate: runs only when all 3 jobs succeeded; checks that every expected
+   # archive exists and publishes SHA-256 checksums (archives stay separate files).
+   # ---------------------------------------------------------------------------
+   collect:
+-    needs: [windows, linux, macos]
++    needs: [windows, linux, macos-universal]
+     runs-on: ubuntu-latest
+     steps:
+       - uses: actions/download-artifact@v4
+@@ -286,8 +324,10 @@
+       - name: Check the archive set and write checksums
+         run: |
+           cd all
+-          for z in nz-windows-x64 nz-linux-x64 nz-macos-x64 nz-macos-arm64 \
+-                   nzc-compiler-windows-x64 nzc-compiler-linux-x64 nzc-compiler-macos-x64 nzc-compiler-macos-arm64 \
++          # per-arch macOS archives are only intermediates
++          rm -f nz*-macos-x64.zip nz*-macos-arm64.zip
++          for z in nz-windows-x64 nz-linux-x64 nz-macos-universal \
++                   nzc-compiler-windows-x64 nzc-compiler-linux-x64 nzc-compiler-macos-universal \
+                    nz-toolchain-windows-x64; do
+             test -f "$z.zip" || { echo "missing $z.zip"; exit 1; }
+           done
+--- a/scripts/merge-macos-universal.sh
++++ b/scripts/merge-macos-universal.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# Merge the x64 and arm64 macOS archives into one universal archive.
++# Usage: scripts/merge-macos-universal.sh <dir-with-both-zips> [out-dir]
++set -euo pipefail
++IN="$(cd "$1" && pwd)"
++mkdir -p "${2:-dist}"
++OUT="$(cd "${2:-dist}" && pwd)"
++LIPO="${LIPO:-lipo}"
++TMP="$(mktemp -d)"
++trap 'rm -rf "$TMP"' EXIT
++
++for PREFIX in nz nzc-compiler; do
++  X="$PREFIX-macos-x64"
++  A="$PREFIX-macos-arm64"
++  U="$PREFIX-macos-universal"
++  unzip -q "$IN/$X.zip" -d "$TMP"
++  unzip -q "$IN/$A.zip" -d "$TMP"
++  cp -R "$TMP/$A" "$TMP/$U"
++  for f in bin/nzc libs/{release,debug}/static/libnz_runtime.a libs/{release,debug}/shared/libnz_runtime.dylib; do
++    "$LIPO" -create "$TMP/$X/$f" "$TMP/$A/$f" -output "$TMP/$U/$f"
++  done
++  sed 's/"arch": "arm64"/"arch": "universal"/' "$TMP/$A/manifest.json" > "$TMP/$U/manifest.json"
++  (cd "$TMP" && zip -qr "$OUT/$U.zip" "$U")
++  echo "Created $OUT/$U.zip"
++  rm -rf "$TMP/$X" "$TMP/$A" "$TMP/$U"
++done

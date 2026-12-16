@@ -40,6 +40,13 @@ if(WIN32 AND TARGET LLVMDebugInfoPDB)
     set_property(TARGET LLVMDebugInfoPDB PROPERTY INTERFACE_LINK_LIBRARIES "${_pdb_fixed}")
 endif()
 
+# macOS: link zstd statically so nzc does not depend on Homebrew on the user's machine.
+if(APPLE AND TARGET LLVMSupport AND TARGET zstd::libzstd_static)
+    get_target_property(_support_libs LLVMSupport INTERFACE_LINK_LIBRARIES)
+    string(REPLACE "zstd::libzstd_shared" "zstd::libzstd_static" _support_libs "${_support_libs}")
+    set_property(TARGET LLVMSupport PROPERTY INTERFACE_LINK_LIBRARIES "${_support_libs}")
+endif()
+
 include_directories(${LLVM_INCLUDE_DIRS})
 separate_arguments(LLVM_DEFS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 add_definitions(${LLVM_DEFS_LIST})
