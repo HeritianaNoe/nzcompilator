@@ -311,6 +311,7 @@ std::string SemanticAnalyzer::typeToString(const Type& t) const {
         case TypeKind::Class:
         case TypeKind::Struct:
         case TypeKind::Interface:
+        case TypeKind::Enum:
         case TypeKind::TypeParam:
             return t.name.empty() ? "<named>" : t.name;
         case TypeKind::Generic: {
@@ -356,7 +357,7 @@ bool SemanticAnalyzer::typesCompatible(const Type& a, const Type& b) const {
     // while the declaration resolved to Struct or Interface, so compare by name, not by kind.
     auto isNamed = [](TypeKind k) {
         return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface
-            || k == TypeKind::TypeParam || k == TypeKind::Generic;
+            || k == TypeKind::Enum || k == TypeKind::TypeParam || k == TypeKind::Generic;
     };
     if (isNamed(a.kind) && isNamed(b.kind)) {
         if (a.name != b.name && !a.name.empty() && !b.name.empty()) return false;
@@ -426,7 +427,8 @@ bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const
     // double -> int would silently drop the decimals: refuse it (int -> double is fine)
     if (target.kind == TypeKind::Int && value.kind == TypeKind::Double) return false;
     auto isNamed = [](TypeKind k) {
-        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface;
+        return k == TypeKind::Class || k == TypeKind::Struct || k == TypeKind::Interface
+            || k == TypeKind::Enum;
     };
     // Shape s = Rect(...)  /  Animal a = Dog(...)  : upcast to base class or interface
     if (isNamed(target.kind) && isNamed(value.kind) && !target.name.empty() && !value.name.empty() &&
@@ -597,6 +599,14 @@ void SemanticAnalyzer::collectTypes(CompilationUnit& unit) {
             Symbol sym(SymbolKind::Struct, s->name, Type(TypeKind::Struct, s->name), s->location);
             sym.declNode = d.get();
             symbols_.registerType(s->name, std::move(sym));
+        } else if (d->kind == DeclKind::Enum) {
+            auto* e = static_cast<EnumDecl*>(d.get());
+            if (symbols_.resolveType(e->name)) {
+                error(e->location, "Duplicate type name '" + e->name + "'");
+            }
+            Symbol sym(SymbolKind::Enum, e->name, Type(TypeKind::Enum, e->name), e->location);
+            sym.declNode = d.get();
+            symbols_.registerType(e->name, std::move(sym));
         }
     }
 }
@@ -650,6 +660,9 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
             break;
         case DeclKind::Struct:
             analyzeStruct(static_cast<StructDecl*>(decl));
+            break;
+        case DeclKind::Enum:
+            analyzeEnum(static_cast<EnumDecl*>(decl));
             break;
         case DeclKind::Function:
             analyzeFunction(static_cast<FunctionDecl*>(decl), false);

@@ -55,6 +55,8 @@ llvm::Type* Codegen::toLLVMType(const Type& t) {
         case TypeKind::Interface:
         case TypeKind::Generic:
             return ptrTy();
+        case TypeKind::Enum:
+            return intTy();  // underlying integer (variant index)
         case TypeKind::TypeParam:
             return ptrTy();  // unresolved → ptr (should be substituted already)
         default:

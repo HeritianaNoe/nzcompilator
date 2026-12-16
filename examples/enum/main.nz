@@ -1,0 +1,31 @@
+// Example: enum + switch (payment methods)
+
+enum FombaFandoavana {
+    VOLA_MADIO,
+    MOBILE_MONEY,
+    KARATRA_BANKY
+}
+
+FombaFandoavana safidy = FombaFandoavana.MOBILE_MONEY;
+
+write("Safidy: {safidy}");
+
+switch (safidy) {
+    case FombaFandoavana.VOLA_MADIO:
+        write("Mandoa lelavola mivantana.");
+    case FombaFandoavana.MOBILE_MONEY:
+        write("Mandoa amin'ny Mobile Money.");
+    case FombaFandoavana.KARATRA_BANKY:
+        write("Mandoa amin'ny karatra banky.");
+}
+
+// Another value
+FombaFandoavana hafa = FombaFandoavana.VOLA_MADIO;
+switch (hafa) {
+    case FombaFandoavana.VOLA_MADIO:
+        write("Cash selected.");
+    case FombaFandoavana.MOBILE_MONEY:
+        write("Mobile Money selected.");
+    case FombaFandoavana.KARATRA_BANKY:
+        write("Card selected.");
+}

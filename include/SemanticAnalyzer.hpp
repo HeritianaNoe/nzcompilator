@@ -104,6 +104,7 @@ private:
     void analyzeClass(ClassDecl* cls);
     void analyzeInterface(InterfaceDecl* iface);
     void analyzeStruct(StructDecl* strct);
+    void analyzeEnum(EnumDecl* en);
     void analyzeFunction(FunctionDecl* fn, bool isMethod = false);
     void analyzeConstructor(ConstructorDecl* ctor);
     void analyzeField(FieldDecl* field);

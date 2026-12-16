@@ -23,7 +23,7 @@ using DeclPtr  = std::unique_ptr<Decl>;
 enum class TypeKind {
     Int, Bool, Double, String, Void, Null,
     Array,          // e.g. int[]
-    Class, Struct, Interface,
+    Class, Struct, Interface, Enum,
     Map,            // anonymous map / dictionary
     TypeParam,      // T, K, V inside generic scope
     Generic,        // List<int>, Map<string,int>  (name + typeArgs)
@@ -290,7 +290,7 @@ enum class AccessLevel {
 };
 
 enum class DeclKind {
-    Import, Package, Function, Class, Interface, Struct, Field, Method, Constructor, Global
+    Import, Package, Function, Class, Interface, Struct, Enum, Field, Method, Constructor, Global
 };
 
 struct Decl {
@@ -394,6 +394,15 @@ struct StructDecl : Decl {
 
     StructDecl(Token loc, std::string n)
         : Decl(DeclKind::Struct, std::move(loc)), name(std::move(n)) {}
+};
+
+// enum Name { A, B, C }
+struct EnumDecl : Decl {
+    std::string name;
+    std::vector<std::string> variants;          // ordered; underlying value = index
+
+    EnumDecl(Token loc, std::string n)
+        : Decl(DeclKind::Enum, std::move(loc)), name(std::move(n)) {}
 };
 
 // ------------------------------------------------------------

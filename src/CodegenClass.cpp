@@ -190,6 +190,14 @@ bool Codegen::generate(CompilationUnit& unit) {
                 classes_[s->name] = std::move(ci);
                 break;
             }
+            case DeclKind::Enum: {
+                auto* e = static_cast<EnumDecl*>(d.get());
+                auto& table = enumVariants_[e->name];
+                for (size_t i = 0; i < e->variants.size(); ++i) {
+                    table[e->variants[i]] = static_cast<int>(i);
+                }
+                break;
+            }
             case DeclKind::Interface: {
                 auto* i = static_cast<InterfaceDecl*>(d.get());
                 auto& tbl = ifaces_[i->name];

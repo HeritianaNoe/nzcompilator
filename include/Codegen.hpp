@@ -100,6 +100,8 @@ private:
     std::unordered_map<std::string, Type> currentSubst_;
     // interface name → (method name → signature)
     std::map<std::string, std::map<std::string, FunctionDecl*>> ifaces_;
+    // enum name → (variant name → underlying integer index)
+    std::unordered_map<std::string, std::unordered_map<std::string, int>> enumVariants_;
     // One vtable slot per distinct method name (shared by all classes & interfaces)
     std::vector<std::string> slotNames_;
     std::unordered_map<std::string, unsigned> slotIndex_;

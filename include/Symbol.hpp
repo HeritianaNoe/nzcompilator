@@ -18,6 +18,7 @@ enum class SymbolKind {
     Class,
     Interface,
     Struct,
+    Enum,
     TypeAlias
 };
 

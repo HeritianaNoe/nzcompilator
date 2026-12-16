@@ -273,6 +273,23 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 m->member != "Dec" && m->member != "Hex") {
                 error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
             }
+            // enum TypeName.Variant
+            if (m->object->kind == ExprKind::Ident) {
+                const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;
+                Symbol* ts = symbols_.resolveType(typeName);
+                if (ts && ts->kind == SymbolKind::Enum && ts->declNode) {
+                    auto* en = static_cast<EnumDecl*>(ts->declNode);
+                    bool found = false;
+                    for (const auto& v : en->variants) {
+                        if (v == m->member) { found = true; break; }
+                    }
+                    if (!found) {
+                        error(m->location, "Enum '" + typeName + "' has no variant '" + m->member + "'");
+                    }
+                    // valid; typeOf will return the enum type
+                    break;
+                }
+            }
             {   // arrays: length, isEmpty, push, add, pop, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
@@ -596,6 +613,17 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         }
         case ExprKind::Member: {
             auto* m = static_cast<const MemberExpr*>(expr);
+            // enum TypeName.Variant → the enum type
+            if (m->object->kind == ExprKind::Ident) {
+                const std::string& typeName = static_cast<const IdentExpr*>(m->object.get())->name;
+                Symbol* ts = symbols_.resolveType(typeName);
+                if (ts && ts->kind == SymbolKind::Enum && ts->declNode) {
+                    auto* en = static_cast<const EnumDecl*>(ts->declNode);
+                    for (const auto& v : en->variants) {
+                        if (v == m->member) return Type(TypeKind::Enum, typeName);
+                    }
+                }
+            }
             Type ot = typeOf(m->object.get());
             if (ot.kind == TypeKind::Array) {
                 if (m->member == "length") return makeBuiltin(TypeKind::Int);

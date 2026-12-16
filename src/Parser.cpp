@@ -135,6 +135,7 @@ void Parser::synchronize() {
             case TokenType::KwClass:
             case TokenType::KwInterface:
             case TokenType::KwStruct:
+            case TokenType::KwEnum:
             case TokenType::KwImport:
             case TokenType::KwPackage:
             case TokenType::KwIf:
@@ -239,6 +240,7 @@ void Parser::recoverTopLevel() {
             }
             switch (current_.type) {
                 case TokenType::KwClass: case TokenType::KwInterface: case TokenType::KwStruct:
+                case TokenType::KwEnum:
                 case TokenType::KwImport: case TokenType::KwPackage: case TokenType::KwAbstract:
                     return;
                 default: break;
@@ -329,6 +331,9 @@ DeclPtr Parser::parseDeclaration() {
     if (check(TokenType::KwClass) || check(TokenType::KwInterface) ||
         check(TokenType::KwStruct) || check(TokenType::KwAbstract)) {
         return parseClassOrInterfaceOrStruct();
+    }
+    if (match(TokenType::KwEnum)) {
+        return parseEnum();
     }
 
     // Function or variable at top level? For now treat as function / main
@@ -560,6 +565,23 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
     error(current_, "Expected class, interface or struct");
 }
 
+DeclPtr Parser::parseEnum() {
+    // enum Name { A, B, C }
+    Token nameTok = consume(TokenType::Ident, "Expected enum name");
+    auto en = std::make_unique<EnumDecl>(nameTok, nameTok.lexeme);
+    consume(TokenType::LBrace, "Expected '{' after enum name");
+    if (!check(TokenType::RBrace)) {
+        do {
+            Token v = consume(TokenType::Ident, "Expected enum variant name");
+            en->variants.push_back(v.lexeme);
+        } while (match(TokenType::Comma));
+        // allow trailing comma
+        if (check(TokenType::Comma)) advance();
+    }
+    consume(TokenType::RBrace, "Expected '}' after enum variants");
+    return en;
+}
+
 std::vector<Param> Parser::parseParameterList() {
     consume(TokenType::LParen, "Expected '('");
     std::vector<Param> params;
@@ -625,7 +647,8 @@ bool Parser::isTopLevelStatementStart() {
             return true;
         // declarations
         case TokenType::KwImport: case TokenType::KwPackage: case TokenType::KwClass:
-        case TokenType::KwInterface: case TokenType::KwStruct: case TokenType::KwAbstract:
+        case TokenType::KwInterface: case TokenType::KwStruct: case TokenType::KwEnum:
+        case TokenType::KwAbstract:
         case TokenType::KwStatic: case TokenType::KwConst: case TokenType::KwVoid:
             return false;
         // stray tokens: parseDeclaration reports the proper error

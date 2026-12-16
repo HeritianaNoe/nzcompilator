@@ -20,6 +20,7 @@ const std::unordered_map<std::string_view, TokenType> Lexer::keywords_ = {
     {"override", TokenType::KwOverride},
     {"static", TokenType::KwStatic},
     {"struct", TokenType::KwStruct},
+    {"enum", TokenType::KwEnum},
     {"if", TokenType::KwIf},
     {"else", TokenType::KwElse},
     {"switch", TokenType::KwSwitch},

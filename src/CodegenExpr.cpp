@@ -1296,6 +1296,17 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 llvm::Value* Codegen::genMember(MemberExpr* m) {
     if (int base = builtinBase(m)) return llvm::ConstantInt::get(intTy(), base);
     if (FieldDecl* sc = staticConst(m)) return genExpr(sc->initializer.get());
+    // enum TypeName.Variant → constant integer (variant index)
+    if (m->object->kind == ExprKind::Ident) {
+        const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;
+        auto it = enumVariants_.find(typeName);
+        if (it != enumVariants_.end()) {
+            auto vit = it->second.find(m->member);
+            if (vit != it->second.end()) {
+                return llvm::ConstantInt::get(intTy(), vit->second);
+            }
+        }
+    }
     llvm::Value* obj = genExpr(m->object.get());
     if (!obj) return nullptr;
     Type ot = typeOf(m->object.get());

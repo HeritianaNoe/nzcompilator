@@ -18,6 +18,7 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::KwOverride:    return "override";
         case TokenType::KwStatic:      return "static";
         case TokenType::KwStruct:      return "struct";
+        case TokenType::KwEnum:        return "enum";
         case TokenType::KwIf:          return "if";
         case TokenType::KwElse:        return "else";
         case TokenType::KwSwitch:      return "switch";

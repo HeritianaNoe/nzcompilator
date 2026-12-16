@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <unordered_set>
 #include <sstream>
 #include <functional>
 
@@ -213,6 +214,20 @@ void SemanticAnalyzer::analyzeStruct(StructDecl* strct) {
         }
     }
     symbols_.popScope();
+}
+
+void SemanticAnalyzer::analyzeEnum(EnumDecl* en) {
+    // Variants are compile-time constants of the enum type (underlying int = index).
+    // Accessed as EnumName.Variant via MemberExpr analysis.
+    std::unordered_set<std::string> seen;
+    for (const auto& v : en->variants) {
+        if (!seen.insert(v).second) {
+            error(en->location, "Duplicate enum variant '" + v + "' in enum '" + en->name + "'");
+        }
+    }
+    if (en->variants.empty()) {
+        error(en->location, "Enum '" + en->name + "' has no variants");
+    }
 }
 
 void SemanticAnalyzer::analyzeField(FieldDecl* field) {
