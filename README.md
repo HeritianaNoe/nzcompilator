@@ -124,28 +124,24 @@ ctest --test-dir build --output-on-failure
 
 ## Usage
 
-Compile and run a `.nz` source file using `nzc`:
-
 ```bash
-nzc examples/hello/main.nz -o hello
-./hello
+# 1. Verify the compiler is installed
+nzc --version
+
+# 2. Help
+nzc --help
+
+# 3. Run a .nz source file directly
+nzc run main.nz
+
+# 4. Or compile into a standalone native binary
+nzc build main.nz -o main
 ```
 
-Explore `examples/` for demonstrations of OOP, generics, 2D arrays, JSON/XML parsing, HTTP networking, regex, bitwise operations, and multithreading.
+Explore `examples/` for demonstrations of OOP, generics, enums, 2D arrays, JSON/XML parsing, HTTP networking, regex, bitwise operations, and multithreading.
 
 ---
 
 ## License
 
 MIT
-## Collections API
-
-Import `nz.collections` to use `List<T>` and `Map<K,V>`.
-
-- `List<T>`: `add`, `push`, `addArray`, `addAll`, `get`, `set`, `insert`, `first`, `last`, `pop`, `remove(value)`, `removeAt(index)`, `clear`, `size`, `isEmpty`, `contains`, `indexOf`, `toArray`.
-- `Map<K,V>`: `put`, `get`, `getOrDefault`, `containsKey`, `containsValue`, `keyAt`, `valueAt`, `keySet`, `putAll`, `remove(key)`, `clear`, `size`, `isEmpty`.
-- `List.first()`, `List.last()`, `List.pop()` and `Map.get()` throw when the requested element/key is unavailable. Invalid array/list indexes throw. `indexOf` returns `-1` when no matching value exists.
-
-## Networking API
-
-HTTP functionality is provided by `import nz.net;` (not `nz.io`). This module contains `HttpStatus`, `HttpRequest`, `HttpResponse`, `HttpServer`, and `HttpClient`. The runtime transport currently supports plain HTTP; HTTPS/TLS is not included.

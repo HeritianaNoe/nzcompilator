@@ -2,8 +2,11 @@
  * nzc - .nz compiler driver (Linux / macOS / Windows)
  *
  * Usage:
- *   nzc input.nz [-o output] [--emit-ir] [--emit-obj] [-run]
  *   nzc --version
+ *   nzc --help
+ *   nzc run  main.nz              Compile and run immediately
+ *   nzc build main.nz -o main     Compile to a standalone native binary
+ *   nzc main.nz [-o out] [-run]   Legacy form (still supported)
  *
  * Pipeline: .nz -> LLVM IR (.ll) -> clang -> native executable (.exe on Windows)
  * Requires `clang` (LLVM 18) on PATH, or the NZ_CLANG environment variable.
@@ -224,16 +227,24 @@ struct UnitLoader {
 };
 
 static void usage(const char* argv0) {
-    std::cerr << "Usage: " << argv0 << " [main.nz | <dir>] [options]\n"
+    std::cerr << "Usage:\n"
+              << "  " << argv0 << " --version\n"
+              << "  " << argv0 << " --help\n"
+              << "  " << argv0 << " run  <main.nz | dir> [options]     Compile and run immediately\n"
+              << "  " << argv0 << " build <main.nz | dir> [options]    Compile to a standalone native binary\n"
+              << "  " << argv0 << " <main.nz | dir> [options]          Legacy form (same as build)\n"
+              << "\n"
+              << "Options:\n"
               << "  -o <file>     Output executable name (default: a.out, a.exe on Windows)\n"
               << "  --emit-ir     Write LLVM IR to <n>.ll\n"
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
-              << "  -run          Compile and run immediately\n"
-              << "  --check       Only check the program (syntax + semantic errors and warnings), do not build\n"
+              << "  -run          Compile and run immediately (legacy; prefer: nzc run ...)\n"
+              << "  --check       Only check the program (syntax + semantic), do not build\n"
               << "  --version     Print version (" NZC_VERSION ") and exit\n"
               << "  -h, --help    Show this help\n"
-              << "Environment: NZ_TOOLCHAIN=<dir> NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
+              << "\n"
+              << "Environment: NZ_TOOLCHAIN=<dir>  NZ_CLANG=<clang>  NZ_RUNTIME=<nz_runtime.c>  NZ_TARGET=<triple>\n"
               << "The toolchain zip (llvm-mingw) unpacked in <nzc dir>/toolchain is used automatically on\n"
               << "Windows, so no LLVM / Visual Studio installation is required.\n"
               << "Config: nzc.json (optional) next to the entry file or in the install dir.\n";
@@ -370,6 +381,12 @@ int main(int argc, char** argv) {
         } else if (arg == "--version" || arg == "-v") {
             std::cout << "nzc " << NZC_VERSION << "\n";
             return 0;
+        } else if (arg == "run") {
+            // nzc run <file> ...
+            runAfter = true;
+        } else if (arg == "build") {
+            // nzc build <file> ...  (explicit compile; default behaviour)
+            runAfter = false;
         } else if (arg == "-o" && i + 1 < argc) {
             outputName = argv[++i];
         } else if (arg == "--target" && i + 1 < argc) {
@@ -386,6 +403,7 @@ int main(int argc, char** argv) {
             inputPath = arg;
         } else {
             std::cerr << "Unknown option: " << arg << "\n";
+            usage(argv[0]);
             return 1;
         }
     }
