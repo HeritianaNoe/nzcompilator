@@ -241,58 +241,193 @@ class DateTime {
 // ---------------------------------------------------------------------------
 // Regex — simple pattern matcher (* = any sequence, ? = one char, . = any)
 // ---------------------------------------------------------------------------
+// Regex supports: literals, ., ^, $, character classes/ranges, \d \w \s,
+// and quantifiers *, +, ?. Matching is UTF-8 byte-oriented in this release.
 class Regex {
     string pattern;
 
     Regex(string pattern) {
-        this.pattern = pattern;
+        this.pattern = pattern != null ? pattern : "";
     }
 
     bool matches(string text) {
-        return nzSimpleMatch(this.pattern, text);
+        string p = this.pattern;
+        bool anchored = p.startsWith("^");
+        if (anchored) p = p.substring(1);
+        int n = nzRegexMatchHere(p, text != null ? text : "");
+        return n >= 0 && n == (text != null ? text.length : 0);
     }
 
     bool find(string text) {
-        for (int i = 0; i <= text.length; i = i + 1) {
-            if (nzSimpleMatch(this.pattern, text.substring(i))) return true;
-        }
-        return false;
+        return nzRegexFindLength(this.pattern, text != null ? text : "") >= 0;
     }
 
+    // Replaces the first match. Use replaceAll for every match.
     string replace(string text, string replacement) {
-        if (this.matches(text)) return replacement;
-        return text;
+        string source = text != null ? text : "";
+        string repl = replacement != null ? replacement : "";
+        int start = nzRegexFindStart(this.pattern, source);
+        if (start < 0) return source;
+        string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
+        int count = nzRegexMatchHere(p, source.substring(start));
+        if (count < 0) return source;
+        return source.substring(0, start) + repl + source.substring(start + count);
+    }
+
+    string replaceAll(string text, string replacement) {
+        string result = text != null ? text : "";
+        string repl = replacement != null ? replacement : "";
+        // Bounded by the original text length; zero-width matches are copied once.
+        int cursor = 0;
+        string out = "";
+        while (cursor <= result.length) {
+            int start = nzRegexFindStart(this.pattern, result.substring(cursor));
+            if (start < 0) return out + result.substring(cursor);
+            string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
+            int count = nzRegexMatchHere(p, result.substring(cursor + start));
+            if (count < 0) return out + result.substring(cursor);
+            out = out + result.substring(cursor, cursor + start) + repl;
+            cursor = cursor + start + count;
+            if (count == 0) {
+                if (cursor >= result.length) return out;
+                out = out + result.substring(cursor, cursor + 1);
+                cursor = cursor + 1;
+            }
+            if (this.pattern.startsWith("^")) return out + result.substring(cursor);
+        }
+        return out;
+    }
+
+    string[] split(string text) {
+        string source = text != null ? text : "";
+        string[] parts = [];
+        int cursor = 0;
+        while (cursor <= source.length) {
+            int start = nzRegexFindStart(this.pattern, source.substring(cursor));
+            if (start < 0) break;
+            string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
+            int count = nzRegexMatchHere(p, source.substring(cursor + start));
+            if (count < 0) break;
+            parts.append(source.substring(cursor, cursor + start));
+            cursor = cursor + start + count;
+            if (count == 0) {
+                if (cursor >= source.length) break;
+                cursor = cursor + 1;
+            }
+            if (this.pattern.startsWith("^")) break;
+        }
+        parts.append(source.substring(cursor));
+        return parts;
     }
 
     string toString() { return "Regex(\"{this.pattern}\")"; }
 }
 
-// Simple recursive matcher implemented in NZ
-bool nzSimpleMatch(string pat, string text) {
-    int pi = 0;
-    int ti = 0;
-    while (pi < pat.length && ti < text.length) {
-        string pc = pat.substring(pi, pi + 1);
-        if (pc == "*") {
-            // skip consecutive *
-            while (pi < pat.length && pat.substring(pi, pi + 1) == "*") pi = pi + 1;
-            if (pi >= pat.length) return true;
-            string rest = pat.substring(pi);
-            for (int k = ti; k <= text.length; k = k + 1) {
-                if (nzSimpleMatch(rest, text.substring(k))) return true;
+// Returns true when one regex atom matches one character.
+bool nzRegexAtomMatches(string atom, string ch) {
+    if (ch.isEmpty()) return false;
+    if (atom == ".") return true;
+    if (atom == "\\d") return ch >= "0" && ch <= "9";
+    if (atom == "\\w") return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_";
+    if (atom == "\\s") return ch == " " || ch == "\t" || ch == "\n" || ch == "\r";
+    if (atom.startsWith("[") && atom.endsWith("]")) {
+        string body = atom.substring(1, atom.length - 1);
+        bool negate = body.startsWith("^");
+        if (negate) body = body.substring(1);
+        bool found = false;
+        int i = 0;
+        while (i < body.length) {
+            string first = body.substring(i, i + 1);
+            if (i + 2 < body.length && body.substring(i + 1, i + 2) == "-") {
+                string last = body.substring(i + 2, i + 3);
+                if (ch >= first && ch <= last) found = true;
+                i = i + 3;
+            } else {
+                if (ch == first) found = true;
+                i = i + 1;
             }
-            return false;
         }
-        string tc = text.substring(ti, ti + 1);
-        if (pc == "?" || pc == "." || pc == tc) {
-            pi = pi + 1;
-            ti = ti + 1;
-        } else {
-            return false;
+        return negate ? !found : found;
+    }
+    if (atom.startsWith("\\")) return atom.substring(1) == ch;
+    return atom == ch;
+}
+
+// Match a pattern at the beginning of text. Returns consumed length, or -1.
+int nzRegexMatchHere(string pat, string text) {
+    if (pat.isEmpty()) return 0;
+    if (pat == "$") return text.isEmpty() ? 0 : -1;
+    if (pat.startsWith("$")) {
+        if (pat.length == 1) return text.isEmpty() ? 0 : -1;
+    }
+
+    string atom = "";
+    int atomLen = 1;
+    string first = pat.substring(0, 1);
+    if (first == "[") {
+        int close = pat.indexOf("]");
+        if (close < 0) return -1;
+        atomLen = close + 1;
+        atom = pat.substring(0, atomLen);
+    } else if (first == "\\" && pat.length >= 2) {
+        atomLen = 2;
+        atom = pat.substring(0, 2);
+    } else {
+        atom = first;
+    }
+
+    string rest = pat.substring(atomLen);
+    string quantifier = "";
+    if (!rest.isEmpty()) {
+        string q = rest.substring(0, 1);
+        if (q == "*" || q == "+" || q == "?") {
+            quantifier = q;
+            rest = rest.substring(1);
         }
     }
-    while (pi < pat.length && pat.substring(pi, pi + 1) == "*") pi = pi + 1;
-    return pi >= pat.length && ti >= text.length;
+
+    int minCount = quantifier == "+" ? 1 : 0;
+    int maxCount = 0;
+    while (maxCount < text.length && nzRegexAtomMatches(atom, text.substring(maxCount, maxCount + 1))) {
+        maxCount = maxCount + 1;
+    }
+    if (quantifier.isEmpty()) {
+        if (maxCount == 0) return -1;
+        return nzRegexContinue(rest, text.substring(1), 1);
+    }
+    if (quantifier == "?") maxCount = maxCount > 0 ? 1 : 0;
+
+    int count = maxCount;
+    while (count >= minCount) {
+        int tail = nzRegexMatchHere(rest, text.substring(count));
+        if (tail >= 0) return count + tail;
+        count = count - 1;
+    }
+    return -1;
+}
+
+int nzRegexContinue(string pat, string text, int consumed) {
+    int tail = nzRegexMatchHere(pat, text);
+    return tail < 0 ? -1 : consumed + tail;
+}
+
+int nzRegexFindStart(string pat, string text) {
+    bool anchored = pat.startsWith("^");
+    string p = anchored ? pat.substring(1) : pat;
+    int i = 0;
+    while (i <= text.length) {
+        if (nzRegexMatchHere(p, text.substring(i)) >= 0) return i;
+        if (anchored) return -1;
+        i = i + 1;
+    }
+    return -1;
+}
+
+int nzRegexFindLength(string pat, string text) {
+    int start = nzRegexFindStart(pat, text);
+    if (start < 0) return -1;
+    string p = pat.startsWith("^") ? pat.substring(1) : pat;
+    return nzRegexMatchHere(p, text.substring(start));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,24 +1,31 @@
-// regex/main.nz — basic Regex (* ? .)
+// regex/main.nz — regular-expression API
 import nz.system;
 
-write("=== Regex basic ===");
+write("=== Regex ===");
 
-Regex re1 = Regex("hello");
-write("matches 'hello'? {re1.matches(\"hello\")}");
-write("matches 'hello world'? {re1.matches(\"hello world\")}");
+Regex literal = Regex("hello");
+write("literal matches: {literal.matches(\"hello\")}");
+write("literal find: {literal.find(\"say hello now\")}");
 
-Regex re2 = Regex("a*b");
-write("a*b matches 'aaab'? {re2.matches(\"aaab\")}");
-write("a*b matches 'b'? {re2.matches(\"b\")}");
-write("a*b matches 'acb'? {re2.matches(\"acb\")}");
+Regex quantifiers = Regex("ab*c");
+write("ab*c matches abbbc: {quantifiers.matches(\"abbbc\")}");
+write("ab*c matches ac: {quantifiers.matches(\"ac\")}");
 
-Regex re3 = Regex("file.?.txt");
-write("file.?.txt matches 'file1.txt'? {re3.matches(\"file1.txt\")}");
-write("file.?.txt matches 'file12.txt'? {re3.matches(\"file12.txt\")}");
+Regex classes = Regex("^[A-Z][a-z]+$");
+write("name pattern: {classes.matches(\"Heritiana\")}");
+write("name pattern rejects digits: {!classes.matches(\"Heritiana7\")}");
 
-Regex re4 = Regex("*.nz");
-write("*.nz find in 'main.nz'? {re4.find(\"main.nz\")}");
-write("*.nz matches 'main.nz'? {re4.matches(\"main.nz\")}");
+Regex digits = Regex("\\d+");
+write("digits found: {digits.find(\"order-2048\")}");
+
+Regex words = Regex("[,;]+");
+string[] fields = words.split("red,green;blue");
+write("split count: {fields.length}");
+write("split first: {fields[0]}");
+
+Regex spaces = Regex(" +");
+write("replace: {spaces.replace(\"NZ   language\", \" \" )}");
+write("replaceAll: {spaces.replaceAll(\"NZ   is   fast\", \" \" )}");
 
 write("");
 write("regex example done");

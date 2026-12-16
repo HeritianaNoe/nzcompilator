@@ -1,5 +1,5 @@
 // http_client/main.nz – nz.io HttpClient (plain http:// only)
-import nz.io;
+import nz.net;
 
 HttpClient client = HttpClient("127.0.0.1", 8080);
 client.setTimeout(3000);

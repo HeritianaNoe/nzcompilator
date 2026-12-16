@@ -1,0 +1,1 @@
+// Compatibility shim. Canonical implementation: lib/nz/net.nz\nimport nz.net;\n

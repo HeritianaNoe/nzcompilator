@@ -454,8 +454,8 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
 
     char outPath[256], errPath[256];
 #ifdef _WIN32
-    snprintf(outPath, sizeof(outPath), "%s\\nz_out_%d.txt", getenv("TEMP") ? getenv("TEMP") : ".", GetCurrentProcessId());
-    snprintf(errPath, sizeof(errPath), "%s\\nz_err_%d.txt", getenv("TEMP") ? getenv("TEMP") : ".", GetCurrentProcessId());
+    snprintf(outPath, sizeof(outPath), "%s\\nz_out_%lu.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId());
+    snprintf(errPath, sizeof(errPath), "%s\\nz_err_%lu.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId());
 #else
     snprintf(outPath, sizeof(outPath), "/tmp/nz_out_%d.txt", getpid());
     snprintf(errPath, sizeof(errPath), "/tmp/nz_err_%d.txt", getpid());

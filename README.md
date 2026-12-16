@@ -11,13 +11,13 @@
 - **Error Handling**: Structured `try` / `catch` / `finally` exception handling with custom exceptions.
 - **Concurrency** (`import nz.system;`): native multithreading (`Thread`), synchronization (`Lock`) and `Future<T>` (a thread that returns a value: `Future<int> f = Future<int>(fn, 5); int r = f.get();`).
 - **Standard Library (`lib/nz/`)**:
-  - `nz.io` — File system, console I/O, processes, and HTTP client/server
+  - `nz.io` — File system, console I/O, and processes\n  - `nz.net` — HTTP client/server, request/response and status
   - `nz.collections` — Dynamic lists, maps, sets, and generic collections
   - `nz.math` — Mathematical functions and constants
   - `nz.datetime` — Date, time, and duration utilities
   - `nz.json` & `nz.xml` — Serialization and parsing
   - `nz.security` — Hashing and cryptographic helpers
-  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex, process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), command line (`System.args()`), OS utilities
+  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex (literal, ., anchors, character classes, *, +, ?, find/split/replace), process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), command line (`System.args()`), OS utilities
   - `nz.exception` — Base exception definitions
 
 ---
@@ -138,3 +138,14 @@ Explore `examples/` for demonstrations of OOP, generics, 2D arrays, JSON/XML par
 ## License
 
 MIT
+## Collections API
+
+Import `nz.collections` to use `List<T>` and `Map<K,V>`.
+
+- `List<T>`: `add`, `push`, `addArray`, `addAll`, `get`, `set`, `insert`, `first`, `last`, `pop`, `remove(value)`, `removeAt(index)`, `clear`, `size`, `isEmpty`, `contains`, `indexOf`, `toArray`.
+- `Map<K,V>`: `put`, `get`, `getOrDefault`, `containsKey`, `containsValue`, `keyAt`, `valueAt`, `keySet`, `putAll`, `remove(key)`, `clear`, `size`, `isEmpty`.
+- `List.first()`, `List.last()`, `List.pop()` and `Map.get()` throw when the requested element/key is unavailable. Invalid array/list indexes throw. `indexOf` returns `-1` when no matching value exists.
+
+## Networking API
+
+HTTP functionality is provided by `import nz.net;` (not `nz.io`). This module contains `HttpStatus`, `HttpRequest`, `HttpResponse`, `HttpServer`, and `HttpClient`. The runtime transport currently supports plain HTTP; HTTPS/TLS is not included.

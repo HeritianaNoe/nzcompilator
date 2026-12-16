@@ -84,11 +84,17 @@ class List<T> {
         return v;
     }
 
-    bool removeValue(T value) {
+    // Remove the first matching VALUE. Returns false when not found.
+    bool remove(T value) {
         int index = this.indexOf(value);
         if (index < 0) return false;
         this.data.removeAt(index);
         return true;
+    }
+
+    // Backward-compatible alias.
+    bool removeValue(T value) {
+        return this.remove(value);
     }
 
     void clear() {
