@@ -72,7 +72,7 @@ class List<T> {
 
     T removeAt(int index) {
         T v = this.data[index];
-        this.data.remove(v);
+        this.data.removeAt(index);
         return v;
     }
 
@@ -80,20 +80,20 @@ class List<T> {
         if (this.isEmpty()) throw "Cannot pop an empty List";
         int lastIndex = this.data.length - 1;
         T v = this.data[lastIndex];
-        this.data.remove(lastIndex);
+        this.data.removeAt(lastIndex);
         return v;
     }
 
     bool removeValue(T value) {
         int index = this.indexOf(value);
         if (index < 0) return false;
-        this.data.remove(index);
+        this.data.removeAt(index);
         return true;
     }
 
     void clear() {
         while (this.data.length > 0) {
-            this.data.remove(0);
+            this.data.removeAt(0);
         }
     }
 
@@ -185,15 +185,15 @@ class Map<K, V> {
     bool remove(K key) {
         int idx = this.indexOfKey(key);
         if (idx < 0) return false;
-        this.keys.remove(idx);
-        this.values.remove(idx);
+        this.keys.removeAt(idx);
+        this.values.removeAt(idx);
         return true;
     }
 
     void clear() {
         while (this.keys.length > 0) {
-            this.keys.remove(0);
-            this.values.remove(0);
+            this.keys.removeAt(0);
+            this.values.removeAt(0);
         }
     }
 
