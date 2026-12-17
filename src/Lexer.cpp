@@ -119,22 +119,6 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
         advance();
     }
     std::string_view text = source_.substr(start, pos_ - start);
-    // FA21h : hexadecimal literal that starts with a letter (needs at least one decimal digit,
-    // so that names such as "beach" or "ah" stay identifiers)
-    if (text.size() >= 3 && (text.back() == 'h' || text.back() == 'H')) {
-        bool allHex = true, hasDigit = false;
-        for (size_t k = 0; k + 1 < text.size(); ++k) {
-            char ch = text[k];
-            if (!std::isxdigit(static_cast<unsigned char>(ch))) { allHex = false; break; }
-            if (std::isdigit(static_cast<unsigned char>(ch))) hasDigit = true;
-        }
-        if (allHex && hasDigit) {
-            if (text.back() == 'H')
-                return errorToken("Invalid literal '" + std::string(text) + "': the base suffix must be a lowercase 'h': write " +
-                                  std::string(text.substr(0, text.size() - 1)) + "h", start);
-            return makeToken(TokenType::IntLiteral, start, pos_);
-        }
-    }
     auto it = keywords_.find(text);
     if (it != keywords_.end()) {
         return makeToken(it->second, start, pos_);
@@ -143,61 +127,42 @@ Token Lexer::scanIdentifierOrKeyword(size_t start) {
 }
 
 Token Lexer::scanNumber(size_t start) {
-    // Integer literals with a base suffix: 1010b  1234o  FA21h (see IntLiteral.hpp)
+    // Integer literals with a base prefix: 0xff  0b1010  0o377 (see IntLiteral.hpp)
+    if (source_[start] == '0') {
+        const char p = peek();
+        const bool next = std::isalnum(static_cast<unsigned char>(peek(1))) || peek(1) == '_';
+        // "0b" / "0o" alone may be an old suffix literal (0b, 0o): handled with the hint below
+        if (p == 'x' || p == 'X' || ((p == 'b' || p == 'B' || p == 'o' || p == 'O') && next)) {
+            advance();
+            while (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_') advance();
+            const std::string run(source_.substr(start, pos_ - start));
+            if (std::isupper(static_cast<unsigned char>(p)))
+                return errorToken("Invalid literal '" + run + "': the base prefix must be lowercase (0x, 0b, 0o)", start);
+            const char* set = p == 'x' ? "0123456789abcdefABCDEF" : p == 'b' ? "01" : "01234567";
+            const std::string body = run.substr(2);
+            if (body.empty() || body.find_first_not_of(set) != std::string::npos) {
+                const char* what = p == 'x' ? "hexadecimal (digits 0-9, a-f)"
+                                 : p == 'b' ? "binary (digits 0 and 1)" : "octal (digits 0-7)";
+                return errorToken("Invalid literal '" + run + "': expected " + what + " after '0" + p + "'", start);
+            }
+            return makeToken(TokenType::IntLiteral, start, pos_);
+        }
+    }
+
+    // Old suffix syntax (FFh, 1010b, 377o): no longer accepted, say how to write it now.
     {
         size_t j = pos_;
         while (j < source_.size() && (std::isalnum(static_cast<unsigned char>(source_[j])) || source_[j] == '_')) ++j;
-        std::string run(source_.substr(start, j - start));
-        const char last = run.back();
-        auto allOf = [&](const std::string& body, const char* set) {
-            if (body.empty()) return false;
-            for (char ch : body) if (!std::strchr(set, ch)) return false;
-            return true;
-        };
-        const std::string body = run.substr(0, run.size() - 1);
-        if ((last == 'H' || last == 'B' || last == 'O') && run.size() >= 2) {
-            auto okBody = [&](const char* set) { return allOf(body, set); };
-            const bool valid = last == 'H' ? okBody("0123456789abcdefABCDEF")
-                             : last == 'B' ? okBody("01") : okBody("01234567");
-            if (valid && !(last == 'B' && allOf(body, "0123456789") && false)) {
+        const std::string run(source_.substr(start, j - start));
+        const char last = static_cast<char>(std::tolower(static_cast<unsigned char>(run.back())));
+        if (run.size() >= 2 && (last == 'h' || last == 'b' || last == 'o')) {
+            const std::string body = run.substr(0, run.size() - 1);
+            const char* set = last == 'h' ? "0123456789abcdefABCDEF" : last == 'b' ? "01" : "01234567";
+            if (body.find_first_not_of(set) == std::string::npos) {
                 while (pos_ < j) advance();
-                std::string fixed = body + char(std::tolower(static_cast<unsigned char>(last)));
-                return errorToken("Invalid literal '" + run + "': the base suffix must be a lowercase letter "
-                                  "(b = binary, o = octal, h = hexadecimal): write " + fixed, start);
-            }
-        }
-        const char* dec = "0123456789";
-        const char* hex = "0123456789abcdefABCDEF";
-        const bool allDigits = allOf(run, dec);
-        if (!allDigits && run.size() >= 2) {
-            auto take = [&]() { while (pos_ < j) advance(); };
-            if (last == 'h' || last == 'H') {
-                if (allOf(body, hex)) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
-                if (run.size() > 2 && (run[1] == 'x' || run[1] == 'X') && run[0] == '0') {
-                    take();
-                    return errorToken("Invalid number '" + run + "': hexadecimal literals are written with a suffix, "
-                                      "e.g. " + run.substr(2) + "h (not 0x...)", start);
-                }
-                if (allOf(body, "0123456789abcdefABCDEFxXgGiIjJkKlLmMnNpPqQrRsStTuUvVwWyYzZ_")) {
-                    // letters outside A-F : fall through to the generic error below
-                }
-            } else if (last == 'b' || last == 'B') {
-                if (allOf(body, "01")) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
-                if (allOf(body, dec)) {
-                    take();
-                    return errorToken("Invalid binary literal '" + run + "': only the digits 0 and 1 are allowed before 'b'", start);
-                }
-            } else if (last == 'o' || last == 'O') {
-                if (allOf(body, "01234567")) { take(); return makeToken(TokenType::IntLiteral, start, pos_); }
-                if (allOf(body, dec)) {
-                    take();
-                    return errorToken("Invalid octal literal '" + run + "': only the digits 0-7 are allowed before 'o'", start);
-                }
-            }
-            if (run.size() > 2 && run[0] == '0' && (run[1] == 'x' || run[1] == 'X')) {
-                take();
-                return errorToken("Invalid number '" + run + "': hexadecimal literals are written with a suffix, "
-                                  "e.g. " + run.substr(2) + "h (not 0x...)", start);
+                const std::string prefix = last == 'h' ? "0x" : last == 'b' ? "0b" : "0o";
+                return errorToken("Invalid literal '" + run + "': base suffixes are not supported, write " +
+                                  prefix + body, start);
             }
         }
     }
@@ -279,7 +244,7 @@ Token Lexer::nextToken() {
         return scanIdentifierOrKeyword(start);
     }
 
-    // Numbers (including 0x hex)
+    // Numbers (decimal, 0x, 0b, 0o)
     if (std::isdigit(static_cast<unsigned char>(c))) {
         return scanNumber(start);
     }

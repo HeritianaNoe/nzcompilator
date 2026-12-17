@@ -75,3 +75,48 @@ write("identity(\"NZ\") = {identity(\"NZ\")}");
 
 write("");
 write("generics example done");
+
+write("");
+write("=== Set<string> ===");
+Set<string> a = Set<string>();
+a.add("Aina");
+a.add("Soa");
+write("add duplicate = {a.add(\"Aina\")}");
+Set<string> b = Set<string>();
+b.add("Soa");
+b.add("Noé");
+write("union = {a.union(b).toString()}");
+write("intersection = {a.intersection(b).toString()}");
+write("difference = {a.difference(b).toString()}");
+
+write("");
+write("=== Queue<int> ===");
+Queue<int> queue = Queue<int>();
+queue.enqueue(1);
+queue.enqueue(2);
+queue.enqueue(3);
+write("dequeue = {queue.dequeue()}");
+write("peek = {queue.peek()}, size = {queue.size()}");
+queue.enqueue(4);
+write(queue.toString());
+
+write("");
+write("=== Stack<int> ===");
+Stack<int> stack = Stack<int>();
+stack.push(1);
+stack.push(2);
+stack.push(3);
+write("pop = {stack.pop()}");
+write("peek = {stack.peek()}, size = {stack.size()}");
+write(stack.toString());
+
+write("");
+write("=== Set<int> ===");
+Set<int> evens = Set<int>();
+evens.add(2);
+evens.add(4);
+Set<int> small = Set<int>();
+small.add(1);
+small.add(2);
+write("union = {evens.union(small).toString()}");
+write("subset? {evens.intersection(small).isSubsetOf(evens)}");

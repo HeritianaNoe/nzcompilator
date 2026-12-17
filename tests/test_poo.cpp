@@ -74,12 +74,12 @@ static int runOopTests() {
     // 1. override / implementation signature
     expectError("return type of override must match the interface (string vs double)", shape + R"(
 abstract class Figure implements Shape {
-    override string area() { return "x"; }
-    override string name() { return "f"; }
+    string area() { return "x"; }
+    string name() { return "f"; }
 }
 )", "returns string but interface Shape declares it as double");
 
-    expectError("return type is checked even without 'override'", shape + R"(
+    expectError("return type is checked on an implementation", shape + R"(
 abstract class Figure implements Shape {
     string area() { return "x"; }
     string name() { return "f"; }
@@ -101,12 +101,52 @@ class Base { int size() { return 1; } }
 class Sub extends Base { override string size() { return "1"; } }
 )", "returns string but class Base declares it as int");
 
-    expectOk("valid override and implementation", shape + R"(
+    // 'override' is only for methods that have a body
+    const std::string onlyBody = "'override' is not allowed";
+    expectError("override on an interface implementation is rejected", shape + R"(
+class Square implements Shape {
+    override double area() { return 1.0; }
+    string name() { return "s"; }
+}
+)", onlyBody);
+    expectError("override on an abstract method implementation is rejected", R"(
+abstract class Member { string role(); }
+class Student extends Member { override string role() { return "e"; } }
+)", onlyBody);
+    expectError("override on an abstract declaration is rejected", R"(
+class Member { string role() { return "d"; } }
+abstract class Staff extends Member { override string role(); }
+)", onlyBody);
+    expectOk("override of a concrete method", R"(
+class Member { string role() { return "Developer"; } }
+class Student extends Member { override string role() { return "Etudiant"; } }
+)");
+    expectOk("override of a concrete method that implemented an abstract one", R"(
+abstract class A { string role(); }
+class B extends A { string role() { return "b"; } }
+class C extends B { override string role() { return "c"; } }
+)");
+
+    expectError("missing override on a concrete method", R"(
+class Member { string role() { return "d"; } }
+class Student extends Member { string role() { return "e"; } }
+)", "Missing 'override'");
+    expectError("missing override two levels up", R"(
+class A { void f() { } }
+class B extends A { }
+class C extends B { void f() { } }
+)", "Missing 'override'");
+    expectOk("overload does not need override", R"(
+class A { void f(int v) { } }
+class B extends A { void f(string v) { } }
+)");
+
+    expectOk("valid implementation", shape + R"(
 class Square implements Shape {
     double s;
     Square(double s) { this.s = s; }
-    override double area() { return this.s * this.s; }
-    override string name() { return "square"; }
+    double area() { return this.s * this.s; }
+    string name() { return "square"; }
 }
 )");
 
@@ -121,8 +161,8 @@ class DogShelter extends Shelter { override Dog adopt() { return Dog(); } }
 interface Box<T> { T get(); void set(T v); }
 class IntBox implements Box {
     int v;
-    override int get() { return this.v; }
-    override void set(int x) { this.v = x; }
+    int get() { return this.v; }
+    void set(int x) { this.v = x; }
 }
 )");
 
@@ -154,7 +194,7 @@ class Rect extends Figure { }
 
     expectOk("concrete class implements the inherited abstract method", R"(
 abstract class Figure { double perimeter(); }
-class Rect extends Figure { override double perimeter() { return 4.0; } }
+class Rect extends Figure { double perimeter() { return 4.0; } }
 )");
 
     expectOk("abstract subclass may keep abstract methods", R"(
@@ -169,14 +209,14 @@ class Circle extends Round { }
 )", "must implement abstract method 'double perimeter()'");
 
     expectError("interface method left over by an abstract base is required", shape + R"(
-abstract class Figure implements Shape { override double area() { return 0.0; } }
+abstract class Figure implements Shape { double area() { return 0.0; } }
 class Rect extends Figure { }
 )", "does not implement interface method 'string name()'");
 
     expectOk("grand-parent implementation satisfies the requirement", shape + R"(
 abstract class Figure implements Shape {
-    override double area() { return 30.0; }
-    override string name() { return "figure"; }
+    double area() { return 30.0; }
+    string name() { return "figure"; }
 }
 class Rect extends Figure { }
 )");
@@ -189,7 +229,7 @@ Animal a = Animal();
 
     expectOk("concrete subclass can be instantiated and upcast", R"(
 abstract class Animal { void speak(); }
-class Dog extends Animal { override void speak() { write("woof"); } }
+class Dog extends Animal { void speak() { write("woof"); } }
 Animal a = Dog(); a.speak();
 )");
 
@@ -201,7 +241,7 @@ abstract class Figure {
 }
 class Rect extends Figure {
     Rect() { Figure("rect"); }
-    override double perimeter() { return 4.0; }
+    double perimeter() { return 4.0; }
 }
 Rect r = Rect();
 )");
@@ -210,25 +250,25 @@ Rect r = Rect();
     const std::string chain = "interface A { void a(); }\ninterface B extends A { void b(); }\n";
 
     expectOk("class implements a sub-interface and all its parents", chain + R"(
-class C implements B { override void a() { } override void b() { } }
+class C implements B { void a() { } void b() { } }
 )");
 
     expectError("methods of the parent interface are required too", chain + R"(
-class C implements B { override void b() { } }
+class C implements B { void b() { } }
 )", "does not implement interface method 'void a()' required by interface 'A'");
 
     expectOk("an object is usable through the parent and the sub-interface", chain + R"(
-class C implements B { override void a() { } override void b() { } }
+class C implements B { void a() { } void b() { } }
 C c = C(); B y = c; A x = c; y.a(); y.b(); x.a();
 )");
 
     expectError("a parent interface variable cannot call a sub-interface method", chain + R"(
-class C implements B { override void a() { } override void b() { } }
+class C implements B { void a() { } void b() { } }
 A x = C(); x.b();
 )", "no member 'b'");
 
     expectError("a class implementing only the parent is not a sub-interface value", chain + R"(
-class OnlyA implements A { override void a() { } }
+class OnlyA implements A { void a() { } }
 B y = OnlyA();
 )", "OnlyA");
 
@@ -237,7 +277,7 @@ interface A { void a(); }
 interface L extends A { void l(); }
 interface R extends A { void r(); }
 interface D extends L, R { void d(); }
-class X implements D { override void a() { } override void l() { } override void r() { } override void d() { } }
+class X implements D { void a() { } void l() { } void r() { } void d() { } }
 )");
 
     expectError("extending an unknown interface", R"(

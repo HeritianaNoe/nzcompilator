@@ -75,13 +75,9 @@ Type Codegen::typeOf(Expr* e) {
                     ot.name = static_cast<IdentExpr*>(m->object.get())->name;
                 if (!ot.name.empty()) {
                     if (FunctionDecl* sig = findSig(ot.name, m->member)) {
-                        if (!ot.typeArgs.empty() && sig->returnType.kind == TypeKind::TypeParam) {
-                            std::vector<std::string> tparams;
-                            if (ot.name == "List") tparams = {"T"};
-                            else if (ot.name == "Map") tparams = {"K", "V"};
-                            auto subst = buildSubst(tparams, ot.typeArgs);
-                            return substituteType(sig->returnType, subst);
-                        }
+                        // Set<int>.union() returns Set<int>, not Set<T>: apply the receiver's type arguments
+                        if (ClassInfo* rc = classOfType(ot); rc && !rc->typeArgs.empty())
+                            return substituteType(sig->returnType, buildSubst(rc->typeParams, rc->typeArgs));
                         return sig->returnType;
                     }
                 }
@@ -287,7 +283,11 @@ static std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
             continue;
         }
         if (depth == 0) {
-            if (ch == '{') {
+            // `{"`, `{'` and `{}` are JSON-like text, not an interpolation
+            size_t k = i + 1;
+            while (k < s.size() && (s[k] == ' ' || s[k] == '\\')) ++k;
+            const bool jsonBrace = ch == '{' && k < s.size() && (s[k] == '"' || s[k] == '\'' || s[k] == '}');
+            if (ch == '{' && !jsonBrace) {
                 if (!cur.empty()) { parts.push_back({false, cur}); cur.clear(); }
                 depth = 1;
             } else {

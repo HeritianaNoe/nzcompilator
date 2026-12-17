@@ -42,8 +42,8 @@ int main() {
     expect(errorsMatching("int a = 2147483648;", "out of range") == 1, "A1 2147483648 rejected");
     expect(errorsMatching("int a = 2147483647;", "out of range") == 0, "A1 INT32_MAX accepted");
     // hex keeps the full 32-bit pattern for bitwise code
-    expect(errorsMatching("int a = 0FFFFFFFFh;", "out of range") == 0, "A1 0FFFFFFFFh accepted");
-    expect(errorsMatching("int a = 0FFFFFFFFFh;", "out of range") == 1, "A1 0FFFFFFFFFh rejected");
+    expect(errorsMatching("int a = 0xFFFFFFFF;", "out of range") == 0, "A1 0xFFFFFFFF accepted");
+    expect(errorsMatching("int a = 0xFFFFFFFFF;", "out of range") == 1, "A1 0xFFFFFFFFF rejected");
     // A2: assignment to const stays an error
     expect(errorsMatching("const int x = 5; x = 6;", "const") == 1, "A2 const assignment rejected");
 
@@ -61,14 +61,17 @@ int main() {
     expect(errorsMatching("String s = \"a\";", "Unknown type") == 1, "B5 unknown type String");
     expect(errorsMatching("bool b = \"a\" - 1 > 0;", "Operator '-'") == 1, "B6 string - int rejected");
 
-    expect(errorsMatching("int a = 1010b + 1234o + FA21h + 0FFh;", "") == 0, "C1 b/o/h literals accepted");
+    expect(errorsMatching("int a = 0b1010 + 0o1234 + 0xfa21 + 0xFF;", "") == 0, "C1 0b/0o/0x literals accepted");
     expect(errorsMatching("int beach = 1; int ah = beach;", "") == 0, "C2 beach / ah stay identifiers");
-    expect(errorsMatching("int a = 2; int Bx1 = a;", "") == 0, "C3 Bx1 is an identifier now");
-
-    // D: suffixes are lowercase only
-    expect(parseFails("int a = 1010B;"), "D1 1010B rejected");
-    expect(parseFails("int a = FA21H;"), "D2 FA21H rejected");
-    expect(parseFails("int a = 1234O;"), "D3 1234O rejected");
+    // D: lowercase prefix only, valid digits, no old suffix form
+    expect(parseFails("int a = 0B1010;"), "D1 0B1010 rejected");
+    expect(parseFails("int a = 0XFF;"), "D2 0XFF rejected");
+    expect(parseFails("int a = 0O17;"), "D3 0O17 rejected");
+    expect(parseFails("int a = 0b102;"), "D4 0b102 rejected");
+    expect(parseFails("int a = 0o8;"), "D5 0o8 rejected");
+    expect(parseFails("int a = 0x;"), "D6 0x rejected");
+    expect(parseFails("int a = 0FFh;"), "D7 old suffix 0FFh rejected");
+    expect(parseFails("int a = 1010b;"), "D8 old suffix 1010b rejected");
     // E: multi-dimensional arrays
     expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.append([4]); g[0].append(5); g[0].remove(2); g[1].removeAt(0); int[] r = g.pop(); g.removeAt(0); write(g[0][0]);", "") == 0, "E1 int[][] append/remove/removeAt/pop");
     expect(errorsMatching("int[] a = [1, 2]; a.add(3);", "Array.add() is not supported") == 1, "E2 array.add rejected; append is canonical");

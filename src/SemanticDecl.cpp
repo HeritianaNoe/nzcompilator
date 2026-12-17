@@ -77,8 +77,13 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
     for (auto& m : cls->members) {
         if (m->kind == DeclKind::Method || m->kind == DeclKind::Function) {
             auto* fn = static_cast<FunctionDecl*>(m.get());
-            if (fn->isOverride) {
+            if (fn->isOverride && !fn->body && cls->isAbstract) {
+                error(fn->location, "'override' is not allowed on abstract method '" + fn->name +
+                      "' (it has no body)");
+            } else if (fn->isOverride) {
                 checkOverride(fn, cls);
+            } else {
+                checkMissingOverride(fn, cls);
             }
             checkInheritedContract(fn, cls);
         }
@@ -503,8 +508,24 @@ void SemanticAnalyzer::checkOverride(FunctionDecl* method, ClassDecl* cls) {
 
     std::vector<std::string> tpM = cls->typeParams;
     tpM.insert(tpM.end(), method->typeParams.begin(), method->typeParams.end());
-    for (const auto* im : sameName)
-        if (sameParams(method->params, tpM, im->fn->params, im->typeParams)) return;   // overrides it
+    // 'override' is reserved for replacing a method that has a body. Implementing an interface
+    // method or an abstract method is written without it. collectInherited() lists the nearest
+    // base class first, so the first class match tells whether there is a body to override.
+    const InheritedMethod* contract = nullptr;
+    for (const auto* im : sameName) {
+        if (!sameParams(method->params, tpM, im->fn->params, im->typeParams)) continue;
+        if (im->fromInterface) { if (!contract) contract = im; continue; }
+        if (!im->abstract) return;   // overrides a concrete method
+        contract = im;
+        break;
+    }
+    if (contract) {
+        const std::string what = contract->fromInterface ? "interface method '" : "abstract method '";
+        error(method->location, "'override' is not allowed on '" + signatureOf(method->name, method->params) +
+              "': it implements " + what + contract->owner + "." + methodSig(contract->fn) +
+              "'. Remove 'override' (it is only for methods that have a body)");
+        return;
+    }
 
     std::string where = cls->baseClass.empty() ? "its interfaces"
                                                : "base class '" + cls->baseClass + "' or its interfaces";
@@ -518,6 +539,24 @@ void SemanticAnalyzer::checkOverride(FunctionDecl* method, ClassDecl* cls) {
         found += (found.empty() ? "" : ", ") + im->owner + "." + methodSig(im->fn);
     error(method->location, "Method '" + signatureOf(method->name, method->params) +
           "' does not override any method of " + where + ": parameter types differ from " + found);
+}
+
+// Replacing a base class method that has a body must be written with 'override'.
+void SemanticAnalyzer::checkMissingOverride(FunctionDecl* method, ClassDecl* cls) {
+    if (method->isStatic || !method->body || cls->baseClass.empty()) return;
+    std::vector<InheritedMethod> inh;
+    collectInherited(cls, inh);
+    std::vector<std::string> tpM = cls->typeParams;
+    tpM.insert(tpM.end(), method->typeParams.begin(), method->typeParams.end());
+    for (const auto& im : inh) {
+        if (im.fromInterface || im.fn->name != method->name) continue;
+        if (!sameParams(method->params, tpM, im.fn->params, im.typeParams)) continue;
+        // the nearest base class declaration decides
+        if (im.abstract || im.fn->access == AccessLevel::Private) return;
+        error(method->location, "Missing 'override' on '" + signatureOf(method->name, method->params) +
+              "': it replaces " + im.owner + "." + methodSig(im.fn) + ". Write 'override' before the return type");
+        return;
+    }
 }
 
 // A method that has the same name and parameter types as an inherited one must return a compatible

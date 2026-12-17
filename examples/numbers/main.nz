@@ -1,19 +1,19 @@
 // examples/numbers – hex / binary / octal literals
-//   hex = 0FFFh
-//   bin = 0101b
-//   oct = 765o   (suffix letter after the digits: b = binary, o = octal, h = hexadecimal)
+//   hex = 0xFFF
+//   bin = 0b0101
+//   oct = 0o765   (prefix before the digits: 0b = binary, 0o = octal, 0x = hexadecimal)
 
-int h = 0FFFh;
-int b = 0101b;
-int o = 765o;
+int h = 0xFFF;
+int b = 0b0101;
+int o = 0o765;
 int d = 42;
 
-write("hex 0FFFh  = {h}");      // 4095
-write("bin 0101b = {b}");      // 5
-write("oct 765o  = {o}");      // 501
+write("hex 0xFFF  = {h}");      // 4095
+write("bin 0b0101 = {b}");      // 5
+write("oct 0o765  = {o}");      // 501
 write("dec 42     = {d}");
 
 // mix in expressions
-write("10h + 10b + 10o = {10h + 10b + 10o}");  // 16 + 2 + 8 = 26
-write("0FFh = {0FFh}");
-write("11111111b = {11111111b}");  // 255
+write("0x10 + 0b10 + 0o10 = {0x10 + 0b10 + 0o10}");  // 16 + 2 + 8 = 26
+write("0xFF = {0xFF}");
+write("0b11111111 = {0b11111111}");  // 255

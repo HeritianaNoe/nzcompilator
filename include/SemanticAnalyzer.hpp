@@ -114,6 +114,7 @@ private:
 
     // Specific checks
     void checkOverride(FunctionDecl* method, ClassDecl* cls);
+    void checkMissingOverride(FunctionDecl* method, ClassDecl* cls);
     void checkInheritedContract(FunctionDecl* method, ClassDecl* cls);   // return type vs inherited method
     void checkImplements(ClassDecl* cls);
 

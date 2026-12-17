@@ -44,3 +44,9 @@ write("valid object = " + toString(JSON.isValid("{\"ok\":true}")));
 write("reject leading zero = " + toString(!JSON.isValid("01")));
 write("reject trailing comma = " + toString(!JSON.isValid("[1,2,]")));
 write("reject trailing data = " + toString(!JSON.isValid("true false")));
+
+// Unicode: \uXXXX escapes (surrogate pairs included) are decoded to UTF-8.
+JsonValue uni = JSON.parse("{\"ville\":\"Fianarantsoa \\u00e9\\u20ac\\ud83d\\ude00\"}");
+write("unicode = " + uni.get("ville").asString());
+write("code points = " + toString(uni.get("ville").length()));
+write("ascii = " + JSON.stringifyStringAscii("é € 😀"));

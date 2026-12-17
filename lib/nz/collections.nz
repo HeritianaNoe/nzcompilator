@@ -1,4 +1,4 @@
-// nz.collections — generic List<T> and Map<K,V>
+// nz.collections — generic List<T>, Map<K,V>, Set<T>, Queue<T> and Stack<T>
 // Requires language support for type parameters (class List<T>, Map<K,V>).
 package nz.collections;
 
@@ -219,6 +219,216 @@ class Map<K, V> {
             s = s + "{this.keys[i]}: {this.values[i]}";
         }
         return s + "}";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Set<T> : unique values, insertion order kept (linear search)
+// ---------------------------------------------------------------------------
+class Set<T> {
+    T[] data;
+
+    Set() { this.data = []; }
+
+    int size() { return this.data.length; }
+    bool isEmpty() { return this.data.length == 0; }
+
+    int indexOf(T value) {
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (this.data[i] == value) return i;
+        }
+        return -1;
+    }
+
+    bool contains(T value) { return this.indexOf(value) >= 0; }
+
+    // false when the value is already in the set
+    bool add(T value) {
+        if (this.contains(value)) return false;
+        this.data.push(value);
+        return true;
+    }
+
+    void addArray(T[] items) {
+        for (int i = 0; i < items.length; i = i + 1) this.add(items[i]);
+    }
+
+    bool remove(T value) {
+        int index = this.indexOf(value);
+        if (index < 0) return false;
+        this.data.removeAt(index);
+        return true;
+    }
+
+    void clear() {
+        while (this.data.length > 0) this.data.removeAt(this.data.length - 1);
+    }
+
+    T get(int index) { return this.data[index]; }
+
+    // the three operations below return a new set
+    Set<T> union(Set<T> other) {
+        Set<T> result = Set<T>();
+        for (int i = 0; i < this.size(); i = i + 1) result.add(this.get(i));
+        for (int i = 0; i < other.size(); i = i + 1) result.add(other.get(i));
+        return result;
+    }
+
+    Set<T> intersection(Set<T> other) {
+        Set<T> result = Set<T>();
+        for (int i = 0; i < this.size(); i = i + 1) {
+            if (other.contains(this.get(i))) result.add(this.get(i));
+        }
+        return result;
+    }
+
+    Set<T> difference(Set<T> other) {
+        Set<T> result = Set<T>();
+        for (int i = 0; i < this.size(); i = i + 1) {
+            if (!other.contains(this.get(i))) result.add(this.get(i));
+        }
+        return result;
+    }
+
+    bool isSubsetOf(Set<T> other) {
+        for (int i = 0; i < this.size(); i = i + 1) {
+            if (!other.contains(this.get(i))) return false;
+        }
+        return true;
+    }
+
+    // a copy: changing it does not break uniqueness inside the set
+    T[] toArray() {
+        T[] copy = [];
+        for (int i = 0; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        return copy;
+    }
+
+    string toString() {
+        string s = "{";
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "}";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Queue<T> : first in, first out
+// ---------------------------------------------------------------------------
+class Queue<T> {
+    T[] data;
+    int head;
+
+    Queue() {
+        this.data = [];
+        this.head = 0;
+    }
+
+    int size() { return this.data.length - this.head; }
+    bool isEmpty() { return this.size() == 0; }
+
+    void enqueue(T value) { this.data.push(value); }
+
+    T peek() {
+        if (this.isEmpty()) throw "Queue is empty";
+        return this.data[this.head];
+    }
+
+    T dequeue() {
+        T value = this.peek();
+        this.head = this.head + 1;
+        // drop the consumed part once it is half of the array (amortized O(1))
+        if (this.head * 2 >= this.data.length) this.compact();
+        return value;
+    }
+
+    void compact() {
+        int n = this.size();
+        for (int i = 0; i < n; i = i + 1) this.data[i] = this.data[this.head + i];
+        while (this.data.length > n) this.data.removeAt(this.data.length - 1);
+        this.head = 0;
+    }
+
+    bool contains(T value) {
+        for (int i = this.head; i < this.data.length; i = i + 1) {
+            if (this.data[i] == value) return true;
+        }
+        return false;
+    }
+
+    void clear() {
+        while (this.data.length > 0) this.data.removeAt(this.data.length - 1);
+        this.head = 0;
+    }
+
+    // front of the queue first
+    T[] toArray() {
+        T[] copy = [];
+        for (int i = this.head; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        return copy;
+    }
+
+    string toString() {
+        string s = "[";
+        for (int i = this.head; i < this.data.length; i = i + 1) {
+            if (i > this.head) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "]";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Stack<T> : last in, first out
+// ---------------------------------------------------------------------------
+class Stack<T> {
+    T[] data;
+
+    Stack() { this.data = []; }
+
+    int size() { return this.data.length; }
+    bool isEmpty() { return this.data.length == 0; }
+
+    void push(T value) { this.data.push(value); }
+
+    T peek() {
+        if (this.isEmpty()) throw "Stack is empty";
+        return this.data[this.data.length - 1];
+    }
+
+    T pop() {
+        T value = this.peek();
+        this.data.removeAt(this.data.length - 1);
+        return value;
+    }
+
+    bool contains(T value) {
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (this.data[i] == value) return true;
+        }
+        return false;
+    }
+
+    void clear() {
+        while (this.data.length > 0) this.data.removeAt(this.data.length - 1);
+    }
+
+    // bottom of the stack first
+    T[] toArray() {
+        T[] copy = [];
+        for (int i = 0; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        return copy;
+    }
+
+    string toString() {
+        string s = "[";
+        for (int i = 0; i < this.data.length; i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "]";
     }
 }
 

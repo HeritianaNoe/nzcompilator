@@ -19,8 +19,8 @@ abstract class Figure implements Shape {
     // méthode abstraite : pas de corps
     double perimeter();
 
-    override double area() { return 30.0; }
-    override string name() { return this.label; }
+    double area() { return 30.0; }
+    string name() { return this.label; }
 
     string summary() {
         return "{this.label}: aire={this.area()} périmètre={this.perimeter()}";
@@ -38,7 +38,7 @@ class Rectangle extends Figure {
     }
 
     override double area() { return this.w * this.h; }
-    override double perimeter() { return 2.0 * (this.w + this.h); }
+    double perimeter() { return 2.0 * (this.w + this.h); }
 }
 
 class Square extends Rectangle {
@@ -57,7 +57,7 @@ class Circle extends Figure {
     }
 
     override double area() { return 3.14159 * this.r * this.r; }
-    override double perimeter() { return 2.0 * 3.14159 * this.r; }
+    double perimeter() { return 2.0 * 3.14159 * this.r; }
 
     static Circle unit() {
         return Circle(1.0);

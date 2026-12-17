@@ -20,7 +20,7 @@ class Dog extends Animal {
         Animal(name);                   // appel du constructeur parent
     }
 
-    override void speak() {
+    void speak() {
         write("{name}: Woof!");
     }
 }
@@ -32,7 +32,7 @@ class Cat extends Animal {
         Animal(name);
     }
 
-    override void speak() {
+    void speak() {
         write("{name}: Meow!");
     }
 

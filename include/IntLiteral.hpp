@@ -1,28 +1,28 @@
 #pragma once
-// Integer literal syntax of .nz (suffix = base letter, written after the digits):
-//   42        decimal
-//   1010b     binary   (digits 0-1, suffix b / B)
-//   1234o     octal    (digits 0-7, suffix o / O)
-//   FA21h     hexadecimal (digits 0-9 A-F, suffix h / H); a literal that would start with a letter and
-//             has no decimal digit at all (e.g. "beach") is an identifier: write 0beach.. as 0BEACh.
+// Integer literal syntax of .nz (prefix = base, written before the digits):
+//   255          decimal
+//   0xff         hexadecimal (digits 0-9 a-f A-F)
+//   0b11111111   binary      (digits 0-1)
+//   0o377        octal       (digits 0-7)
+// The prefix letter is lowercase only.
 #include <string>
 
 namespace nz {
 
 inline int intLiteralBase(const std::string& s) {
-    if (s.empty()) return 10;
-    switch (s.back()) {
-        case 'h': case 'H': return 16;
-        case 'b': case 'B': return 2;
-        case 'o': case 'O': return 8;
-        default:            return 10;
+    if (s.size() < 2 || s[0] != '0') return 10;
+    switch (s[1]) {
+        case 'x': return 16;
+        case 'b': return 2;
+        case 'o': return 8;
+        default:  return 10;
     }
 }
 
 // Returns false when the value does not fit in 64 bits / is malformed.
 inline bool parseIntLiteral(const std::string& s, unsigned long long& out, int& base) {
     base = intLiteralBase(s);
-    std::string digits = base == 10 ? s : s.substr(0, s.size() - 1);
+    std::string digits = base == 10 ? s : s.substr(2);
     try {
         size_t used = 0;
         out = std::stoull(digits, &used, base);

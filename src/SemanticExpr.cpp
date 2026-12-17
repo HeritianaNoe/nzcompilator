@@ -512,7 +512,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     int base = 10;
                     bool tooBig = !parseIntLiteral(v, n, base) || n > (base == 10 ? 2147483647ULL : 4294967295ULL);
                     if (tooBig) error(l->location, "Integer literal '" + v + "' is out of range for int (max " +
-                                      (base == 10 ? "2147483647" : "FFFFFFFFh") + ")");
+                                      (base == 10 ? "2147483647" : "0xFFFFFFFF") + ")");
                     return makeBuiltin(TypeKind::Int);
                 }
                 case LiteralExpr::LitKind::Double: return makeBuiltin(TypeKind::Double);

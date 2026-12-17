@@ -97,19 +97,19 @@ class Student extends Member implements Gradable {
 
     int markCount() { return this.marks.length; }
 
-    override double average() {
+    double average() {
         if (this.marks.isEmpty) return 0.0;
         double total = 0.0;                 // int / int donnerait une division entière
         for (int m : this.marks) total += m;
         return total / this.marks.length;
     }
 
-    override string mention() {
+    string mention() {
         double a = this.average();
         return a >= 16.0 ? "Très bien" : (a >= 12.0 ? "Bien" : (a >= 10.0 ? "Passable" : "Insuffisant"));
     }
 
-    override string role() { return "Étudiant"; }
+    string role() { return "Étudiant"; }
 }
 
 class Teacher extends Member {
@@ -121,7 +121,7 @@ class Teacher extends Member {
     }
 
     string getSubject() { return this.subject; }
-    override string role() { return "Professeur"; }
+    string role() { return "Professeur"; }
 }
 
 // ----------------------------------------------------------------------------
@@ -202,9 +202,9 @@ void section01() {
     string title = SCHOOL;
     write("a={a} ratio={ratio} sci={sci} open={open} title={title}");
 
-    // littéraux entiers : suffixe MINUSCULE b / o / h
-    write("42 = {42} = {2Ah} (hex) = {101010b} (bin) = {52o} (oct)");
-    write("0FFh + 1010b + 17o = {0FFh + 1010b + 17o}");
+    // littéraux entiers : préfixe MINUSCULE 0b / 0o / 0x
+    write("42 = {42} = {0x2A} (hex) = {0b101010} (bin) = {0o52} (oct)");
+    write("0xFF + 0b1010 + 0o17 = {0xFF + 0b1010 + 0o17}");
 
     // toutes les variables valent null par défaut
     int unset;
@@ -236,11 +236,11 @@ void section02() {
     c++; ++c; c--; --c;
     write("++/-- -> {c}");
 
-    int flags = 0Fh;
+    int flags = 0xF;
     int mask = 3;
     write("| & ^ ~ : {flags | mask} {flags & mask} {flags ^ mask} {~mask}");
     write("<< >> : {mask << 4} {flags >> 2}");
-    flags |= 16; flags &= 0F0h; flags ^= 0FFh; flags <<= 1; flags >>= 1;
+    flags |= 16; flags &= 0xF0; flags ^= 0xFF; flags <<= 1; flags >>= 1;
     write("flags composés = {flags}");
 
     bool a = true;

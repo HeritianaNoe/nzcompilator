@@ -51,11 +51,11 @@ class Student extends Person implements Describable {
         return total / this.marks.length;
     }
 
-    override void speak() {
+    void speak() {
         write("{this.name} studies at {this.school}");
     }
 
-    override string describe() { return "Student: {this.name}"; }
+    string describe() { return "Student: {this.name}"; }
 
     static int passingMark() {
         return 10;
@@ -70,11 +70,11 @@ class Teacher extends Person implements Describable {
         this.subject = subject;
     }
 
-    override void speak() {
+    void speak() {
         write("{this.name} teaches {this.subject}");
     }
 
-    override string describe() { return "Teacher: {this.name}"; }
+    string describe() { return "Teacher: {this.name}"; }
 }
 
 class Counter {

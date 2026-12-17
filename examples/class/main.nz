@@ -17,7 +17,7 @@ class Dog extends Animal {
         Animal(name); 
     }
 
-    override void speak() {
+    void speak() {
         write("{name}: Woof!");
     }
 }

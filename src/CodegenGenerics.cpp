@@ -158,7 +158,9 @@ Codegen::ClassInfo* Codegen::getOrSpecializeClass(const std::string& templateNam
     if (typeArgs.empty() || tmpl->typeParams.empty()) return tmpl;
 
     std::vector<Type> concreteArgs;
-    for (const auto& a : typeArgs) {
+    for (const auto& written : typeArgs) {
+        // inside a generic body, `Set<T>()` means Set<the current T>
+        const Type a = currentSubst_.empty() ? written : substituteType(written, currentSubst_);
         if (a.isGenericInst() || (a.kind == TypeKind::Generic && !a.typeArgs.empty())) {
             ClassInfo* nested = getOrSpecializeClass(a.name, a.typeArgs);
             Type ct(TypeKind::Class, nested ? nested->name : a.name);

@@ -212,7 +212,7 @@ class JSON {
     }
     static int length(string text) {
         string s = text.trim();
-        if (typeOf(s) == "string") return unescape(s.substring(1, s.length - 1)).length;
+        if (typeOf(s) == "string") return unicodeLength(unescape(s.substring(1, s.length - 1)));
         if (typeOf(s) != "array") throw "JsonException: length requires an array or string";
         int i = skipWs(s, 1);
         if (i < s.length && ch(s, i) == "]") return 0;
@@ -282,6 +282,28 @@ class JSON {
         }
         return result;
     }
+    // value of 4 hex digits starting at i
+    static int hex4(string s, int i) {
+        if (i + 4 > s.length) throw "JsonException: incomplete unicode escape";
+        int n = 0;
+        for (int k = i; k < i + 4; k = k + 1) {
+            int c = nzCharCode(s, k);
+            if (c >= 48 && c <= 57) n = n * 16 + (c - 48);
+            else if (c >= 97 && c <= 102) n = n * 16 + (c - 87);
+            else if (c >= 65 && c <= 70) n = n * 16 + (c - 55);
+            else throw "JsonException: invalid unicode escape";
+        }
+        return n;
+    }
+    // NZ strings are UTF-8 bytes: encode one code point
+    static string utf8(int cp) {
+        if (cp < 128) return nzFromCharCode(cp);
+        if (cp < 2048) return nzFromCharCode(192 + cp / 64) + nzFromCharCode(128 + cp % 64);
+        if (cp < 65536)
+            return nzFromCharCode(224 + cp / 4096) + nzFromCharCode(128 + (cp / 64) % 64) + nzFromCharCode(128 + cp % 64);
+        return nzFromCharCode(240 + cp / 262144) + nzFromCharCode(128 + (cp / 4096) % 64)
+             + nzFromCharCode(128 + (cp / 64) % 64) + nzFromCharCode(128 + cp % 64);
+    }
     static string unescape(string value) {
         string result = "";
         int i = 0;
@@ -293,17 +315,69 @@ class JSON {
                 if (e == "n") result = result + "\n";
                 else if (e == "r") result = result + "\r";
                 else if (e == "t") result = result + "\t";
-                else if (e == "b") result = result + "\b";
-                else if (e == "f") result = result + "\f";
-                else if (e == "\"") result = result + "\"";
-                else if (e == "\\") result = result + "\\";
-                else if (e == "/") result = result + "/";
-                else if (e == "u") { result = result + "\\u"; i = i + 4; }
+                else if (e == "b") result = result + nzFromCharCode(8);
+                else if (e == "f") result = result + nzFromCharCode(12);
+                else if (e == "u") {
+                    int cp = hex4(value, i + 1);
+                    i = i + 4;
+                    // surrogate pair \uD8xx\uDCxx -> one code point (emoji, etc.)
+                    if (cp >= 55296 && cp <= 56319 && i + 6 < value.length
+                            && ch(value, i + 1) == "\\" && ch(value, i + 2) == "u") {
+                        int low = hex4(value, i + 3);
+                        if (low >= 56320 && low <= 57343) {
+                            cp = 65536 + (cp - 55296) * 1024 + (low - 56320);
+                            i = i + 6;
+                        }
+                    }
+                    if (cp >= 55296 && cp <= 57343) cp = 65533;   // lone surrogate -> U+FFFD
+                    if (cp == 0) throw "JsonException: \\u0000 cannot be stored in a string";
+                    result = result + utf8(cp);
+                }
                 else result = result + e;
             } else result = result + c;
             i = i + 1;
         }
         return result;
+    }
+    // number of Unicode code points (string.length counts UTF-8 bytes)
+    static int unicodeLength(string value) {
+        int count = 0;
+        for (int i = 0; i < value.length; i = i + 1) {
+            int b = nzCharCode(value, i);
+            if (b < 128 || b >= 192) count = count + 1;
+        }
+        return count;
+    }
+    static string unit(int n) {
+        string digits = "0123456789abcdef";
+        string out = "\\u";
+        int d = 4096;
+        while (d > 0) {
+            int v = (n / d) % 16;
+            out = out + digits.substring(v, v + 1);
+            d = d / 16;
+        }
+        return out;
+    }
+    // quoted JSON string using ASCII only: every non-ASCII character becomes \uXXXX
+    static string stringifyStringAscii(string value) {
+        string result = "\"";
+        int i = 0;
+        while (i < value.length) {
+            int b = nzCharCode(value, i);
+            if (b < 128) {
+                result = result + escape(ch(value, i));
+                i = i + 1;
+            } else {
+                int extra = b >= 240 ? 3 : (b >= 224 ? 2 : 1);
+                int cp = b >= 240 ? b % 8 : (b >= 224 ? b % 16 : b % 32);
+                for (int k = 1; k <= extra; k = k + 1) cp = cp * 64 + nzCharCode(value, i + k) % 64;
+                i = i + extra + 1;
+                if (cp < 65536) result = result + unit(cp);
+                else result = result + unit(55296 + (cp - 65536) / 1024) + unit(56320 + (cp - 65536) % 1024);
+            }
+        }
+        return result + "\"";
     }
     static string stringifyString(string value) { return "\"" + escape(value) + "\""; }
     static string stringifyInt(int value) { return toString(value); }
