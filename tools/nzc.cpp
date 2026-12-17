@@ -80,12 +80,39 @@ struct UnitLoader {
     std::vector<DeclPtr> decls;
     fs::path installDir;                             // where nzc lives: fallback for lib/*.nz
 
+    // Key used in declaredIn: plain name for types/vars; name + param types for functions
+    // so true overloads (different signatures) are allowed at the top level.
+    static std::string typeKey(const Type& t) {
+        switch (t.kind) {
+            case TypeKind::Int: return "int";
+            case TypeKind::Bool: return "bool";
+            case TypeKind::Double: return "double";
+            case TypeKind::String: return "string";
+            case TypeKind::Void: return "void";
+            case TypeKind::Array:
+                return (t.element ? typeKey(*t.element) : "?") + "[]";
+            case TypeKind::Class: case TypeKind::Struct: case TypeKind::Interface:
+            case TypeKind::Enum: case TypeKind::TypeParam: case TypeKind::Generic: {
+                std::string s = t.name.empty() ? "obj" : t.name;
+                for (const auto& a : t.typeArgs) s += "<" + typeKey(a) + ">";
+                return s;
+            }
+            default: return "?";
+        }
+    }
+
     static const char* declName(Decl* d, std::string& out) {
         switch (d->kind) {
             case DeclKind::Class:     out = static_cast<ClassDecl*>(d)->name; return "class";
             case DeclKind::Struct:    out = static_cast<StructDecl*>(d)->name; return "struct";
             case DeclKind::Interface: out = static_cast<InterfaceDecl*>(d)->name; return "interface";
-            case DeclKind::Function:  out = static_cast<FunctionDecl*>(d)->name; return "function";
+            case DeclKind::Function: {
+                auto* fn = static_cast<FunctionDecl*>(d);
+                out = fn->name;
+                for (const auto& p : fn->params) out += "#" + typeKey(p.type);
+                if (fn->params.empty()) out += "#";
+                return "function";
+            }
             case DeclKind::Global:    out = static_cast<GlobalDecl*>(d)->var->name; return "variable";
             default: return nullptr;
         }
