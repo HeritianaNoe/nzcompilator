@@ -240,10 +240,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
 
                 if (!candidates.empty()) {
                     Symbol* best = resolveOverload(id->name, c->args, candidates);
+                    // Built-ins (write, readLine, ...) often have empty params in the symbol table
+                    // and special-cased checks below — do not treat them as overload failures.
+                    const bool isBuiltin = (id->name == "write" || id->name == "readLine" ||
+                                            id->name == "parseInt" || id->name == "parseDouble" ||
+                                            id->name == "toString");
+                    if (!best && !isBuiltin && candidates.size() == 1)
+                        best = candidates[0]; // fall back to the sole candidate for arity diagnostics
                     if (best && best->declNode && best->declNode->kind == DeclKind::Function) {
                         auto* fn = static_cast<FunctionDecl*>(best->declNode);
                         checkArguments("function " + signatureOf(fn->name, fn->params), fn->params, c->args, c->location);
-                    } else if (!best) {
+                    } else if (!best && !isBuiltin && candidates.size() > 1) {
                         std::string avail;
                         for (Symbol* s : candidates) {
                             if (!avail.empty()) avail += ", ";
@@ -579,13 +586,19 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         case ExprKind::Call: {
             auto* c = static_cast<const CallExpr*>(expr);
             if (c->callee->kind == ExprKind::Ident) {
-                Symbol* s = symbols_.resolve(static_cast<const IdentExpr*>(c->callee.get())->name);
-                if (s && s->kind == SymbolKind::Function) {
-                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
-                        auto* fn = static_cast<const FunctionDecl*>(s->declNode);
+                const std::string& cname = static_cast<const IdentExpr*>(c->callee.get())->name;
+                std::vector<Symbol*> candidates;
+                symbols_.resolveAll(cname, candidates);
+                candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                    [](Symbol* s){ return !s || s->kind != SymbolKind::Function; }), candidates.end());
+                if (!candidates.empty()) {
+                    Symbol* best = resolveOverload(cname, c->args, candidates);
+                    if (!best) best = candidates[0];
+                    if (best->declNode && best->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<const FunctionDecl*>(best->declNode);
                         if (!fn->typeParams.empty()) return inferGenericCallType(fn, c);
                     }
-                    return s->returnType;
+                    return best->returnType;
                 }
             } else if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<const MemberExpr*>(c->callee.get());
@@ -763,6 +776,11 @@ Symbol* SemanticAnalyzer::resolveOverload(const std::string& name,
         for (size_t i = 0; i < args.size(); ++i) {
             Type at = typeOf(args[i].get());
             const Type& pt = params[i].type;
+            // Type parameters (T, K, ...) accept any argument; concrete type is inferred later.
+            if (pt.kind == TypeKind::TypeParam || at.kind == TypeKind::TypeParam) {
+                score += 3;
+                continue;
+            }
             if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown) {
                 score += 1;
                 continue;

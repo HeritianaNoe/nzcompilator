@@ -563,11 +563,13 @@ void SemanticAnalyzer::collectTypes(CompilationUnit& unit) {
         // from files that import them).
         if (d->kind == DeclKind::Function) {
             auto* fn = static_cast<FunctionDecl*>(d.get());
-            if (!symbols_.resolve(fn->name)) {
-                Symbol fs(SymbolKind::Function, fn->name, fn->returnType, fn->location);
-                fs.returnType = fn->returnType;
-                fs.declNode = d.get();
-                symbols_.define(fn->name, std::move(fs));
+            // Register every free-function overload (same name, different params).
+            Symbol fs(SymbolKind::Function, fn->name, fn->returnType, fn->location);
+            fs.returnType = fn->returnType;
+            fs.params = fn->params;
+            fs.declNode = d.get();
+            if (!symbols_.define(fn->name, std::move(fs))) {
+                // Exact duplicate signature already present – ignore (or could error)
             }
             continue;
         }

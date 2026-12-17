@@ -32,8 +32,10 @@ void SemanticAnalyzer::analyzeClass(ClassDecl* cls) {
                     auto* fn = static_cast<FunctionDecl*>(m.get());
                     Symbol sym(SymbolKind::Method, fn->name, fn->returnType, fn->location);
                     sym.params = fn->params;
+                    sym.returnType = fn->returnType;
                     sym.access = fn->access;
                     sym.ownerClass = c->name;
+                    sym.declNode = fn;
                     symbols_.define(fn->name, std::move(sym));
                 } else if (m->kind == DeclKind::Field && c != cls) {
                     auto* f = static_cast<FieldDecl*>(m.get());
