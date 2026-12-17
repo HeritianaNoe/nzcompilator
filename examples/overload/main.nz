@@ -1,5 +1,7 @@
 // Function / method overloading demo
 class Kajy {
+    Kajy() {}
+
     int manampy(int a, int b) {
         return a + b;
     }
@@ -30,7 +32,7 @@ int manampy(int a, int b, int c) {
     return a + b + c;
 }
 
-Kajy k = new Kajy();
+Kajy k = Kajy();
 
 write(k.manampy(5, 10));          // 15
 write(k.manampy(5, 10, 20));      // 35

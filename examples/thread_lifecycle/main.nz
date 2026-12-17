@@ -7,13 +7,13 @@ void worker(int n) {
 }
 
 Thread t = Thread(worker, 42);
-write("state after new (expect NEW / 0-ish via isAlive=false)");
+write("after create isAlive=");
 write(t.isAlive());
 
 t.start();
-write("state after start (alive)");
+write("after start isAlive=");
 write(t.isAlive());
 
 t.wait();
-write("state after wait (terminated)");
+write("after wait isAlive=");
 write(t.isAlive());
