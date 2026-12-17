@@ -53,8 +53,8 @@ private:
     std::unordered_map<std::string, Type> localTypes_;
     // Free function name → LLVM Function
     std::unordered_map<std::string, llvm::Function*> functions_;
-    // Free function name → declaration (signature lookup)
-    std::unordered_map<std::string, FunctionDecl*> freeFns_;
+    // Free function name → declarations (overloads allowed)
+    std::unordered_map<std::string, std::vector<FunctionDecl*>> freeFns_;
     // Specialized free functions: mangled name → LLVM Function (e.g. identity_int)
     std::unordered_map<std::string, llvm::Function*> specializedFns_;
     // Specialized methods: "List$int$add" → LLVM Function
@@ -68,8 +68,10 @@ private:
         Expr* init = nullptr;       // default value expression (may be null)
     };
     struct MethodInfo {
-        FunctionDecl* decl = nullptr;
-        llvm::Function* fn = nullptr;   // null when the method has no body (abstract)
+        FunctionDecl* decl = nullptr;           // primary / first
+        llvm::Function* fn = nullptr;           // primary LLVM fn
+        std::vector<FunctionDecl*> overloads;   // additional overloads
+        std::vector<llvm::Function*> overloadFns;
     };
     struct ClassInfo {
         std::string name;                       // "List" (template) or "List_int" (specialized)
@@ -254,6 +256,7 @@ private:
 
     // Generic monomorphization helpers
     std::string mangleType(const Type& t);
+    std::string mangleFunction(const std::string& name, const std::vector<Param>& params);
     Type substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst);
     std::unordered_map<std::string, Type> buildSubst(const std::vector<std::string>& typeParams,
                                                       const std::vector<Type>& typeArgs);

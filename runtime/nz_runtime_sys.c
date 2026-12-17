@@ -28,10 +28,20 @@
  /* ================================================================
  * Threads and locks (pthread / Win32)
  * ================================================================ */
+/* Thread lifecycle states (Java-like) */
+enum NzThreadState {
+    NZ_THREAD_NEW = 0,
+    NZ_THREAD_RUNNABLE = 1,
+    NZ_THREAD_BLOCKED = 2,
+    NZ_THREAD_WAITING = 3,
+    NZ_THREAD_TERMINATED = 4
+};
+
 typedef struct {
     void (*entry)(void*);
     void* args;
     int started;
+    int state;                /* NzThreadState */
 #ifdef _WIN32
     HANDLE handle;
 #else
@@ -53,16 +63,20 @@ static pthread_cond_t nz_running_zero = PTHREAD_COND_INITIALIZER;
 #ifdef _WIN32
 static DWORD WINAPI nz_thread_main(LPVOID p) {
     NzThread* t = (NzThread*)p;
+    t->state = NZ_THREAD_RUNNABLE;
     t->entry(t->args);
+    t->state = NZ_THREAD_TERMINATED;
     InterlockedDecrement(&nz_running);
     return 0;
 }
 #else
 static void* nz_thread_main(void* p) {
     NzThread* t = (NzThread*)p;
+    t->state = NZ_THREAD_RUNNABLE;
     t->entry(t->args);
     pthread_mutex_lock(&t->mutex);
     t->finished = 1;
+    t->state = NZ_THREAD_TERMINATED;
     pthread_cond_broadcast(&t->done);
     pthread_mutex_unlock(&t->mutex);
     pthread_mutex_lock(&nz_running_mutex);
@@ -77,6 +91,7 @@ void* nz_thread_new(void (*entry)(void*), void* args) {
     if (!t) nz_throw("ThreadException: out of memory");
     t->entry = entry;
     t->args = args;
+    t->state = NZ_THREAD_NEW;
 #ifndef _WIN32
     pthread_mutex_init(&t->mutex, NULL);
     pthread_cond_init(&t->done, NULL);
@@ -89,6 +104,7 @@ void nz_thread_start(void* p) {
     nz_check_object(t);
     if (t->started) nz_throw("ThreadException: thread already started");
     t->started = 1;
+    t->state = NZ_THREAD_RUNNABLE;
 #ifdef _WIN32
     InterlockedIncrement(&nz_running);
     t->handle = CreateThread(NULL, 0, nz_thread_main, t, 0, NULL);
@@ -133,6 +149,23 @@ bool nz_thread_is_alive(void* p) {
     pthread_mutex_unlock(&t->mutex);
     return alive;
 #endif
+}
+
+int32_t nz_thread_get_state(void* p) {
+    NzThread* t = (NzThread*)p;
+    nz_check_object(t);
+    return (int32_t)t->state;
+}
+
+const char* nz_thread_state_name(int32_t state) {
+    switch (state) {
+        case NZ_THREAD_NEW: return "NEW";
+        case NZ_THREAD_RUNNABLE: return "RUNNABLE";
+        case NZ_THREAD_BLOCKED: return "BLOCKED";
+        case NZ_THREAD_WAITING: return "WAITING";
+        case NZ_THREAD_TERMINATED: return "TERMINATED";
+        default: return "UNKNOWN";
+    }
 }
 
 void nz_threads_wait_all(void) {

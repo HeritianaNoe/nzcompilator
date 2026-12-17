@@ -145,3 +145,21 @@ Explore `examples/` for demonstrations of OOP, generics, enums, 2D arrays, JSON/
 ## License
 
 MIT
+
+## Recent additions (2026-12-17)
+
+### Function overloading
+- Multiple functions/methods with the same name and different parameter lists are supported.
+- Semantic resolution picks the best match (exact types preferred, then numeric promotions).
+- Codegen mangles LLVM names as `name__type__type` when several overloads exist.
+- See `examples/overload/main.nz`.
+
+### Thread lifecycle
+- Runtime states: NEW, RUNNABLE, BLOCKED, WAITING, TERMINATED.
+- API: `nz_thread_get_state(t)`, `nz_thread_state_name(state)`.
+- See `examples/thread_lifecycle/main.nz`.
+
+### Memory management monitoring
+- `nz_alloc` / `nz_free` with live/peak byte tracking.
+- Stats: `nz_gc_alloc_count`, `nz_gc_free_count`, `nz_gc_live_bytes`, `nz_gc_peak_bytes`.
+- `nz_gc_collect()` stub for a future mark-sweep collector (refcount is still the primary reclaim path).

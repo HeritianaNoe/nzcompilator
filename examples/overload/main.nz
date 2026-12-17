@@ -1,0 +1,43 @@
+// Function / method overloading demo
+class Kajy {
+    int manampy(int a, int b) {
+        return a + b;
+    }
+
+    int manampy(int a, int b, int c) {
+        return a + b + c;
+    }
+
+    double manampy(double a, double b) {
+        return a + b;
+    }
+
+    void ampriseho(string anarana, int isa) {
+        write(anarana + " : " + toString(isa));
+    }
+
+    void ampriseho(int isa, string anarana) {
+        write(toString(isa) + " -> " + anarana);
+    }
+}
+
+// Free-function overloads
+int manampy(int a, int b) {
+    return a + b;
+}
+
+int manampy(int a, int b, int c) {
+    return a + b + c;
+}
+
+Kajy k = new Kajy();
+
+write(k.manampy(5, 10));          // 15
+write(k.manampy(5, 10, 20));      // 35
+write(k.manampy(2.5, 4.5));       // 7.0
+
+k.ampriseho("Isa", 100);
+k.ampriseho(100, "Isa");
+
+write(manampy(1, 2));
+write(manampy(1, 2, 3));

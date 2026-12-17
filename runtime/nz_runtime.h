@@ -17,6 +17,19 @@ typedef struct NzObject {
 void nz_retain(NzObject* obj);
 void nz_release(NzObject* obj);
 
+/* Allocation monitoring & future GC */
+void*  nz_alloc(size_t size);
+void   nz_free(void* p, size_t size);
+long   nz_gc_alloc_count(void);
+long   nz_gc_free_count(void);
+long   nz_gc_live_bytes(void);
+long   nz_gc_peak_bytes(void);
+void   nz_gc_collect(void);
+
+/* Thread lifecycle */
+int32_t     nz_thread_get_state(void* p);
+const char* nz_thread_state_name(int32_t state);
+
 typedef struct {
     NzObject  header;
     int32_t*  data;

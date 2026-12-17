@@ -52,6 +52,41 @@ static bool nz_double_is_null(double v) {
 #define strdup _strdup
 #endif
 
+/* ================================================================
+ * Memory management – reference counting + allocation monitoring
+ * ================================================================ */
+static long nz_alloc_count = 0;
+static long nz_free_count  = 0;
+static long nz_live_bytes  = 0;
+static long nz_peak_bytes  = 0;
+
+void* nz_alloc(size_t size) {
+    void* p = calloc(1, size);
+    if (p) {
+        __sync_fetch_and_add(&nz_alloc_count, 1);
+        __sync_fetch_and_add(&nz_live_bytes, (long)size);
+        long live = nz_live_bytes;
+        if (live > nz_peak_bytes) nz_peak_bytes = live;
+    }
+    return p;
+}
+
+void nz_free(void* p, size_t size) {
+    if (!p) return;
+    free(p);
+    __sync_fetch_and_add(&nz_free_count, 1);
+    __sync_fetch_and_sub(&nz_live_bytes, (long)size);
+}
+
+long nz_gc_alloc_count(void) { return nz_alloc_count; }
+long nz_gc_free_count(void)  { return nz_free_count; }
+long nz_gc_live_bytes(void)  { return nz_live_bytes; }
+long nz_gc_peak_bytes(void)  { return nz_peak_bytes; }
+
+void nz_gc_collect(void) {
+    /* Future mark-sweep / generational. Refcount frees on zero today. */
+}
+
 void nz_retain(NzObject* obj) {
     if (obj) obj->refcount++;
 }

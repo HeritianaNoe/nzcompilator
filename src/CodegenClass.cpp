@@ -212,7 +212,7 @@ bool Codegen::generate(CompilationUnit& unit) {
                 break;
             case DeclKind::Function: {
                 auto* fn = static_cast<FunctionDecl*>(d.get());
-                freeFns_[fn->name] = fn;
+                freeFns_[fn->name].push_back(fn);
                 break;
             }
             default: break;
@@ -243,10 +243,15 @@ bool Codegen::generate(CompilationUnit& unit) {
     // 2. Methods, constructors, vtable slots
     for (auto& [name, ci] : classes_) {
         for (auto* fd : methodsOf(*ci.members)) {
-            MethodInfo mi;
-            mi.decl = fd;
-            ci.methods[fd->name] = mi;
-            if (!fd->isStatic) registerSlot(fd->name);
+            auto it = ci.methods.find(fd->name);
+            if (it == ci.methods.end()) {
+                MethodInfo mi;
+                mi.decl = fd;
+                ci.methods[fd->name] = mi;
+            } else {
+                it->second.overloads.push_back(fd);
+            }
+            if (!fd->isStatic) registerSlot(fd->name); // slot still by name (virtual by name)
         }
         for (auto& m : *ci.members) {
             if (m->kind == DeclKind::Constructor) ci.ctor = static_cast<ConstructorDecl*>(m.get());
@@ -264,17 +269,20 @@ bool Codegen::generate(CompilationUnit& unit) {
         if (ci.isTemplate) continue;
         declareClassFunctions(ci);
     }
-    for (auto& [name, fn] : freeFns_) {
+    for (auto& [name, fns] : freeFns_) {
         if (name == "main") continue;
-        if (!fn->typeParams.empty()) continue;
-        std::vector<llvm::Type*> tys;
-        for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
-        auto* fty = llvm::FunctionType::get(toLLVMType(fn->returnType), tys, false);
-        // Whole-program compilation: NZ free functions are never part of a C ABI.
-        // Internal linkage + "nz_fn_" prefix so a user-level `exit`, `qsort`, `write`...
-        // can never interpose a libc/runtime symbol (cf. exit -> nz_exit -> exit recursion).
-        functions_[name] = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
-                                                  "nz_fn_" + name, *module_);
+        for (auto* fn : fns) {
+            if (!fn->typeParams.empty()) continue;
+            std::vector<llvm::Type*> tys;
+            for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
+            auto* fty = llvm::FunctionType::get(toLLVMType(fn->returnType), tys, false);
+            std::string mangled = (fns.size() == 1) ? name : mangleFunction(name, fn->params);
+            // Whole-program compilation: NZ free functions are never part of a C ABI.
+            // Internal linkage + "nz_fn_" prefix so a user-level `exit`, `qsort`, `write`...
+            // can never interpose a libc/runtime symbol (cf. exit -> nz_exit -> exit recursion).
+            functions_[mangled] = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
+                                                      "nz_fn_" + mangled, *module_);
+        }
     }
 
     for (auto* g : globals_) {
@@ -329,8 +337,16 @@ void Codegen::declareClassFunctions(ClassInfo& ci) {
         return llvm::Function::Create(t, llvm::Function::InternalLinkage, "nz_m_" + n, *module_);
     };
     for (auto& [mname, mi] : ci.methods) {
-        if (!mi.decl->body) continue;
-        mi.fn = mk(ci.name + "_" + mname, methodType(mi.decl));
+        if (mi.decl && mi.decl->body) {
+            bool multi = !mi.overloads.empty();
+            std::string suffix = multi ? mangleFunction(mname, mi.decl->params) : mname;
+            mi.fn = mk(ci.name + "_" + suffix, methodType(mi.decl));
+        }
+        for (auto* od : mi.overloads) {
+            if (!od->body) continue;
+            std::string suffix = mangleFunction(mname, od->params);
+            mi.overloadFns.push_back(mk(ci.name + "_" + suffix, methodType(od)));
+        }
     }
     std::vector<llvm::Type*> initTys{ptrTy()};
     std::vector<llvm::Type*> ctorTys;
@@ -391,7 +407,12 @@ void Codegen::genDecl(Decl* d) {
 }
 
 void Codegen::genFunction(FunctionDecl* fn) {
-    auto it = functions_.find(fn->name);
+    // Prefer mangled name when overloads exist for this function name
+    std::string key = fn->name;
+    auto fit = freeFns_.find(fn->name);
+    if (fit != freeFns_.end() && fit->second.size() > 1)
+        key = mangleFunction(fn->name, fn->params);
+    auto it = functions_.find(key);
     if (it == functions_.end() || !fn->body) return;
     currentInfo_ = nullptr;
     beginFunction(it->second, fn->params, false);
@@ -460,10 +481,19 @@ void Codegen::genMain(FunctionDecl* mainFn) {
 void Codegen::genClassBodies(ClassInfo& ci) {
     currentInfo_ = &ci;
     for (auto& [mname, mi] : ci.methods) {
-        if (!mi.fn) continue;
-        beginFunction(mi.fn, mi.decl->params, !mi.decl->isStatic);
-        genStmt(mi.decl->body.get());
-        endFunction(mi.fn);
+        if (mi.fn && mi.decl && mi.decl->body) {
+            beginFunction(mi.fn, mi.decl->params, !mi.decl->isStatic);
+            genStmt(mi.decl->body.get());
+            endFunction(mi.fn);
+        }
+        for (size_t i = 0; i < mi.overloads.size() && i < mi.overloadFns.size(); ++i) {
+            auto* od = mi.overloads[i];
+            auto* ofn = mi.overloadFns[i];
+            if (!ofn || !od->body) continue;
+            beginFunction(ofn, od->params, !od->isStatic);
+            genStmt(od->body.get());
+            endFunction(ofn);
+        }
     }
     genFieldInit(ci);
     genInit(ci);

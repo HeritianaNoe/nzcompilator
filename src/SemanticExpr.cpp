@@ -233,11 +233,23 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
 
             if (c->callee->kind == ExprKind::Ident) {
                 auto* id = static_cast<IdentExpr*>(c->callee.get());
-                Symbol* s = symbols_.resolve(id->name);
-                if (s && s->kind == SymbolKind::Function) {
-                    if (s->declNode && s->declNode->kind == DeclKind::Function) {
-                        auto* fn = static_cast<FunctionDecl*>(s->declNode);
+                std::vector<Symbol*> candidates;
+                symbols_.resolveAll(id->name, candidates);
+                candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                    [](Symbol* s){ return !s || s->kind != SymbolKind::Function; }), candidates.end());
+
+                if (!candidates.empty()) {
+                    Symbol* best = resolveOverload(id->name, c->args, candidates);
+                    if (best && best->declNode && best->declNode->kind == DeclKind::Function) {
+                        auto* fn = static_cast<FunctionDecl*>(best->declNode);
                         checkArguments("function " + signatureOf(fn->name, fn->params), fn->params, c->args, c->location);
+                    } else if (!best) {
+                        std::string avail;
+                        for (Symbol* s : candidates) {
+                            if (!avail.empty()) avail += ", ";
+                            avail += signatureOf(id->name, s->params);
+                        }
+                        error(c->location, "No overload of '" + id->name + "' matches the given arguments. Candidates: " + avail);
                     } else if (id->name == "write") {
                         if (c->args.size() != 1)
                             error(c->location, "write() takes exactly one argument but " + std::to_string(c->args.size()) +
@@ -245,7 +257,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     } else if (id->name == "readLine") {
                         if (!c->args.empty()) error(c->location, "readLine() takes no argument");
                     } else if (id->name == "parseInt" || id->name == "parseDouble") {
-                        const size_t maxArgs = id->name == "parseInt" ? 2 : 1;      // parseInt(text, Base.Hex)
+                        const size_t maxArgs = id->name == "parseInt" ? 2 : 1;
                         if (c->args.empty() || c->args.size() > maxArgs)
                             error(c->location, id->name + "() takes " + (maxArgs == 2 ? "the string to convert and an optional base (Base.Bin / Oct / Dec / Hex)"
                                                                                        : "exactly one argument (the string to convert)"));
@@ -726,12 +738,58 @@ void SemanticAnalyzer::ensureInitialized(Symbol* sym, const Token& loc) {
     (void)loc;
 }
 
-Symbol* SemanticAnalyzer::resolveOverload(const std::string& /*name*/,
-                                          const std::vector<ExprPtr>& /*args*/,
+Symbol* SemanticAnalyzer::resolveOverload(const std::string& name,
+                                          const std::vector<ExprPtr>& args,
                                           const std::vector<Symbol*>& candidates) {
-    // Placeholder – return first match for now
-    if (!candidates.empty()) return candidates[0];
-    return nullptr;
+    if (candidates.empty()) return nullptr;
+
+    struct Scored {
+        Symbol* sym;
+        int score;
+        int exact;
+    };
+    std::vector<Scored> viable;
+
+    for (Symbol* cand : candidates) {
+        if (!cand) continue;
+        const auto& params = cand->params;
+        size_t minArgs = 0;
+        for (const auto& p : params) if (!p.defaultValue) ++minArgs;
+        if (args.size() < minArgs || args.size() > params.size()) continue;
+
+        int score = 0;
+        int exact = 0;
+        bool ok = true;
+        for (size_t i = 0; i < args.size(); ++i) {
+            Type at = typeOf(args[i].get());
+            const Type& pt = params[i].type;
+            if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown) {
+                score += 1;
+                continue;
+            }
+            if (typeToString(at) == typeToString(pt)) {
+                score += 10;
+                ++exact;
+            } else if (isNumeric(at) && isNumeric(pt)) {
+                if (at.kind == TypeKind::Int && pt.kind == TypeKind::Double) score += 6;
+                else if (at.kind == TypeKind::Double && pt.kind == TypeKind::Int) score += 2;
+                else score += 4;
+            } else if (isAssignable(pt, at)) {
+                score += 5;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if (ok) viable.push_back({cand, score * 100 + exact * 10 - (int)params.size(), exact});
+    }
+
+    if (viable.empty()) return nullptr;
+    std::sort(viable.begin(), viable.end(), [](const Scored& a, const Scored& b) {
+        if (a.score != b.score) return a.score > b.score;
+        return a.exact > b.exact;
+    });
+    return viable[0].sym;
 }
 
 

@@ -43,6 +43,16 @@ std::string Codegen::mangleType(const Type& t) {
     }
 }
 
+std::string Codegen::mangleFunction(const std::string& name, const std::vector<Param>& params) {
+    std::string s = name;
+    for (const auto& p : params) {
+        s += "__" + mangleType(p.type);
+    }
+    if (params.empty()) s += "__void";
+    return s;
+}
+
+
 Type Codegen::substituteType(const Type& t, const std::unordered_map<std::string, Type>& subst) {
     if ((t.kind == TypeKind::TypeParam ||
          ((t.kind == TypeKind::Class || t.kind == TypeKind::Generic) && t.typeArgs.empty())) &&

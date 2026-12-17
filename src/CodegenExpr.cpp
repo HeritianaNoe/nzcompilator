@@ -117,8 +117,8 @@ Type Codegen::typeOf(Expr* e) {
                     return arr;
                 }
                 auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
-                if (it != freeFns_.end()) {
-                    FunctionDecl* gfn = it->second;
+                if (it != freeFns_.end() && !it->second.empty()) {
+                    FunctionDecl* gfn = it->second[0];
                     if (!gfn->typeParams.empty()) {
                         const bool retIsTP = gfn->returnType.kind == TypeKind::TypeParam ||
                             (gfn->returnType.typeArgs.empty() && !gfn->returnType.name.empty() &&
@@ -759,14 +759,41 @@ Codegen::MethodInfo* Codegen::findStaticMethod(ClassInfo* start, const std::stri
 }
 
 llvm::Value* Codegen::emitStaticCall(MethodInfo* mi, CallExpr* c) {
+    // Pick primary or overload by arity
+    FunctionDecl* decl = mi->decl;
+    llvm::Function* fn = mi->fn;
+    if (!mi->overloads.empty()) {
+        for (size_t i = 0; i < mi->overloads.size(); ++i) {
+            auto* od = mi->overloads[i];
+            size_t minA = 0;
+            for (auto& p : od->params) if (!p.defaultValue) ++minA;
+            if (c->args.size() >= minA && c->args.size() <= od->params.size()) {
+                if (od->params.size() == c->args.size() || !decl) {
+                    decl = od;
+                    if (i < mi->overloadFns.size()) fn = mi->overloadFns[i];
+                }
+            }
+        }
+        // also check primary
+        if (mi->decl) {
+            size_t minA = 0;
+            for (auto& p : mi->decl->params) if (!p.defaultValue) ++minA;
+            if (c->args.size() >= minA && c->args.size() <= mi->decl->params.size()
+                && mi->decl->params.size() == c->args.size()) {
+                decl = mi->decl;
+                fn = mi->fn;
+            }
+        }
+    }
+    if (!fn || !decl) return nullptr;
     std::vector<llvm::Value*> args;
-    auto& ps = mi->decl->params;
+    auto& ps = decl->params;
     for (size_t i = 0; i < c->args.size() && i < ps.size(); ++i) {
         llvm::Value* v = genExpr(c->args[i].get());
         if (!v) return nullptr;
         args.push_back(coerceValue(v, toLLVMType(ps[i].type)));
     }
-    return builder_->CreateCall(mi->fn, args);
+    return builder_->CreateCall(fn, args);
 }
 
 llvm::Value* Codegen::genCall(CallExpr* c) {
@@ -1206,8 +1233,39 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
     if (c->callee->kind == ExprKind::Ident) {
         auto* id = static_cast<IdentExpr*>(c->callee.get());
         auto fit = freeFns_.find(id->name);
-        if (fit != freeFns_.end() && !fit->second->typeParams.empty()) {
-            FunctionDecl* gfn = fit->second;
+        // Non-generic overloads: pick best match by arity then call mangled LLVM function
+        if (fit != freeFns_.end() && !fit->second.empty() && fit->second[0]->typeParams.empty()) {
+            FunctionDecl* best = nullptr;
+            for (auto* cand : fit->second) {
+                size_t minA = 0;
+                for (auto& p : cand->params) if (!p.defaultValue) ++minA;
+                if (c->args.size() >= minA && c->args.size() <= cand->params.size()) {
+                    if (!best || cand->params.size() == c->args.size())
+                        best = cand;
+                }
+            }
+            if (!best) best = fit->second[0];
+            if (best) {
+                std::string key = (fit->second.size() == 1) ? best->name
+                                                           : mangleFunction(best->name, best->params);
+                auto lit = functions_.find(key);
+                if (lit != functions_.end()) {
+                    llvm::Function* f = lit->second;
+                    std::vector<llvm::Value*> args;
+                    size_t i = 0;
+                    for (auto argIt = f->arg_begin(); argIt != f->arg_end(); ++argIt, ++i) {
+                        llvm::Value* v = nullptr;
+                        if (i < c->args.size()) v = genExpr(c->args[i].get());
+                        else if (i < best->params.size() && best->params[i].defaultValue)
+                            v = genExpr(best->params[i].defaultValue.get());
+                        args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+                    }
+                    return builder_->CreateCall(f, args);
+                }
+            }
+        }
+        if (fit != freeFns_.end() && !fit->second.empty() && !fit->second[0]->typeParams.empty()) {
+            FunctionDecl* gfn = fit->second[0];
             std::unordered_map<std::string, Type> inferred;
             const auto& tps = gfn->typeParams;
             auto isTypeParamRef = [&](const Type& t) -> bool {
@@ -1278,7 +1336,17 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         FunctionDecl* decl = nullptr;
         if (c->callee->kind == ExprKind::Ident) {
             auto it = freeFns_.find(static_cast<IdentExpr*>(c->callee.get())->name);
-            if (it != freeFns_.end()) decl = it->second;
+            if (it != freeFns_.end() && !it->second.empty()) {
+                decl = it->second[0];
+                for (auto* cand : it->second) {
+                    size_t minA = 0;
+                    for (auto& p : cand->params) if (!p.defaultValue) ++minA;
+                    if (c->args.size() >= minA && c->args.size() <= cand->params.size()) {
+                        decl = cand;
+                        if (cand->params.size() == c->args.size()) break;
+                    }
+                }
+            }
         }
         size_t i = 0;
         for (auto argIt = f->arg_begin(); argIt != f->arg_end(); ++argIt, ++i) {
@@ -1393,7 +1461,7 @@ llvm::Value* Codegen::genThread(ConstructExpr* n) {
     FunctionDecl* decl = nullptr;
     if (!n->args.empty() && n->args[0]->kind == ExprKind::Ident) {
         auto it = freeFns_.find(static_cast<IdentExpr*>(n->args[0].get())->name);
-        if (it != freeFns_.end() && it->first != "main") decl = it->second;
+        if (it != freeFns_.end() && !it->second.empty() && it->first != "main") decl = it->second[0];
     }
     if (!decl) return codegenError(n->location, "Thread(...) expects a top-level function as first argument");
     llvm::Function* target = functions_[decl->name];
@@ -1451,7 +1519,7 @@ llvm::Value* Codegen::genFuture(ConstructExpr* n) {
     FunctionDecl* decl = nullptr;
     if (!n->args.empty() && n->args[0]->kind == ExprKind::Ident) {
         auto it = freeFns_.find(static_cast<IdentExpr*>(n->args[0].get())->name);
-        if (it != freeFns_.end() && it->first != "main") decl = it->second;
+        if (it != freeFns_.end() && !it->second.empty() && it->first != "main") decl = it->second[0];
     }
     if (!decl) return codegenError(n->location, "Future<T>(...) expects a top-level function as first argument");
     if (n->typeArgs.size() != 1) return codegenError(n->location, "Future needs one type argument: Future<int>(function, args...)");
