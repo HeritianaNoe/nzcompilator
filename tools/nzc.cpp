@@ -447,9 +447,8 @@ int main(int argc, char** argv) {
                 out << "// " << projName << " — NZ program\n";
                 out << "write(\"Hello from NZ language!\");\n";
             }
-            std::cout << "[nzc] Created project '" << projName << "'\n";
-            std::cout << "  " << dir.string() << "/\n";
-            std::cout << "  └── main.nz\n";
+            std::cout << "[nzc] Creating project '" << projName << "'\n";
+            std::cout << "  " << dir.string() << "/main.nz\n";
             std::cout << "\n";
             std::cout << "Next:\n";
             std::cout << "  nzc run  " << projName << "\n";
