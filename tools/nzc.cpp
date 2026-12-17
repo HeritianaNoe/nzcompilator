@@ -4,6 +4,7 @@
  * Usage:
  *   nzc --version
  *   nzc --help
+ *   nzc create <name>             Scaffold a project: <name>/main.nz
  *   nzc run  main.nz              Compile and run immediately
  *   nzc build main.nz -o main     Compile to a standalone native binary
  *   nzc main.nz [-o out] [-run]   Legacy form (still supported)
@@ -257,6 +258,7 @@ static void usage(const char* argv0) {
     std::cerr << "Usage:\n"
               << "  " << argv0 << " --version\n"
               << "  " << argv0 << " --help\n"
+              << "  " << argv0 << " create <name>                       Scaffold <name>/main.nz\n"
               << "  " << argv0 << " run  <main.nz | dir> [options]     Compile and run immediately\n"
               << "  " << argv0 << " build <main.nz | dir> [options]    Compile to a standalone native binary\n"
               << "  " << argv0 << " <main.nz | dir> [options]          Legacy form (same as build)\n"
@@ -407,6 +409,51 @@ int main(int argc, char** argv) {
             return 0;
         } else if (arg == "--version" || arg == "-v") {
             std::cout << "nzc " << NZC_VERSION << "\n";
+            return 0;
+        } else if (arg == "create") {
+            // nzc create <name>  — handled after the loop
+            if (i + 1 >= argc) {
+                std::cerr << "[nzc] error: create requires a project name\n"
+                          << "  usage: nzc create <name>\n";
+                return 1;
+            }
+            const std::string projName = argv[++i];
+            if (projName.empty() || projName[0] == '-' ||
+                projName.find('/') != std::string::npos ||
+                projName.find('\\') != std::string::npos) {
+                std::cerr << "[nzc] error: invalid project name '" << projName << "'\n"
+                          << "  use a simple name without path separators (e.g. hello)\n";
+                return 1;
+            }
+            std::error_code ec;
+            const fs::path dir = projName;
+            if (fs::exists(dir, ec)) {
+                std::cerr << "[nzc] error: '" << dir.string() << "' already exists\n";
+                return 1;
+            }
+            if (!fs::create_directory(dir, ec)) {
+                std::cerr << "[nzc] error: cannot create directory '" << dir.string() << "'";
+                if (ec) std::cerr << ": " << ec.message();
+                std::cerr << "\n";
+                return 1;
+            }
+            const fs::path mainNz = dir / "main.nz";
+            {
+                std::ofstream out(mainNz);
+                if (!out) {
+                    std::cerr << "[nzc] error: cannot write " << mainNz.string() << "\n";
+                    return 1;
+                }
+                out << "// " << projName << " — NZ program\n";
+                out << "write(\"Hello from NZ language!\");\n";
+            }
+            std::cout << "[nzc] Created project '" << projName << "'\n";
+            std::cout << "  " << dir.string() << "/\n";
+            std::cout << "  └── main.nz\n";
+            std::cout << "\n";
+            std::cout << "Next:\n";
+            std::cout << "  nzc run  " << projName << "\n";
+            std::cout << "  nzc build " << projName << " -o " << projName << "\n";
             return 0;
         } else if (arg == "run") {
             // nzc run <file> ...
