@@ -229,7 +229,7 @@ struct UnitLoader {
             std::string name;
             const char* what = declName(d.get(), name);
             if (what) {
-                if (name == "main" && !entry) {
+                if ((name == "main" || name.compare(0, 5, "main#") == 0) && !entry) {
                     // "main" is the entry function the parser builds from the top-level statements
                     std::cerr << Diagnostics::format(d->location, "error",
                                  "statements are only allowed at the top level of the entry file main.nz, "
@@ -519,7 +519,12 @@ int main(int argc, char** argv) {
                 ++semaErrors;
             }
         }
-        if (!loader.declaredIn.count("main")) {
+                // Free-function keys are "name#type#type"; the synthetic entry is still "main" or "main#..."
+        bool hasMain = false;
+        for (const auto& kv : loader.declaredIn) {
+            if (kv.first == "main" || kv.first.compare(0, 5, "main#") == 0) { hasMain = true; break; }
+        }
+        if (!hasMain) {
             std::cerr << inputPath << ": error: nothing to run: a .nz program is the list of statements written at the top\n"
                       << "  level of main.nz (there is no main()), e.g.  write(\"Hello\");\n";
             ++semaErrors;
