@@ -759,32 +759,41 @@ Codegen::MethodInfo* Codegen::findStaticMethod(ClassInfo* start, const std::stri
 }
 
 llvm::Value* Codegen::emitStaticCall(MethodInfo* mi, CallExpr* c) {
-    // Pick primary or overload by arity
-    FunctionDecl* decl = mi->decl;
-    llvm::Function* fn = mi->fn;
-    if (!mi->overloads.empty()) {
-        for (size_t i = 0; i < mi->overloads.size(); ++i) {
-            auto* od = mi->overloads[i];
-            size_t minA = 0;
-            for (auto& p : od->params) if (!p.defaultValue) ++minA;
-            if (c->args.size() >= minA && c->args.size() <= od->params.size()) {
-                if (od->params.size() == c->args.size() || !decl) {
-                    decl = od;
-                    if (i < mi->overloadFns.size()) fn = mi->overloadFns[i];
-                }
+    auto scoreMatch = [&](const std::vector<Param>& params) -> int {
+        size_t minA = 0;
+        for (const auto& p : params) if (!p.defaultValue) ++minA;
+        if (c->args.size() < minA || c->args.size() > params.size()) return -1;
+        int score = 0;
+        for (size_t i = 0; i < c->args.size(); ++i) {
+            Type at = typeOf(c->args[i].get());
+            const Type& pt = params[i].type;
+            if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown || pt.kind == TypeKind::TypeParam) {
+                score += 1; continue;
             }
+            if (mangleType(at) == mangleType(pt)) score += 10;
+            else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
+                     (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double))
+                score += (at.kind == pt.kind) ? 8 : 4;
+            else return -1;
         }
-        // also check primary
-        if (mi->decl) {
-            size_t minA = 0;
-            for (auto& p : mi->decl->params) if (!p.defaultValue) ++minA;
-            if (c->args.size() >= minA && c->args.size() <= mi->decl->params.size()
-                && mi->decl->params.size() == c->args.size()) {
-                decl = mi->decl;
-                fn = mi->fn;
-            }
-        }
+        score += 2 * (int)(params.size() == c->args.size());
+        return score;
+    };
+
+    FunctionDecl* decl = nullptr;
+    llvm::Function* fn = nullptr;
+    int best = -1;
+    auto consider = [&](FunctionDecl* d, llvm::Function* f) {
+        if (!d || !f) return;
+        int s = scoreMatch(d->params);
+        if (s > best) { best = s; decl = d; fn = f; }
+    };
+    consider(mi->decl, mi->fn);
+    for (size_t i = 0; i < mi->overloads.size(); ++i) {
+        llvm::Function* ofn = (i < mi->overloadFns.size()) ? mi->overloadFns[i] : nullptr;
+        consider(mi->overloads[i], ofn);
     }
+    if (!fn && mi->fn && mi->decl) { decl = mi->decl; fn = mi->fn; }
     if (!fn || !decl) return nullptr;
     std::vector<llvm::Value*> args;
     auto& ps = decl->params;
@@ -1075,8 +1084,38 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                     if (otCi && !otCi->isTemplate) {
                         auto mit = otCi->methods.find(method);
                         if (mit != otCi->methods.end() && mit->second.fn) {
+                            MethodInfo& mi = mit->second;
+                            // Pick overload by argument types (same scoring as emitStaticCall)
+                            auto scoreMatch = [&](const std::vector<Param>& params) -> int {
+                                size_t minA = 0;
+                                for (const auto& p : params) if (!p.defaultValue) ++minA;
+                                if (c->args.size() < minA || c->args.size() > params.size()) return -1;
+                                int score = 0;
+                                for (size_t i = 0; i < c->args.size(); ++i) {
+                                    Type at = typeOf(c->args[i].get());
+                                    const Type& pt = params[i].type;
+                                    if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown ||
+                                        pt.kind == TypeKind::TypeParam) { score += 1; continue; }
+                                    if (mangleType(at) == mangleType(pt)) score += 10;
+                                    else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
+                                             (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double))
+                                        score += (at.kind == pt.kind) ? 8 : 4;
+                                    else return -1;
+                                }
+                                return score + 2 * (int)(params.size() == c->args.size());
+                            };
+                            FunctionDecl* bestDecl = mi.decl;
+                            llvm::Function* bestFn = mi.fn;
+                            int best = mi.decl ? scoreMatch(mi.decl->params) : -1;
+                            for (size_t i = 0; i < mi.overloads.size(); ++i) {
+                                llvm::Function* ofn = (i < mi.overloadFns.size()) ? mi.overloadFns[i] : nullptr;
+                                if (!mi.overloads[i] || !ofn) continue;
+                                int s = scoreMatch(mi.overloads[i]->params);
+                                if (s > best) { best = s; bestDecl = mi.overloads[i]; bestFn = ofn; }
+                            }
+                            if (!bestFn || !bestDecl) return nullptr;
                             std::vector<llvm::Value*> args{obj};
-                            auto& ps = sig->params;
+                            auto& ps = bestDecl->params;
                             for (size_t i = 0; i < ps.size(); ++i) {
                                 llvm::Value* v = nullptr;
                                 if (i < c->args.size()) v = genExpr(c->args[i].get());
@@ -1088,7 +1127,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                 }
                                 args.push_back(v ? coerceValue(v, toLLVMType(pt)) : nullOf(toLLVMType(pt)));
                             }
-                            return builder_->CreateCall(mit->second.fn, args);
+                            return builder_->CreateCall(bestFn, args);
                         }
                     }
                     std::vector<Expr*> as;
@@ -1233,16 +1272,30 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
     if (c->callee->kind == ExprKind::Ident) {
         auto* id = static_cast<IdentExpr*>(c->callee.get());
         auto fit = freeFns_.find(id->name);
-        // Non-generic overloads: pick best match by arity then call mangled LLVM function
+        // Non-generic overloads: pick best match by argument types then call mangled LLVM function
         if (fit != freeFns_.end() && !fit->second.empty() && fit->second[0]->typeParams.empty()) {
             FunctionDecl* best = nullptr;
+            int bestScore = -1;
             for (auto* cand : fit->second) {
                 size_t minA = 0;
                 for (auto& p : cand->params) if (!p.defaultValue) ++minA;
-                if (c->args.size() >= minA && c->args.size() <= cand->params.size()) {
-                    if (!best || cand->params.size() == c->args.size())
-                        best = cand;
+                if (c->args.size() < minA || c->args.size() > cand->params.size()) continue;
+                int score = 0;
+                bool ok = true;
+                for (size_t i = 0; i < c->args.size(); ++i) {
+                    Type at = typeOf(c->args[i].get());
+                    const Type& pt = cand->params[i].type;
+                    if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown ||
+                        pt.kind == TypeKind::TypeParam) { score += 1; continue; }
+                    if (mangleType(at) == mangleType(pt)) score += 10;
+                    else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
+                             (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double))
+                        score += (at.kind == pt.kind) ? 8 : 4;
+                    else { ok = false; break; }
                 }
+                if (!ok) continue;
+                score += 2 * (int)(cand->params.size() == c->args.size());
+                if (score > bestScore) { bestScore = score; best = cand; }
             }
             if (!best) best = fit->second[0];
             if (best) {
