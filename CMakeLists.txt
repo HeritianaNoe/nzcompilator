@@ -124,3 +124,96 @@ else()
     target_link_libraries(nz_runtime PUBLIC ws2_32)
 endif()
 add_test(NAME runtime_unit_test COMMAND test_runtime)
+
+# ---------------------------------------------------------------------------
+# ANTLR4 frontend migration (AST builder parity stage)
+# Enable with -DNZ_ENABLE_ANTLR_FRONTEND=ON and provide ANTLR4_JAR.
+# The frontend retains the legacy production parser until AST-builder parity
+# covers every NZ construct and all regression tests pass. The new visitor
+# currently implements the expression subset documented in docs/ANTLR4_MIGRATION.md.
+# ---------------------------------------------------------------------------
+option(NZ_ENABLE_ANTLR_FRONTEND "Enable ANTLR4 shadow parser + legacy AST bridge" OFF)
+if(NZ_ENABLE_ANTLR_FRONTEND)
+    find_package(Java COMPONENTS Runtime REQUIRED)
+    find_package(antlr4-runtime CONFIG REQUIRED)
+
+    set(ANTLR4_JAR "${CMAKE_SOURCE_DIR}/tools/antlr-4.13.2-complete.jar"
+        CACHE FILEPATH "Path to ANTLR 4.13.2 complete JAR")
+    if(NOT EXISTS "${ANTLR4_JAR}")
+        message(FATAL_ERROR "ANTLR4 JAR not found: ${ANTLR4_JAR}. Download ANTLR 4.13.2 complete JAR and place it at tools/antlr-4.13.2-complete.jar or set -DANTLR4_JAR=...")
+    endif()
+
+    set(NZ_ANTLR_OUT "${CMAKE_CURRENT_BINARY_DIR}/generated/antlr")
+    file(MAKE_DIRECTORY "${NZ_ANTLR_OUT}")
+    set(NZ_ANTLR_LEXER_OUTPUTS
+        "${NZ_ANTLR_OUT}/NZLexer.cpp"
+        "${NZ_ANTLR_OUT}/NZLexer.h"
+        "${NZ_ANTLR_OUT}/NZLexer.tokens")
+    set(NZ_ANTLR_PARSER_OUTPUTS
+        "${NZ_ANTLR_OUT}/NZParser.cpp"
+        "${NZ_ANTLR_OUT}/NZParser.h"
+        "${NZ_ANTLR_OUT}/NZParserVisitor.cpp"
+        "${NZ_ANTLR_OUT}/NZParserVisitor.h"
+        "${NZ_ANTLR_OUT}/NZParserBaseVisitor.cpp"
+        "${NZ_ANTLR_OUT}/NZParserBaseVisitor.h")
+
+    add_custom_command(
+        OUTPUT ${NZ_ANTLR_LEXER_OUTPUTS}
+        COMMAND "${Java_JAVA_EXECUTABLE}" -jar "${ANTLR4_JAR}" -Dlanguage=Cpp
+                -o "${NZ_ANTLR_OUT}" NZLexer.g4
+        DEPENDS "${CMAKE_SOURCE_DIR}/grammar/NZLexer.g4"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/grammar"
+        COMMENT "Generating NZ ANTLR4 lexer"
+        VERBATIM)
+    add_custom_command(
+        OUTPUT ${NZ_ANTLR_PARSER_OUTPUTS}
+        COMMAND "${Java_JAVA_EXECUTABLE}" -jar "${ANTLR4_JAR}" -Dlanguage=Cpp
+                -visitor -no-listener -lib "${NZ_ANTLR_OUT}"
+                -o "${NZ_ANTLR_OUT}" NZParser.g4
+        DEPENDS "${CMAKE_SOURCE_DIR}/grammar/NZParser.g4" ${NZ_ANTLR_LEXER_OUTPUTS}
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/grammar"
+        COMMENT "Generating NZ ANTLR4 parser and visitor"
+        VERBATIM)
+
+    add_custom_target(nz_antlr_generated
+        DEPENDS ${NZ_ANTLR_LEXER_OUTPUTS} ${NZ_ANTLR_PARSER_OUTPUTS})
+    target_sources(nz_core PRIVATE
+        src/ANTLRFrontend.cpp
+        src/NZAstBuilder.cpp
+        ${NZ_ANTLR_OUT}/NZLexer.cpp
+        ${NZ_ANTLR_OUT}/NZParser.cpp
+        ${NZ_ANTLR_OUT}/NZParserVisitor.cpp
+        ${NZ_ANTLR_OUT}/NZParserBaseVisitor.cpp)
+    add_dependencies(nz_core nz_antlr_generated)
+    target_include_directories(nz_core PRIVATE "${NZ_ANTLR_OUT}")
+
+    if(TARGET antlr4_shared)
+        target_link_libraries(nz_core PUBLIC antlr4_shared)
+    elseif(TARGET antlr4_static)
+        target_link_libraries(nz_core PUBLIC antlr4_static)
+    else()
+        message(FATAL_ERROR "ANTLR4 runtime package found but neither antlr4_shared nor antlr4_static target exists")
+    endif()
+
+    # Focused smoke test for the expression-to-AST visitor.
+    add_executable(test_antlr_ast_builder tests/test_antlr_ast_builder.cpp)
+    target_include_directories(test_antlr_ast_builder PRIVATE "${NZ_ANTLR_OUT}")
+    target_link_libraries(test_antlr_ast_builder PRIVATE nz_core)
+    if(MSVC)
+        target_compile_options(test_antlr_ast_builder PRIVATE /GR)
+    else()
+        target_compile_options(test_antlr_ast_builder PRIVATE -frtti)
+    endif()
+    add_test(NAME antlr_ast_builder_smoke COMMAND test_antlr_ast_builder)
+
+    target_compile_definitions(nzc PRIVATE NZ_USE_ANTLR_FRONTEND=1)
+    # ANTLR's C++ runtime and generated parser use RTTI; override the project's
+    # global -fno-rtti / /GR- setting for the core and driver in this mode.
+    if(MSVC)
+        target_compile_options(nz_core PRIVATE /GR)
+        target_compile_options(nzc PRIVATE /GR)
+    else()
+        target_compile_options(nz_core PRIVATE -frtti)
+        target_compile_options(nzc PRIVATE -frtti)
+    endif()
+endif()

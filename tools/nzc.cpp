@@ -12,11 +12,14 @@
  * Pipeline: .nz -> LLVM IR (.ll) -> clang -> native executable (.exe on Windows)
  * Requires `clang` (LLVM 18) on PATH, or the NZ_CLANG environment variable.
  *
- * Version: 0.1.0.0
+ * Version: 0.1.0.6903
  */
-#define NZC_VERSION "0.1.0.0"
+#define NZC_VERSION "0.1.0.6903"
 #include "Lexer.hpp"
 #include "Parser.hpp"
+#ifdef NZ_USE_ANTLR_FRONTEND
+#include "ANTLRFrontend.hpp"
+#endif
 #include "SemanticAnalyzer.hpp"
 #include "Diagnostics.hpp"
 #ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
@@ -157,13 +160,21 @@ struct UnitLoader {
                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
                     usesDateTime = true;
         }
-        Lexer lexer(source, fileId);
         std::unique_ptr<CompilationUnit> unit;
         int syntaxErrors = 0;
         try {
+#ifdef NZ_USE_ANTLR_FRONTEND
+            // ANTLR shadow parse + legacy AST compatibility bridge.
+            // The bridge preserves existing AST, semantic analysis and LLVM behavior.
+            ANTLRFrontend frontend;
+            unit = frontend.parse(source, file.string(), fileId);
+            syntaxErrors = unit ? 0 : 1;
+#else
+            Lexer lexer(source, fileId);
             Parser parser(lexer);
             unit = parser.parseCompilationUnit(file.string());
             syntaxErrors = parser.errorCount();
+#endif
         } catch (const ParseError& e) {      // lexical error on the very first token
             std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
             syntaxErrors = 1;
