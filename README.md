@@ -4,54 +4,6 @@
 
 ---
 
-## Features
-
-- **Static Typing & Generics**: Primitive types, arrays (1D & 2D, nested/dynamic), nullable types (`?`), `struct` map-like structures, and generic types/classes (`<T>`).
-- **Object-Oriented Programming**: `class`, `abstract class`, `interface`, single inheritance (`extends`), interface implementation (`implements`), `static` members, visibility modifiers (`public`, `private`, `protected`), and method overriding.
-- **Error Handling**: Structured `try` / `catch` / `finally` exception handling with custom exceptions.
-- **Concurrency** (`import nz.system;`): native multithreading (`Thread`), synchronization (`Lock`) and `Future<T>` (a thread that returns a value: `Future<int> f = Future<int>(fn, 5); int r = f.get();`).
-- **Standard Library (`lib/nz/`)**:
-  - `nz.io` — File system, console I/O, and processes\n  - `nz.net` — HTTP client/server, request/response and status
-  - `nz.collections` — Dynamic lists, maps, sets, and generic collections
-  - `nz.math` — Mathematical functions and constants
-  - `nz.system` — Date, time, and duration utilities
-  - `nz.json` & `nz.xml` — Serialization and parsing
-  - `nz.security` — Hashing and cryptographic helpers
-  - `nz.system` — `Thread`, `Lock`, `Future<T>` (concurrency, needs `import nz.system;`), Date/Time, Regex (literal, ., anchors, character classes, *, +, ?, find/split/replace), process exit (`exit`, `EXIT_SUCCESS`, `EXIT_FAILURE`), command line (`System.args()`), OS utilities
-  - `nz.exception` — Base exception definitions
-
----
-
-## Function syntax (block bodies only)
-
-NZ functions and methods use a block body enclosed in braces. Expression-bodied
-shorthand using `=>` is not supported:
-
-```nz
-class Shape {
-    string name() {
-        return "Square";
-    }
-
-    double area() {
-        return 25.0;
-    }
-}
-
-int square(int value) {
-    return value * value;
-}
-
-void setName(string value) {
-    this.name = value;
-}
-```
-
-A non-`void` function returns a value with `return`; a `void` function places
-its statements directly inside the block. Interface and abstract method
-signatures may still end with `;` and have no body.
-
----
 
 ## Program entry (no `main()`)
 
@@ -77,22 +29,6 @@ if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exit
 
 ---
 
-## Project Structure
-
-```text
-├── include/          # Compiler headers (Lexer, Parser, AST, SemanticAnalyzer, Codegen)
-├── src/              # C++ compiler implementation (LLVM IR generation)
-├── runtime/          # C runtime library (GC, strings, I/O, threading, HTTP)
-├── lib/              # Standard library entry points & lib/nz/ modules
-├── tools/            # CLI compiler driver (tools/nzc.cpp)
-├── tests/            # C++ & C unit test suite (CTest)
-├── examples/         # Sample .nz programs covering language features
-├── scripts/          # Packaging scripts (Windows PowerShell & Unix shell)
-├── docs/             # Language documentation & syntax reference
-└── CMakeLists.txt    # CMake build configuration
-```
-
-## Building from Source
 
 ### Prerequisites
 - C++17 compatible compiler (MSVC, GCC, or Clang)
@@ -123,8 +59,6 @@ nzc run main.nz
 # 4. Or compile into a standalone native binary
 nzc build main.nz -o main
 ```
-
-Explore `examples/` for demonstrations of OOP, generics, enums, 2D arrays, JSON/XML parsing, HTTP networking, regex, bitwise operations, and multithreading.
 
 ---
 
