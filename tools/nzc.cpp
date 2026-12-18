@@ -12,9 +12,9 @@
  * Pipeline: .nz -> LLVM IR (.ll) -> clang -> native executable (.exe on Windows)
  * Requires `clang` (LLVM 18) on PATH, or the NZ_CLANG environment variable.
  *
- * Version: 0.1.0.6903
+ * Version: 0.1.3.936
  */
-#define NZC_VERSION "0.1.0.6903"
+#define NZC_VERSION "0.1.3.936"
 #include "Lexer.hpp"
 #include "Parser.hpp"
 #ifdef NZ_USE_ANTLR_FRONTEND

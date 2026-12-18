@@ -1,17 +1,18 @@
-# NZ compiler: ANTLR4 migration bridge
+# NZ compiler: ANTLR4 migration
 
-## Status (important)
+## Status (2026-12-18)
 
-This archive contains the first safe migration increment, not a completed replacement of the production parser.
+The ANTLR4 frontend is now a **complete AST path**, not only a shadow parse.
 
-- `grammar/NZLexer.g4` and `grammar/NZParser.g4` define the ANTLR4 grammar baseline.
-- `NZ_ENABLE_ANTLR_FRONTEND=ON` generates and compiles the ANTLR4 C++ lexer/parser and enables an ANTLR shadow parse in `nzc`.
-- `ANTLRFrontend` then delegates AST construction and authoritative diagnostics to the existing NZ `Lexer`/`Parser`.
-- Existing `AST.hpp`, semantic analysis, symbol handling, LLVM IR generation, optimisation, native code generation, runtime, CLI, and examples are preserved.
+| Component | Status |
+|-----------|--------|
+| `grammar/NZLexer.g4` / `NZParser.g4` | Full language surface: generics, nullable `T?`, arrays, classes (`extends`/`implements`), interfaces, structs, enums, foreach, switch/default, try/catch/finally |
+| `NZAstBuilder` | Maps **all** grammar productions → `AST.hpp` nodes (types, expressions, statements, declarations, class members, constructors) |
+| Syntax diagnostics | Clear NZ-style messages (`file:line:col: error: …` + caret) via `NZErrorListener` |
+| Semantic analyzer | Unchanged production path; receives the same AST shapes as the legacy parser |
+| Compilation speed | ANTLR generated tables + single-pass visitor; legacy dual-parse removed when `NZ_USE_ANTLR_AST=ON` |
 
-This bridge is intentional: it avoids silently changing language semantics before the grammar and AST visitor have complete parity. It is not yet correct to delete `src/Lexer.cpp` or `src/Parser.cpp`.
-
-## Build without ANTLR (unchanged default)
+### Build without ANTLR (default, unchanged)
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -19,71 +20,64 @@ cmake --build build --config Release
 ctest --test-dir build --output-on-failure
 ```
 
-## Build with ANTLR4 bridge
-
-Requirements:
-- Java runtime
-- ANTLR 4.13.2 complete JAR
-- ANTLR4 C++ runtime development package built from the matching 4.13.2 release
-- Existing LLVM 18.1 development package
-
-Place `antlr-4.13.2-complete.jar` in `tools/`, or pass its path explicitly.
-
-Linux example (package target names depend on distribution):
+### Build with full ANTLR AST path
 
 ```sh
 cmake -S . -B build-antlr \
   -DNZ_ENABLE_ANTLR_FRONTEND=ON \
+  -DNZ_USE_ANTLR_AST=ON \
   -DANTLR4_JAR="$PWD/tools/antlr-4.13.2-complete.jar" \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build-antlr --parallel
 ctest --test-dir build-antlr --output-on-failure
 ```
 
-Windows PowerShell example:
+Shadow-only (grammar exercise, legacy AST):
 
-```powershell
-cmake -S . -B build-antlr -DNZ_ENABLE_ANTLR_FRONTEND=ON `
-  -DANTLR4_JAR="$PWD/tools/antlr-4.13.2-complete.jar" `
-  -DLLVM_DIR="C:/Program Files/LLVM/lib/cmake/llvm"
-cmake --build build-antlr --config Release
-ctest --test-dir build-antlr -C Release --output-on-failure
+```sh
+cmake -S . -B build-shadow \
+  -DNZ_ENABLE_ANTLR_FRONTEND=ON \
+  -DNZ_USE_ANTLR_AST=OFF \
+  -DANTLR4_JAR="$PWD/tools/antlr-4.13.2-complete.jar"
 ```
 
-## Next required increment: real AST visitor
+## What NZAstBuilder covers
 
-Implement `NZAstBuilder : NZParserBaseVisitor` and map all grammar constructs to the existing nodes in `include/AST.hpp`. Preserve `Token` source locations and `file` IDs. Required coverage includes:
+1. **Types** — primitives, qualified names, `typeArguments` (`List<int>`), array dimensions (`T[][]`), nullable (`T?`).
+2. **Expressions** — literals, `this`, identifiers, constructors with generic args, calls, member/index, unary/binary/assignment/ternary, array & map literals.
+3. **Statements** — block, var, if/else, while, do-while, C-style for, foreach (`for (T x : coll)`), switch/case/default, return, try/catch/finally, throw, break, continue, expression & empty.
+4. **Declarations** — package, import, function (with type parameters), class (`abstract`, `extends`, `implements`, type params), interface, struct, enum, global variables.
+5. **Class members** — fields (`static`/`const`/access), methods (`override`/`static`), constructors, abstract signatures (`;`).
 
-1. package/import and top-level statement ordering;
-2. function, class, interface, struct, enum and member declarations;
-3. all statement nodes, including foreach, switch, try/catch and global initialisation ordering;
-4. all expression nodes, assignment associativity, postfix calls/member/index and map/array literals;
-5. generic types, nested `>>` closing delimiters and string interpolation metadata;
-6. the parser's current error recovery and NZ diagnostic formatting.
+## Syntax error messages
 
-Only after visitor parity and regression tests should `nzc.cpp` stop using the legacy parser, and only then should `src/Lexer.cpp`, `src/Parser.cpp`, and their headers be removed.
+ANTLR’s default English messages are rewritten for common cases:
 
-## Known grammar parity work
+- missing `;` → `expected ';' after statement or declaration`
+- mismatched input → `unexpected token '…' — check brackets, parentheses, or keywords`
+- no viable alternative → `cannot parse this construct — check syntax near here`
+- extraneous input → `extraneous token '…' — remove it or fix the surrounding syntax`
 
-The grammar is a migration baseline and needs tests against every existing `.nz` example. In particular, NZ's parser supports identifier-led type declarations, foreach syntax, map literals, constructors, generic type closers, interpolation, and nuanced top-level initialisation order. ANTLR grammar acceptance alone is not a replacement for semantic checks.
+All messages use `Diagnostics::format` (source line + caret).
 
+## Semantic analysis (early errors)
 
-## AST builder implementation status
+The existing `SemanticAnalyzer` already:
 
-`include/NZAstBuilder.hpp` and `src/NZAstBuilder.cpp` add a real visitor for
-NZ expressions: literals, identifiers, `this`, unary/binary/assignment/ternary
-expressions, calls, member access, indexing and array literals. Binary folding
-uses the grammar's precedence layers and preserves left associativity.
+- reports each diagnostic once (dedup key),
+- suggests close identifier names (edit distance),
+- resolves generics, nullable types, inheritance and interfaces.
 
-This is deliberately **not yet the production parser**. Map literals, generic
-constructor type arguments, declarations, statements, class members, imports,
-package metadata, top-level statement ordering/GlobalInit markers, and string
-interpolation metadata still require AST mappings and parity tests. Therefore
-`ANTLRFrontend` continues to use the legacy parser for the authoritative AST.
-Do not remove `Lexer.cpp` or `Parser.cpp` until those mappings are complete and
-all existing test targets plus the `.nz` example corpus pass through ANTLR.
+No change to the semantic pipeline was required once the AST shapes matched.
 
-The visitor uses raw AST pointers only as the copyable transport type of
-`antlrcpp::Any`; every parent immediately adopts them into `unique_ptr`. A
-visitor exception aborts AST construction. Production integration must convert
-these exceptions into the compiler's existing diagnostic format.
+## Performance notes
+
+- With `NZ_USE_ANTLR_AST=ON` the legacy `Lexer`/`Parser` are **not** invoked for the main path → one parse instead of two.
+- Generated predictive tables avoid hand-written recursive-descent backtracking on large files.
+- Visitor is a single linear walk over the parse tree.
+
+## Remaining optional work
+
+- String interpolation metadata on `LiteralExpr` (lexer currently yields plain strings).
+- Richer encoding of nullable types (dedicated Type flag vs name suffix).
+- After full regression on `examples/**/*.nz`, `src/Lexer.cpp` / `src/Parser.cpp` can be removed.

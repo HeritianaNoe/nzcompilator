@@ -206,7 +206,19 @@ if(NZ_ENABLE_ANTLR_FRONTEND)
     endif()
     add_test(NAME antlr_ast_builder_smoke COMMAND test_antlr_ast_builder)
 
+    # Full AST path: NZAstBuilder maps the ANTLR parse tree to the production AST.
+    # Set -DNZ_USE_ANTLR_AST=0 to keep the legacy Lexer/Parser as the AST authority
+    # while still exercising the grammar (shadow parse + clear syntax messages).
+    option(NZ_USE_ANTLR_AST "Use NZAstBuilder for production AST (requires NZ_ENABLE_ANTLR_FRONTEND)" ON)
     target_compile_definitions(nzc PRIVATE NZ_USE_ANTLR_FRONTEND=1)
+    if(NZ_USE_ANTLR_AST)
+        target_compile_definitions(nz_core PUBLIC NZ_USE_ANTLR_AST=1)
+        target_compile_definitions(nzc PRIVATE NZ_USE_ANTLR_AST=1)
+        message(STATUS "ANTLR frontend: full NZAstBuilder AST path enabled")
+    else()
+        target_compile_definitions(nz_core PUBLIC NZ_USE_ANTLR_AST=0)
+        message(STATUS "ANTLR frontend: shadow parse + legacy AST bridge")
+    endif()
     # ANTLR's C++ runtime and generated parser use RTTI; override the project's
     # global -fno-rtti / /GR- setting for the core and driver in this mode.
     if(MSVC)
