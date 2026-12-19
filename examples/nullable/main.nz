@@ -4,20 +4,17 @@ class Olona {
 }
 
 int a;
-double x = null;
+double x;
 bool b;
 string s;
 write(a);
 write("x={x} b={b} s={s}");
-write(a == null);
-write(x != null);
 
 Olona o = Olona();
 write("taona={o.taona} anarana={o.anarana}");
 
 a = 5;
 write(a + 1);
-a = null;
 
 try {
     write(a + 1);
