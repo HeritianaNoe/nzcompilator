@@ -1,12 +1,28 @@
-// var – local type inference (mutable). const already inferred types when written as: const x = expr;
+// var  = inferred type, MUTABLE
+// const = inferred or explicit type, IMMUTABLE (Cannot assign to const variable)
 
-var message = "Bonjour";
-var nombre = 42;
-var ok = true;
-var prix = 3.5;
+var message = "Bonjour";   // string, mutable
+var nombre = 42;           // int, mutable
+var ok = true;             // bool, mutable
+var prix = 3.5;            // double, mutable
 
 write("{message} {nombre} {ok} {prix}");
 
+// var can be reassigned
 nombre = nombre + 1;
 message = message + " NZ";
-write("{message} {nombre}");
+ok = false;
+prix = prix * 2.0;
+write("after: {message} {nombre} {ok} {prix}");
+
+// const cannot be reassigned
+const string fixed = "NZ";
+const int max = 100;
+write("const: {fixed} {max}");
+// fixed = "other";   // ERROR: Cannot assign to const variable 'fixed'
+// max = 200;         // ERROR: Cannot assign to const variable 'max'
+
+// Explicit-type locals are also mutable (unless const)
+int score = 10;
+score = score + 5;
+write("score={score}");

@@ -166,12 +166,12 @@ void Parser::synchronize() {
 void Parser::checkForeignKeyword(const Token& t) {
     if (t.type != TokenType::Ident) return;
     const std::string& w = t.lexeme;
-    if (w == "var")      error(t, "'var' does not exist in .nz: declare the variable with an explicit type (e.g. int x = 1;)");
-    if (w == "let")      error(t, "'let' does not exist in .nz: declare the variable with an explicit type (e.g. int x = 1;)");
+    // "var" is a local type-inference keyword (var x = expr; → mutable).
+    // "new" is optional before a constructor (new Dog("Rex") == Dog("Rex")).
+    if (w == "let")      error(t, "'let' does not exist in .nz: use 'var' for inferred locals or an explicit type (e.g. int x = 1;)");
     if (w == "final")    error(t, "'final' does not exist in .nz: use 'const'");
-    if (w == "dynamic")  error(t, "'dynamic' does not exist in .nz: every variable has an explicit type");
+    if (w == "dynamic")  error(t, "'dynamic' does not exist in .nz: every variable has a static type");
     if (w == "mixin")    error(t, "'mixin' does not exist in .nz: use an interface or a base class");
-    if (w == "new")      error(t, "'new' does not exist in .nz: call the constructor directly (write Dog(\"Rex\"), not new Dog(\"Rex\"))");
     if (w == "async" || w == "await")
         error(t, "'" + w + "' does not exist in .nz: use threads (Thread(function, argument), start(), wait())");
     if (w == "elif" || w == "elsif" || w == "elseif")

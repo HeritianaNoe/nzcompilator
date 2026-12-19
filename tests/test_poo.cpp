@@ -438,6 +438,22 @@ var nombre = 42;
 nombre = nombre + 1;
 )");
 
+    expectError("const variable is not assignable", R"(
+const int max = 100;
+max = 200;
+)", "Cannot assign to const variable");
+
+    expectError("const inferred is not assignable", R"(
+const message = "hi";
+message = "bye";
+)", "Cannot assign to const variable");
+
+    expectOk("var is assignable after inference", R"(
+var n = 1;
+n = 2;
+n = n + 3;
+)");
+
 return g_failures;
 }
 
