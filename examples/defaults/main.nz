@@ -1,0 +1,49 @@
+// defaults – default values of variables
+//   global / static : 0, 0.0, false, ""      (int, double, bool, string)
+//   local           : int / double / bool without initializer = garbage value (neither 0 nor null)
+//   string          : always "" by default (length 0)
+//   int, double and bool can never be null (there is no T? type)
+
+double gd;     // global -> 0.0
+int gi;        // global -> 0
+bool gb;       // global -> false
+string gs;     // global -> ""
+
+double mametraka() {
+    static double sd;   // static -> 0.0
+    double d;           // local  -> garbage value (not 0.0, not null)
+    write("{gd} {sd} {d} \n");
+    sd = sd + 1.5;
+    return sd;
+}
+
+int mametrakaInt() {
+    static int s;       // static -> 0
+    int i;              // local  -> garbage value
+    write("{gi} {s} {i} \n");
+    s = s + 1;
+    return s;
+}
+
+bool mametrakaBool() {
+    static bool sb;     // static -> false (0)
+    bool b;             // local  -> garbage value (often 0 or 1, not guaranteed)
+    write("{gb} {sb} {b} \n");
+    sb = !sb;
+    return sb;
+}
+
+string s;               // "" (empty, length 0)
+write("String: {s} \n");
+write("Size: {s.length} \n");   // == 0
+write("global string: [{gs}] {gs.length}");
+
+mametraka();
+mametraka();       // static double keeps its value between calls
+mametrakaInt();
+mametrakaInt();
+mametrakaBool();
+mametrakaBool();
+
+string local;      // "" as well
+write("local string size = {local.length}");

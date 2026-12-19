@@ -100,7 +100,7 @@ ExprPtr NZAstBuilder::foldBinary(antlr4::ParserRuleContext* c) {
 }
 
 // ---------------------------------------------------------------------------
-// Types — primitives, qualified names, generics, arrays, nullable
+// Types — primitives, qualified names, generics, arrays (no nullable T? type)
 // ---------------------------------------------------------------------------
 Type NZAstBuilder::buildType(NZParser::TypeContext* ctx) {
     Type t;
@@ -132,22 +132,6 @@ Type NZAstBuilder::buildType(NZParser::TypeContext* ctx) {
         t = std::move(arr);
     }
 
-    // Nullable: T?
-    if (ctx->QUESTION()) {
-        // Represent nullable by keeping the base type; semantic layer treats '?' via name suffix
-        // or a dedicated flag. For AST parity we append '?' to the display name when useful.
-        if (!t.name.empty()) t.name += "?";
-        else {
-            // Encode nullable primitives as name so downstream code can detect them
-            switch (t.kind) {
-                case TypeKind::Int:    t.name = "int?";    break;
-                case TypeKind::Bool:   t.name = "bool?";   break;
-                case TypeKind::Double: t.name = "double?"; break;
-                case TypeKind::String: t.name = "string?"; break;
-                default: break;
-            }
-        }
-    }
     return t;
 }
 

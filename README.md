@@ -30,6 +30,34 @@ if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exit
 ---
 
 
+## Variables, defaults and `null`
+
+| Kind of variable | `int` / `double` / `bool` | `string` | objects, arrays |
+|---|---|---|---|
+| global, `static`, field | `0` / `0.0` / `false` | `""` (length 0) | `null` |
+| local without initializer | **garbage value** (neither 0 nor null) | `""` | `null` |
+
+- `int`, `double` and `bool` are never `null`: there is no nullable type `T?`, and `int a = null;` or `a == null` is a compile error. Only strings, arrays and objects can be `null`.
+- `static` also works for a variable inside a function: it is shared by all calls and starts at `0` / `""`.
+
+```nz
+int calls() {
+    static int n;      // 0 the first time, then kept between calls
+    int tmp;           // garbage value: assign it before reading it
+    n = n + 1;
+    return n;
+}
+```
+
+## Arrays, `List<T>`, `struct`
+
+- Arrays (`int[]`, `int[][]`, ...): `add(value)`, `remove(value)`, `removeAt(i)`, `length`, `isEmpty`. There is no `push()` / `pop()` (read `a[a.length - 1]`, then `removeAt(a.length - 1)`).
+- `List<T>`: `add`, `get`, `set`, `insert`, `removeAt`, `remove`, ... (no `push()` / `pop()`). `Stack<T>` keeps `push()` / `pop()`.
+- `struct` holds fields only: a method or a constructor inside a `struct` is a compile error. Use a `class` for behaviour.
+- `nz.json`: `JSON.stringifyString` writes non-ASCII characters as `\uXXXX`; `JSON.stringifyStringUtf8` keeps them as UTF-8.
+
+---
+
 ### Prerequisites
 - C++17 compatible compiler (MSVC, GCC, or Clang)
 - **LLVM** (development headers & libraries)
@@ -60,9 +88,5 @@ nzc run main.nz
 nzc build main.nz -o main
 ```
 
----
 
-## License
-
-MIT
 

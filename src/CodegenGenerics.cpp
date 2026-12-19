@@ -138,7 +138,7 @@ llvm::Function* Codegen::getOrSpecializeFreeFn(FunctionDecl* fn, const std::vect
             if (retTy.kind == TypeKind::Void)
                 builder_->CreateRetVoid();
             else
-                builder_->CreateRet(nullOf(toLLVMType(retTy)));
+                builder_->CreateRet(zeroOf(toLLVMType(retTy)));
         }
 
         currentFn_ = savedFn;

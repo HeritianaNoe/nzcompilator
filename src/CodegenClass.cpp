@@ -297,7 +297,7 @@ bool Codegen::generate(CompilationUnit& unit) {
         g->type = t;
         llvm::Type* ty = toLLVMType(t);
         globalValues_[g->name] = new llvm::GlobalVariable(*module_, ty, false, llvm::GlobalValue::InternalLinkage,
-                                                          nullOf(ty), "nzg." + g->name);
+                                                          defaultOf(t, ty), "nzg." + g->name);
     }
 
     // 5. Vtables
@@ -392,7 +392,7 @@ void Codegen::endFunction(llvm::Function* fn) {
     if (!builder_->GetInsertBlock()->getTerminator()) {
         llvm::Type* rt = fn->getReturnType();
         if (rt->isVoidTy()) builder_->CreateRetVoid();
-        else builder_->CreateRet(nullOf(rt));
+        else builder_->CreateRet(zeroOf(rt));
     }
     currentFn_ = nullptr;
 }
@@ -509,7 +509,7 @@ void Codegen::genFieldInit(ClassInfo& ci) {
     }
     for (auto& fname : ci.ownFieldOrder) {
         auto& fi = ci.fields[fname];
-        llvm::Value* v = fi.init ? genExpr(fi.init) : nullOf(ci.elems[fi.index]);
+        llvm::Value* v = fi.init ? genExpr(fi.init) : defaultOf(fi.type, ci.elems[fi.index]);
         llvm::Value* addr = fieldAddr(namedValues_["this"], &ci, fname, nullptr, nullptr);
         if (v && addr) builder_->CreateStore(coerceValue(v, ci.elems[fi.index]), addr);
     }

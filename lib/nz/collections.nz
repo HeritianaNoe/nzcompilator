@@ -21,25 +21,21 @@ class List<T> {
     bool isEmpty() { return this.data.length == 0; }
 
     void add(T value) {
-        this.data.push(value);
-    }
-
-    void push(T value) {
-        this.data.push(value);
+        this.data.add(value);
     }
 
     // Add every item of an array (replaces the former List(T[]) constructor:
     // nzc keeps a single constructor per class, so overloads are not allowed here).
     void addArray(T[] items) {
         for (int i = 0; i < items.length; i = i + 1) {
-            this.data.push(items[i]);
+            this.data.add(items[i]);
         }
     }
 
     // Add every item from another list without exposing the backing array.
     void addAll(List<T> other) {
         for (int i = 0; i < other.size(); i = i + 1) {
-            this.data.push(other.get(i));
+            this.data.add(other.get(i));
         }
     }
 
@@ -57,7 +53,7 @@ class List<T> {
 
     void insert(int index, T value) {
         if (index < 0 || index > this.data.length) throw "List index out of bounds";
-        this.data.push(value);
+        this.data.add(value);
         int i = this.data.length - 1;
         while (i > index) {
             this.data[i] = this.data[i - 1];
@@ -73,14 +69,6 @@ class List<T> {
     T removeAt(int index) {
         T v = this.data[index];
         this.data.removeAt(index);
-        return v;
-    }
-
-    T pop() {
-        if (this.isEmpty()) throw "Cannot pop an empty List";
-        int lastIndex = this.data.length - 1;
-        T v = this.data[lastIndex];
-        this.data.removeAt(lastIndex);
         return v;
     }
 
@@ -149,8 +137,8 @@ class Map<K, V> {
         if (idx >= 0) {
             this.values[idx] = value;
         } else {
-            this.keys.push(key);
-            this.values.push(value);
+            this.keys.add(key);
+            this.values.add(value);
         }
     }
 
@@ -245,7 +233,7 @@ class Set<T> {
     // false when the value is already in the set
     bool add(T value) {
         if (this.contains(value)) return false;
-        this.data.push(value);
+        this.data.add(value);
         return true;
     }
 
@@ -300,7 +288,7 @@ class Set<T> {
     // a copy: changing it does not break uniqueness inside the set
     T[] toArray() {
         T[] copy = [];
-        for (int i = 0; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        for (int i = 0; i < this.data.length; i = i + 1) copy.add(this.data[i]);
         return copy;
     }
 
@@ -329,7 +317,7 @@ class Queue<T> {
     int size() { return this.data.length - this.head; }
     bool isEmpty() { return this.size() == 0; }
 
-    void enqueue(T value) { this.data.push(value); }
+    void enqueue(T value) { this.data.add(value); }
 
     T peek() {
         if (this.isEmpty()) throw "Queue is empty";
@@ -366,7 +354,7 @@ class Queue<T> {
     // front of the queue first
     T[] toArray() {
         T[] copy = [];
-        for (int i = this.head; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        for (int i = this.head; i < this.data.length; i = i + 1) copy.add(this.data[i]);
         return copy;
     }
 
@@ -391,7 +379,7 @@ class Stack<T> {
     int size() { return this.data.length; }
     bool isEmpty() { return this.data.length == 0; }
 
-    void push(T value) { this.data.push(value); }
+    void push(T value) { this.data.add(value); }
 
     T peek() {
         if (this.isEmpty()) throw "Stack is empty";
@@ -418,7 +406,7 @@ class Stack<T> {
     // bottom of the stack first
     T[] toArray() {
         T[] copy = [];
-        for (int i = 0; i < this.data.length; i = i + 1) copy.push(this.data[i]);
+        for (int i = 0; i < this.data.length; i = i + 1) copy.add(this.data[i]);
         return copy;
     }
 

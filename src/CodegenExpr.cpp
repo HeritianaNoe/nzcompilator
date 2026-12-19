@@ -64,7 +64,6 @@ Type Codegen::typeOf(Expr* e) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());
-                if (ot.kind == TypeKind::Array && ot.element && m->member == "pop") return *ot.element;
                 if (m->member == "isAlive" && isBuiltinClass(ot.name, "Thread")) return Type(TypeKind::Bool);
                 if (isBuiltinClass(ot.name, "Future")) {
                     if (m->member == "isDone") return Type(TypeKind::Bool);
@@ -323,7 +322,7 @@ llvm::Value* Codegen::toStringValue(llvm::Value* v) {
     if (!v) return nullptr;
     llvm::Type* t = v->getType();
     if (t->isIntegerTy(1)) return builder_->CreateCall(module_->getFunction("nz_str_from_bool"), {v});
-    if (t->isIntegerTy(8)) return rt("nz_str_from_nbool", {v});
+    if (t->isIntegerTy(8)) return rt("nz_str_from_bool8", {v});
     if (t->isIntegerTy())  return builder_->CreateCall(module_->getFunction("nz_str_from_int"), {coerceValue(v, intTy())});
     if (t->isFloatingPointTy()) return builder_->CreateCall(module_->getFunction("nz_str_from_double"), {coerceValue(v, doubleTy())});
     if (t->isPointerTy()) return v;
@@ -493,10 +492,9 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
 
     const bool equality = op == TokenType::EqEq || op == TokenType::NotEq;
     if (llvm::isa<llvm::ConstantPointerNull>(L) && !R->getType()->isPointerTy())
-        L = nullOf(R->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : R->getType());
+        L = zeroOf(R->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : R->getType());
     if (llvm::isa<llvm::ConstantPointerNull>(R) && !L->getType()->isPointerTy())
-        R = nullOf(L->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : L->getType());
-    if (!equality) { requireValue(L); requireValue(R); }
+        R = zeroOf(L->getType()->isIntegerTy(1) ? llvm::Type::getInt8Ty(*context_) : L->getType());
 
     if (L->getType() != R->getType()) {
         if (L->getType()->isFloatingPointTy() || R->getType()->isFloatingPointTy()) {
@@ -509,8 +507,7 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
     }
 
     if (equality && L->getType()->isDoubleTy()) {
-        llvm::Value* eq = builder_->CreateOr(builder_->CreateFCmpOEQ(L, R),
-                                             builder_->CreateAnd(isNullValue(L), isNullValue(R)));
+        llvm::Value* eq = builder_->CreateFCmpOEQ(L, R);
         return op == TokenType::EqEq ? eq : builder_->CreateNot(eq);
     }
 
@@ -646,7 +643,7 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
     if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
         LValue lv;
         if (!genLValue(u->operand.get(), lv)) return nullptr;
-        llvm::Value* cur = requireValue(loadLValue(lv));
+        llvm::Value* cur = loadLValue(lv);
         llvm::Value* one = cur->getType()->isFloatingPointTy()
             ? static_cast<llvm::Value*>(llvm::ConstantFP::get(cur->getType(), 1.0))
             : static_cast<llvm::Value*>(llvm::ConstantInt::get(cur->getType(), 1));
@@ -662,7 +659,6 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
     if (!v) return nullptr;
     switch (u->op) {
         case TokenType::Minus:
-            requireValue(v);
             return v->getType()->isFloatingPointTy()
                 ? builder_->CreateFNeg(v, "fneg")
                 : builder_->CreateNeg(v, "neg");
@@ -672,7 +668,6 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
             return builder_->CreateNot(b, "lnot");
         }
         case TokenType::BitNot:
-            requireValue(v);
             if (!v->getType()->isIntegerTy()) {
                 std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
                 failed_ = true;
@@ -736,7 +731,7 @@ llvm::Value* Codegen::emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const
         Type ptType = sig->params[i].type;
         if (!subst.empty()) ptType = substituteType(ptType, subst);
         llvm::Type* pt = toLLVMType(ptType);
-        args.push_back(v ? coerceValue(v, pt) : nullOf(pt));
+        args.push_back(v ? coerceValue(v, pt) : zeroOf(pt));
     }
     for (size_t i = sig->params.size(); i < argExprs.size(); ++i) genExpr(argExprs[i]);
 
@@ -1007,7 +1002,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (mem->object->kind == ExprKind::Ident && static_cast<IdentExpr*>(mem->object.get())->name == "Thread" &&
             !namedValues_.count("Thread") && !findClass("Thread")) {
             if (method == "sleep" && c->args.size() == 1)
-                return rt("nz_thread_sleep", {requireValue(coerceValue(genExpr(c->args[0].get()), intTy()))});
+                return rt("nz_thread_sleep", {coerceValue(genExpr(c->args[0].get()), intTy())});
             return codegenError(mem->location, "unknown static method Thread." + method + " (use Thread.sleep(ms))");
         }
         {
@@ -1125,7 +1120,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                     auto subst = buildSubst(otCi->typeParams, otCi->typeArgs);
                                     pt = substituteType(pt, subst);
                                 }
-                                args.push_back(v ? coerceValue(v, toLLVMType(pt)) : nullOf(toLLVMType(pt)));
+                                args.push_back(v ? coerceValue(v, toLLVMType(pt)) : zeroOf(toLLVMType(pt)));
                             }
                             return builder_->CreateCall(bestFn, args);
                         }
@@ -1231,7 +1226,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
         (void)strArr;
-        if ((method == "push" || method == "append") && c->args.size() == 1 && obj) {
+        if ((method == "add" || method == "append") && c->args.size() == 1 && obj) {
             llvm::Value* val;
             if (c->args[0]->kind == ExprKind::ArrayLiteral && elem.kind == TypeKind::Array && elem.element)
                 val = genArrayLiteral(static_cast<ArrayLiteralExpr*>(c->args[0].get()),
@@ -1239,16 +1234,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             else
                 val = genExpr(c->args[0].get());
             if (val) return arrayPush(obj, val, elem);
-        }
-        if (method == "pop" && c->args.empty() && obj) {
-            if (elemKindOf(elem) == 1) return rt("nz_str_array_pop", {obj});
-            if (elemKindOf(elem) == 2) {
-                llvm::Value* w = rt("nz_wide_array_pop", {obj});
-                llvm::Type* t = toLLVMType(elem);
-                return t->isPointerTy() ? builder_->CreateIntToPtr(w, t) : builder_->CreateBitCast(w, t);
-            }
-            llvm::Value* v = rt("nz_int_array_pop", {obj});
-            return elem.kind == TypeKind::Bool ? builder_->CreateTrunc(v, llvm::Type::getInt8Ty(*context_)) : v;
         }
         if ((method == "removeAt" || method == "remove") && c->args.size() == 1 && obj) {
             llvm::Value* arg = genExpr(c->args[0].get());
@@ -1311,7 +1296,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                         if (i < c->args.size()) v = genExpr(c->args[i].get());
                         else if (i < best->params.size() && best->params[i].defaultValue)
                             v = genExpr(best->params[i].defaultValue.get());
-                        args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+                        args.push_back(v ? coerceValue(v, argIt->getType()) : zeroOf(argIt->getType()));
                     }
                     return builder_->CreateCall(f, args);
                 }
@@ -1376,7 +1361,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 if (i < c->args.size()) v = genExpr(c->args[i].get());
                 else if (i < gfn->params.size() && gfn->params[i].defaultValue)
                     v = genExpr(gfn->params[i].defaultValue.get());
-                args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+                args.push_back(v ? coerceValue(v, argIt->getType()) : zeroOf(argIt->getType()));
             }
             return builder_->CreateCall(spec, args);
         }
@@ -1407,7 +1392,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             if (i < c->args.size()) v = genExpr(c->args[i].get());
             else if (decl && i < decl->params.size() && decl->params[i].defaultValue)
                 v = genExpr(decl->params[i].defaultValue.get());
-            args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+            args.push_back(v ? coerceValue(v, argIt->getType()) : zeroOf(argIt->getType()));
         }
         return builder_->CreateCall(f, args);
     }
@@ -1491,7 +1476,7 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
             llvm::Value* v = nullptr;
             if (i < n->args.size()) v = genExpr(n->args[i].get());
             else if (ps && i < ps->size() && (*ps)[i].defaultValue) v = genExpr((*ps)[i].defaultValue.get());
-            args.push_back(v ? coerceValue(v, argIt->getType()) : nullOf(argIt->getType()));
+            args.push_back(v ? coerceValue(v, argIt->getType()) : zeroOf(argIt->getType()));
         }
         return args;
     };

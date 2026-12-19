@@ -225,7 +225,7 @@ Personne p = Personne("Rakoto", 25);
 write("Nom: {p.nom}, Age: {p.age}");
 int[] t;
 t = [];
-t.push(10);
+t.add(10);
 if (t.length > 0) {
     write("ok");
 }

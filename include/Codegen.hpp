@@ -163,10 +163,9 @@ private:
                                  std::vector<Expr*> args);
     llvm::Value* toStringValue(llvm::Value* v);
 
-    // Nullability: every type has a null value
-    llvm::Constant* nullOf(llvm::Type* t);
-    llvm::Value* isNullValue(llvm::Value* v);
-    llvm::Value* requireValue(llvm::Value* v);                 // throws NullPointerException
+    // Default values: int / double / bool have no null; strings default to "", objects and arrays to null
+    llvm::Constant* zeroOf(llvm::Type* t);                     // 0, 0.0, false or a null pointer
+    llvm::Constant* defaultOf(const Type& type, llvm::Type* t);   // zeroOf, but "" for string
     llvm::Value* requireObject(llvm::Value* obj);
     llvm::Value* stringify(Expr* e, llvm::Value* v);           // uses toString() of objects
     llvm::Value* rt(const char* name, std::vector<llvm::Value*> args);

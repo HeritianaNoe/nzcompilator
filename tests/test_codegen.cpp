@@ -21,7 +21,7 @@ if (z > 25) {
 }
 int[] t;
 t = [];
-t.push(42);
+t.add(42);
 write(t.length);
 write("Hello from .nz");
 

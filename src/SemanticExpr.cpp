@@ -115,11 +115,20 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     if ((lk && lt.kind != TypeKind::Bool) || (rk && rt.kind != TypeKind::Bool))
                         bad("both sides must be bool (use a comparison such as x != 0)");
                     break;
-                case TokenType::EqEq: case TokenType::NotEq:
+                case TokenType::EqEq: case TokenType::NotEq: {
+                    auto neverNull = [](const Type& t) {
+                        return t.kind == TypeKind::Int || t.kind == TypeKind::Double || t.kind == TypeKind::Bool;
+                    };
+                    if ((lt.kind == TypeKind::Null && neverNull(rt)) || (rt.kind == TypeKind::Null && neverNull(lt))) {
+                        error(b->location, "Cannot compare " + typeToString(neverNull(lt) ? lt : rt) + " with null using '" + op +
+                                           "': an int, double or bool is never null (only strings, arrays and objects can be null)");
+                        break;
+                    }
                     if (lk && rk && !typesCompatible(lt, rt))
                         error(b->location, "Cannot compare " + typeToString(lt) + " with " + typeToString(rt) +
                                            " using '" + op + "': the types are different");
                     break;
+                }
                 case TokenType::BitAnd: case TokenType::BitOr: case TokenType::BitXor:
                     if ((lk && rk) && !((lt.kind == TypeKind::Int && rt.kind == TypeKind::Int) ||
                                         (lt.kind == TypeKind::Bool && rt.kind == TypeKind::Bool)))
@@ -192,7 +201,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 markMutated(arg.get());            // an array passed to a function may be resized there
             }
             if (c->callee->kind == ExprKind::Member)
-                markMutated(static_cast<MemberExpr*>(c->callee.get())->object.get());   // a.push(...), a.pop()
+                markMutated(static_cast<MemberExpr*>(c->callee.get())->object.get());   // a.add(...), a.remove(...)
             if (c->callee->kind == ExprKind::Member) {
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 Type at = typeOf(cm->object.get());
@@ -200,10 +209,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     const std::string& f = cm->member;
                     const size_t n = c->args.size();
                     const std::string arrName = typeToString(at);
-                    if (f == "add") {
-                        error(c->location, "Array.add() is not supported; use append(value) or push(value)");
-                    } else if (f == "push" || f == "append") {
-                        if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument (the element to append) but " +
+                    if (f == "add" || f == "append") {
+                        if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument (the element to add) but " +
                                                        std::to_string(n) + " were given");
                         else if (at.element) {
                             Type vt = typeOf(c->args[0].get());
@@ -211,8 +218,6 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                                 error(c->args[0]->location, "Cannot " + f + " " + typeToString(vt) + " to " + arrName +
                                       ": the elements are " + typeToString(*at.element) + mismatchHint(*at.element, vt));
                         }
-                    } else if (f == "pop") {
-                        if (n != 0) error(c->location, arrName + ".pop() takes no argument (it removes and returns the last element)");
                     } else if (f == "remove" || f == "removeAt") {
                         if (n != 1) error(c->location, arrName + "." + f + "() takes exactly one argument");
                         else {
@@ -309,21 +314,25 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     break;
                 }
             }
-            {   // arrays: length, isEmpty, push, add, pop, remove
+            {   // arrays: length, isEmpty, add, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "push", "append", "add", "pop", "remove", "removeAt"};
-                    if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt"};
+                    if (m->member == "push") {
+                        error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
+                    } else if (m->member == "pop") {
+                        error(m->location, "Arrays have no pop(): read the last element with a[a.length - 1], then remove it with removeAt(a.length - 1)");
+                    } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, push, append, add, pop, remove, removeAt)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
             }
             {   // field / method existence on user-defined classes and structs
                 Type ot = typeOf(m->object.get());
-                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct || ot.kind == TypeKind::Interface) &&
-                    !ot.name.empty()) {
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct || ot.kind == TypeKind::Interface ||
+                     ot.kind == TypeKind::Generic) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);
                     if (!mi.found && !mi.unknown) {
@@ -604,8 +613,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 auto* m = static_cast<const MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());
                 if (ot.kind == TypeKind::Array) {
-                    if (m->member == "pop" && ot.element) return *ot.element;
-                    if (m->member == "push" || m->member == "append" || m->member == "add" ||
+                    if (m->member == "append" || m->member == "add" ||
                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
                     if (m->member == "length") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
@@ -746,8 +754,8 @@ void SemanticAnalyzer::checkConstAssignment(const Expr* target, const Token& loc
 
 void SemanticAnalyzer::ensureInitialized(Symbol* sym, const Token& loc) {
     if (!sym) return;
-    // Language rule: uninitialized → null, so we treat them as initialized
-    // with the default. No hard error for now.
+    // Language rule: an uninitialized global / static / field gets 0, 0.0, false or "" and an uninitialized
+    // local int / double / bool keeps an unspecified (garbage) value, so no "uninitialized" error is raised.
     (void)loc;
 }
 

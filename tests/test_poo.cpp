@@ -435,7 +435,7 @@ Personne p = Personne("Rakoto", 25);
 const int x = 10;
 int[] t;
 t = [];
-t.push(10);
+t.add(10);
 if (t.length > 0) {
     write("ok");
 }

@@ -57,23 +57,63 @@ void Codegen::genBlock(BlockStmt* b) {
 
 void Codegen::genVarDecl(VarDeclStmt* v) {
     Type type = v->type;
-    llvm::Value* init = nullptr;
-    if (v->initializer && v->initializer->kind == ExprKind::ArrayLiteral) {
-        auto* lit = static_cast<ArrayLiteralExpr*>(v->initializer.get());
-        if (type.kind == TypeKind::Unknown) {
-            type = Type(TypeKind::Array);
-            type.element = std::make_shared<Type>(
-                lit->elements.empty() ? Type(TypeKind::Int) : typeOf(lit->elements[0].get()));
+    auto genInit = [&](llvm::Value*& init) {
+        init = nullptr;
+        if (v->initializer && v->initializer->kind == ExprKind::ArrayLiteral) {
+            auto* lit = static_cast<ArrayLiteralExpr*>(v->initializer.get());
+            if (type.kind == TypeKind::Unknown) {
+                type = Type(TypeKind::Array);
+                type.element = std::make_shared<Type>(
+                    lit->elements.empty() ? Type(TypeKind::Int) : typeOf(lit->elements[0].get()));
+            }
+            init = genArrayLiteral(lit, type.element ? elemKindOf(*type.element) : -1, type.element.get());
+        } else if (v->initializer) {
+            if (type.kind == TypeKind::Unknown) type = typeOf(v->initializer.get());
+            init = genExpr(v->initializer.get());
         }
-        init = genArrayLiteral(lit, type.element ? elemKindOf(*type.element) : -1, type.element.get());
-    } else if (v->initializer) {
-        if (type.kind == TypeKind::Unknown) type = typeOf(v->initializer.get());
-        init = genExpr(v->initializer.get());
+    };
+
+    if (v->isStatic) {
+        // One variable shared by every call: a private global. Without initializer it starts at
+        // 0 / 0.0 / false / ""; an initializer runs once, the first time the declaration is reached.
+        if (type.kind == TypeKind::Unknown && v->initializer) type = typeOf(v->initializer.get());
+        llvm::Type* sty = toLLVMType(type);
+        static int staticCounter = 0;
+        const std::string gname = "nzs." + currentFn_->getName().str() + "." + v->name + "." + std::to_string(staticCounter++);
+        auto* gv = new llvm::GlobalVariable(*module_, sty, false, llvm::GlobalValue::InternalLinkage,
+                                            defaultOf(type, sty), gname);
+        if (v->initializer) {
+            auto* i1 = llvm::Type::getInt1Ty(*context_);
+            auto* flag = new llvm::GlobalVariable(*module_, i1, false, llvm::GlobalValue::InternalLinkage,
+                                                  llvm::ConstantInt::getFalse(*context_), gname + ".done");
+            auto* initBB = llvm::BasicBlock::Create(*context_, "static.init", currentFn_);
+            auto* contBB = llvm::BasicBlock::Create(*context_, "static.cont", currentFn_);
+            builder_->CreateCondBr(builder_->CreateLoad(i1, flag), contBB, initBB);
+            builder_->SetInsertPoint(initBB);
+            llvm::Value* init = nullptr;
+            genInit(init);
+            if (init) builder_->CreateStore(coerceValue(init, sty), gv);
+            builder_->CreateStore(llvm::ConstantInt::getTrue(*context_), flag);
+            builder_->CreateBr(contBB);
+            builder_->SetInsertPoint(contBB);
+        }
+        namedValues_[v->name] = gv;
+        localTypes_[v->name] = type;
+        return;
     }
+
+    llvm::Value* init = nullptr;
+    genInit(init);
     llvm::Type* ty = (type.kind == TypeKind::Unknown && init) ? init->getType() : toLLVMType(type);
     auto* alloca = createEntryBlockAlloca(currentFn_, ty, v->name);
-    if (init) init = coerceValue(init, ty);
-    builder_->CreateStore(init ? init : nullOf(ty), alloca);
+    if (init) {
+        builder_->CreateStore(coerceValue(init, ty), alloca);
+    } else if (type.kind == TypeKind::Int || type.kind == TypeKind::Double || type.kind == TypeKind::Bool) {
+        // local int / double / bool without initializer: unspecified value (garbage), exactly like C.
+        // Nothing is stored: it is neither 0 nor null.
+    } else {
+        builder_->CreateStore(defaultOf(type, ty), alloca);   // string "" ; objects and arrays null
+    }
     namedValues_[v->name] = alloca;
     localTypes_[v->name] = type;
 }
@@ -254,7 +294,7 @@ void Codegen::genReturn(ReturnStmt* r) {
         return;
     }
     if (v) v = coerceValue(v, retTy);
-    builder_->CreateRet(v && v->getType() == retTy ? v : nullOf(retTy));
+    builder_->CreateRet(v && v->getType() == retTy ? v : zeroOf(retTy));
 }
 
 void Codegen::genBreak(BreakStmt* /*b*/) {

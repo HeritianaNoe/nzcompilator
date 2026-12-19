@@ -97,7 +97,7 @@ class Cipher {
             state = mix(state, r + 1);
             int s = (state * state + 0x63) % 256;
             if (s < 0) s = 0 - s;
-            schedule.push(s % 256);
+            schedule.add(s % 256);
             r = r + 1;
         }
         return schedule;

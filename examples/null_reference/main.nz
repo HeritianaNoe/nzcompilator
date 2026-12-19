@@ -1,0 +1,58 @@
+// null_reference – only strings, arrays and objects can be null.
+// int, double and bool are never null (there is no T? type): they hold 0, 0.0, false by default.
+class Olona {
+    public int taona;
+    public string anarana;
+}
+
+int a;            // global -> 0
+double x;         // global -> 0.0
+bool b;           // global -> false
+string s;         // global -> "" (empty, not null)
+write(a);
+write("x={x} b={b} s=[{s}] length={s.length}");
+
+Olona o = Olona();
+write("taona={o.taona} anarana=[{o.anarana}]");   // fields start at 0 and ""
+
+a = 5;
+write(a + 1);
+
+// null stays available for strings, arrays and objects
+string nom = null;
+write(nom == null);
+nom = "Rabe";
+write(nom != null);
+
+Olona nobody = null;
+write(nobody == null);
+
+int[] nums = [1, 2];
+nums.add(3);
+write("length={nums.length} last={nums[nums.length - 1]}");
+nums.removeAt(nums.length - 1);
+write("length={nums.length}");
+
+string[] anarana = [];
+anarana.add("Rabe");
+anarana.add("Rakoto");
+write("{anarana[0]} {anarana[1]}");
+
+double[] vidiny = [1.5];
+vidiny.add(2.25);
+write("{vidiny[0] + vidiny[1]}");
+
+bool[] marina = [true];
+marina.add(false);
+write("{marina[1]} {marina[0]}");
+
+Olona[] vondrona = [];
+o.taona = 30;
+vondrona.add(o);
+write("{vondrona[0].taona}");
+
+try {
+    int n = nums[5];
+} catch (string e) {
+    write(e);
+}

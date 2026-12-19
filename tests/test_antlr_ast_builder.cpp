@@ -30,7 +30,7 @@ int main() {
         assert(add->right && add->right->kind == ExprKind::Binary);
     }
 
-    // --- nullable / generic type in a full unit ---
+    // --- generic types in a full unit ---
     {
         const char* src =
             "class Box<T> {\n"
@@ -41,7 +41,7 @@ int main() {
             "class Circle extends Box<int> implements Drawable {\n"
             "  void draw() { }\n"
             "}\n"
-            "int? n = null;\n"
+            "int n = 0;\n"
             "List<string> names = List<string>();\n";
         antlr4::ANTLRInputStream input(src);
         NZLexer lexer(&input);

@@ -15,13 +15,13 @@ class XmlNode {
     }
 
     void addChild(XmlNode child) {
-        children.push(child);
+        children.add(child);
     }
 
     void addTextChild(string childName, string childText) {
         XmlNode n = XmlNode(childName);
         n.text = childText;
-        children.push(n);
+        children.add(n);
     }
 
     bool hasChildren() {

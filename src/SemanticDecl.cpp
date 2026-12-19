@@ -218,6 +218,11 @@ void SemanticAnalyzer::analyzeStruct(StructDecl* strct) {
     for (auto& m : strct->members) {
         if (m->kind == DeclKind::Field) {
             analyzeField(static_cast<FieldDecl*>(m.get()));
+        } else {
+            // A struct is plain data: fields only (no methods, no constructors).
+            std::string what = m->kind == DeclKind::Constructor ? "a constructor" : "methods";
+            error(m->location, "struct '" + strct->name + "' cannot have " + what +
+                               ": a struct holds fields only; declare a class if you need behaviour");
         }
     }
     symbols_.popScope();
@@ -273,8 +278,7 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
                   " with value of type " + typeToString(initT) + mismatchHint(field->type, initT));
         }
     } else {
-        // Default to null / zero – mark as initialized for reference types
-        // (language rule: uninitialized → null)
+        // Default value: 0 / 0.0 / false / "" (objects and arrays: null) – always initialized
         sym.initialized = true;
         // We would write back, but Symbol is copied; for now the rule is noted.
     }

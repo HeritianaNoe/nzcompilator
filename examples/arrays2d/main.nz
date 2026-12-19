@@ -36,7 +36,8 @@ values.removeAt(0);
 write(values.length); // 1
 write(values[0][0]); // 20
 
-// pop() removes and returns the last element.
-int[] lastRow = grid.pop();
+// read the last element, then remove it with removeAt() (arrays have no pop()).
+int[] lastRow = grid[grid.length - 1];
+grid.removeAt(grid.length - 1);
 write(lastRow);
 

@@ -75,9 +75,9 @@ void saveReport(string path, string content) {
 write("========== NZ / EXAMPLE 03 ==========");
 
 string[] tasks = [];
-tasks.push(createTask("Read the NZ syntax guide"));
-tasks.push(createTask("Compile the three examples"));
-tasks.push(createTask("Run the application"));
+tasks.add(createTask("Read the NZ syntax guide"));
+tasks.add(createTask("Compile the three examples"));
+tasks.add(createTask("Run the application"));
 
 // Complete one task and display the updated state.
 tasks[1] = "#2 [DONE] Compile the three examples";

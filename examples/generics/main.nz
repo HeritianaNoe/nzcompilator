@@ -7,14 +7,14 @@ List<int> scores = List<int>();
 scores.add(15);
 scores.add(18);
 scores.add(12);
-scores.push(20);
+scores.add(20);
 write("size = {scores.size()}");
 write("list = {scores.toString()}");
 write("contains 18? {scores.contains(18)}");
 write("indexOf 12 = {scores.indexOf(12)}");
 scores.set(0, 16);
 write("after set(0,16) = {scores.toString()}");
-write("pop = {scores.pop()}");
+write("removeAt(last) = {scores.removeAt(scores.size() - 1)}");
 write("firstOrZero = {firstOrZero(scores)}");
 
 write("");

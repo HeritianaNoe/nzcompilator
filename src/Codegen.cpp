@@ -44,7 +44,7 @@ llvm::Type* Codegen::toLLVMType(const Type& t) {
     Type rt = resolveType(t);
     switch (rt.kind) {
         case TypeKind::Int:     return intTy();
-        case TypeKind::Bool:    return llvm::Type::getInt8Ty(*context_);   // 0, 1, 2 = null
+        case TypeKind::Bool:    return llvm::Type::getInt8Ty(*context_);   // 0 = false, 1 = true
         case TypeKind::Double:  return doubleTy();
         case TypeKind::Void:    return voidTy();
         case TypeKind::String:  return i8PtrTy();   // C string for simplicity
@@ -109,22 +109,16 @@ void Codegen::declareRuntimeHelpers() {
         auto* i8 = llvm::Type::getInt8Ty(*context_);
         auto* p = ptrTy();
         auto fty = [&](llvm::Type* r, std::vector<llvm::Type*> a) { return llvm::FunctionType::get(r, a, false); };
-        declare("nz_check_int", fty(voidT, {i32}));
-        declare("nz_check_double", fty(voidT, {doubleTy()}));
-        declare("nz_check_bool", fty(voidT, {i8}))->addParamAttr(0, llvm::Attribute::ZExt);
         declare("nz_check_object", fty(voidT, {p}));
-        declare("nz_str_from_nbool", fty(p, {i8}))->addParamAttr(0, llvm::Attribute::ZExt);
+        declare("nz_str_from_bool8", fty(p, {i8}))->addParamAttr(0, llvm::Attribute::ZExt);
         declare("nz_str_or_null", fty(p, {p}));
         declare("nz_obj_to_string", fty(p, {p, i32}));
-        declare("nz_int_array_pop", fty(i32, {p}));
-        declare("nz_str_array_pop", fty(p, {p}));
         declare("nz_wide_array_new", fty(p, {}));
         declare("nz_wide_array_push", fty(voidT, {p, i64}));
         declare("nz_wide_array_get", fty(i64, {p, i32}));
         declare("nz_wide_array_set", fty(voidT, {p, i32, i64}));
         declare("nz_wide_array_remove", fty(voidT, {p, i32}));
         declare("nz_wide_array_remove_value", fty(voidT, {p, i64}));
-        declare("nz_wide_array_pop", fty(i64, {p}));
         declare("nz_thread_new", fty(p, {p, p}));
         declare("nz_thread_start", fty(voidT, {p}));
         declare("nz_thread_wait", fty(voidT, {p}));
@@ -257,39 +251,26 @@ llvm::AllocaInst* Codegen::createEntryBlockAlloca(llvm::Function* fn, llvm::Type
 
 //static bool isBoolTy(llvm::Type* t) { return t->isIntegerTy(1) || t->isIntegerTy(8); }
 
-static constexpr uint64_t kNullDoubleBits = 0x7FF8000000004E5AULL;   // reserved NaN payload
-
 llvm::Value* Codegen::rt(const char* name, std::vector<llvm::Value*> args) {
     return builder_->CreateCall(module_->getFunction(name), args);
 }
 
-llvm::Constant* Codegen::nullOf(llvm::Type* t) {
-    if (t->isIntegerTy(32)) return llvm::ConstantInt::get(*context_, llvm::APInt::getSignedMinValue(32));
-    if (t->isIntegerTy(8))  return llvm::ConstantInt::get(t, 2);
-    if (t->isDoubleTy())
-        return llvm::ConstantFP::get(*context_, llvm::APFloat(llvm::APFloat::IEEEdouble(), llvm::APInt(64, kNullDoubleBits)));
+// Zero value of a type: 0, 0.0, false (0) or a null pointer. int, double and bool have no "null" value.
+llvm::Constant* Codegen::zeroOf(llvm::Type* t) {
     return llvm::Constant::getNullValue(t);
 }
 
-llvm::Value* Codegen::isNullValue(llvm::Value* v) {
-    llvm::Type* t = v->getType();
-    if (t->isIntegerTy(1)) return llvm::ConstantInt::getFalse(*context_);
-    if (t->isDoubleTy()) {
-        auto* i64 = llvm::Type::getInt64Ty(*context_);
-        return builder_->CreateICmpEQ(builder_->CreateBitCast(v, i64), llvm::ConstantInt::get(i64, kNullDoubleBits));
+// Default value of a declared type: 0, 0.0, false, "" for string, null for arrays and objects.
+llvm::Constant* Codegen::defaultOf(const Type& type, llvm::Type* t) {
+    if (type.kind == TypeKind::String && t->isPointerTy()) {
+        auto* gv = module_->getGlobalVariable("nz.str.empty", true);
+        if (!gv) {
+            auto* init = llvm::ConstantDataArray::getString(*context_, "", true);
+            gv = new llvm::GlobalVariable(*module_, init->getType(), true, llvm::GlobalValue::PrivateLinkage, init, "nz.str.empty");
+        }
+        return gv;
     }
-    if (t->isPointerTy()) return builder_->CreateIsNull(v);
-    return builder_->CreateICmpEQ(v, nullOf(t));
-}
-
-llvm::Value* Codegen::requireValue(llvm::Value* v) {
-    if (!v) return v;
-    llvm::Type* t = v->getType();
-    if (llvm::isa<llvm::ConstantInt>(v) && v != nullOf(t)) return v;   // non-null literal
-    if (t->isIntegerTy(32)) rt("nz_check_int", {v});
-    else if (t->isIntegerTy(8)) rt("nz_check_bool", {v});
-    else if (t->isDoubleTy()) rt("nz_check_double", {v});
-    return v;
+    return zeroOf(t);
 }
 
 llvm::Value* Codegen::requireObject(llvm::Value* obj) {
@@ -307,14 +288,8 @@ llvm::Value* Codegen::toConditionI1(llvm::Value* val) {
     if (!val) return nullptr;
     llvm::Type* ty = val->getType();
     if (ty->isIntegerTy(1)) return val;
-    if (ty->isIntegerTy()) {
-        requireValue(val);
-        return builder_->CreateICmpNE(val, llvm::ConstantInt::get(ty, 0), "tobool");
-    }
-    if (ty->isFloatingPointTy()) {
-        requireValue(val);
-        return builder_->CreateFCmpONE(val, llvm::ConstantFP::get(ty, 0.0), "tobool");
-    }
+    if (ty->isIntegerTy()) return builder_->CreateICmpNE(val, llvm::ConstantInt::get(ty, 0), "tobool");
+    if (ty->isFloatingPointTy()) return builder_->CreateFCmpONE(val, llvm::ConstantFP::get(ty, 0.0), "tobool");
     if (ty->isPointerTy()) return builder_->CreateIsNotNull(val, "tobool");
     return nullptr;
 }
@@ -325,8 +300,8 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     if (srcTy == targetTy) return val;
     if (targetTy->isVoidTy()) return nullptr;
 
-    // `null` assigned to int / double / bool
-    if (llvm::isa<llvm::ConstantPointerNull>(val) && !targetTy->isPointerTy()) return nullOf(targetTy);
+    // (the semantic analyzer rejects `null` for int / double / bool; this is only a safe fallback)
+    if (llvm::isa<llvm::ConstantPointerNull>(val) && !targetTy->isPointerTy()) return zeroOf(targetTy);
     if (srcTy->isPointerTy()) return val;
 
     if (srcTy->isIntegerTy(1) && !targetTy->isFloatingPointTy() && targetTy->isIntegerTy())
@@ -344,13 +319,9 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     }
     if (targetTy->isPointerTy()) return val;
 
-    // Conversions keep null as null
-    llvm::Value* wasNull = isNullValue(val);
-    llvm::Value* out = nullptr;
-    if (srcTy->isIntegerTy() && targetTy->isIntegerTy()) out = builder_->CreateZExtOrTrunc(val, targetTy);
-    else if (srcTy->isIntegerTy()) out = builder_->CreateSIToFP(val, targetTy);
-    else out = builder_->CreateFPToSI(val, targetTy);
-    return builder_->CreateSelect(wasNull, nullOf(targetTy), out);
+    if (srcTy->isIntegerTy() && targetTy->isIntegerTy()) return builder_->CreateZExtOrTrunc(val, targetTy);
+    if (srcTy->isIntegerTy()) return builder_->CreateSIToFP(val, targetTy);
+    return builder_->CreateFPToSI(val, targetTy);
 }
 
 // ------------------------------------------------------------

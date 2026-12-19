@@ -140,7 +140,7 @@ int32_t nz_parse_int_base(const char* s, int32_t base) {
     errno = 0;
     char* end = NULL;
     long long value = strtoll(s, &end, base);
-    if (end == s || errno == ERANGE || value > INT32_MAX || value <= INT32_MIN)   /* INT32_MIN means null */
+    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
         nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
     while (isspace((unsigned char)*end)) ++end;
     if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");

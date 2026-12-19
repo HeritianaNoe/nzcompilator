@@ -40,13 +40,7 @@
 #define NZ_TLS _Thread_local
 #endif
 
-/* null representations: int = INT32_MIN, bool = 2, double = reserved NaN, others = NULL */
-#define NZ_NULL_DOUBLE_BITS 0x7FF8000000004E5AULL
-static bool nz_double_is_null(double v) {
-    uint64_t b;
-    memcpy(&b, &v, sizeof b);
-    return b == NZ_NULL_DOUBLE_BITS;
-}
+/* int, double and bool have no null value (there is no T? type): only strings, arrays and objects can be NULL */
 
 #if defined(_MSC_VER) && !defined(strdup)
 #define strdup _strdup
@@ -223,14 +217,12 @@ char* nz_str_concat(const char* a, const char* b) {
 
 char* nz_str_from_int(int32_t v) {
     char buf[32];
-    if (v == INT32_MIN) return nz_str_dup("null");
     snprintf(buf, sizeof(buf), "%d", v);
     return nz_str_dup(buf);
 }
 
 char* nz_str_from_double(double v) {
     char buf[64];
-    if (nz_double_is_null(v)) return nz_str_dup("null");
     snprintf(buf, sizeof(buf), "%.15g", v);
     return nz_str_dup(buf);
 }
@@ -261,8 +253,7 @@ void nz_write_str(const char* s) {
 }
 
 void nz_write_int(int32_t v) {
-    if (v == INT32_MIN) puts("null");
-    else printf("%d\n", v);
+    printf("%d\n", v);
     fflush(stdout);
 }
 
@@ -507,7 +498,7 @@ int32_t nz_parse_int_base(const char* s, int32_t base) {
     errno = 0;
     char* end = NULL;
     long long value = strtoll(s, &end, base);
-    if (end == s || errno == ERANGE || value > INT32_MAX || value <= INT32_MIN)   /* INT32_MIN means null */
+    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
         nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
     while (isspace((unsigned char)*end)) ++end;
     if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");
@@ -738,31 +729,16 @@ int32_t nz_file_size(const char* path) {
 }
 
 /* ================================================================
- * Null checks, array pop, 64-bit arrays
+ * Object checks, 64-bit arrays
  * ================================================================ */
-void nz_check_int(int32_t v)    { if (v == INT32_MIN) nz_throw("NullPointerException: int is null"); }
-void nz_check_double(double v)  { if (nz_double_is_null(v)) nz_throw("NullPointerException: double is null"); }
-void nz_check_bool(uint8_t v)   { if (v == 2) nz_throw("NullPointerException: bool is null"); }
 void nz_check_object(const void* p) { if (!p) nz_throw("NullPointerException: object is null"); }
-char* nz_str_from_nbool(uint8_t v) { return nz_str_dup(v == 2 ? "null" : v ? "true" : "false"); }
+char* nz_str_from_bool8(uint8_t v) { return nz_str_dup(v ? "true" : "false"); }
 const char* nz_str_or_null(const char* s) { return s ? s : "null"; }
 
 const char* nz_obj_to_string(void* obj, int32_t slot) {
     if (!obj) return "null";
     void** vtable = *(void***)obj;
     return ((const char* (*)(void*))vtable[slot])(obj);
-}
-
-int32_t nz_int_array_pop(NzIntArray* a) {
-    if (!a || a->length == 0) nz_throw("array index out of bounds");
-    return a->data[--a->length];
-}
-
-char* nz_str_array_pop(NzStrArray* a) {
-    if (!a || a->length == 0) nz_throw("array index out of bounds");
-    char* v = a->data[--a->length];   /* ownership goes to the caller */
-    a->data[a->length] = NULL;
-    return v;
 }
 
 /* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
@@ -815,11 +791,6 @@ void nz_wide_array_remove_value(void* p, int64_t value) {
         if (a->data[i] == value) { nz_wide_array_remove(p, i); return; }
     }
     nz_throw("array value not found");
-}
-int64_t nz_wide_array_pop(void* p) {
-    NzWideArray* a = (NzWideArray*)p;
-    if (!a || a->length == 0) nz_throw("array index out of bounds");
-    return a->data[--a->length];
 }
 
 /* ================================================================

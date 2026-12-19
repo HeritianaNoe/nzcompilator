@@ -185,6 +185,7 @@ struct ExprStmt : Stmt {
 
 struct VarDeclStmt : Stmt {
     bool isConst = false;
+    bool isStatic = false;          // `static int n;` inside a function: one shared variable, 0 / "" by default
     Type type;
     std::string name;
     ExprPtr initializer;            // may be null

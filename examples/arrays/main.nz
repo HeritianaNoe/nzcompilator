@@ -4,9 +4,9 @@
 // int[]
 int[] nums;
 nums = [];              // tableau vide
-nums.push(10);
-nums.push(20);
-nums.push(30);
+nums.add(10);
+nums.add(20);
+nums.add(30);
 
 int[] odd = [1, 3, 5];  // avec valeurs
 
@@ -17,14 +17,14 @@ write(nums[1]);         // 99
 
 // string[]
 string[] names = [];
-names.push("Rakoto");
-names.push('Rasoa');
-names.push("Mamy");
+names.add("Rakoto");
+names.add('Rasoa');
+names.add("Mamy");
 write(names.length);    // 3
 
 // remove(T) removes the first matching value (Python list semantics)
 nums.remove(99);          // nums = [10, 30]
-nums.push(40);            // nums = [10, 30, 40]
+nums.add(40);            // nums = [10, 30, 40]
 // removeAt(index) removes by position
 nums.removeAt(1);         // enlève 30 -> nums = [10, 40]
 write(nums.length);     // 2

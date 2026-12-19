@@ -39,7 +39,7 @@ class Student extends Person implements Describable {
     }
 
     void addMark(int mark) {
-        this.marks.push(mark);
+        this.marks.add(mark);
     }
 
     double average() {

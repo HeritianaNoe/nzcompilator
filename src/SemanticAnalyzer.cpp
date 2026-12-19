@@ -75,6 +75,10 @@ std::string SemanticAnalyzer::signatureOf(const std::string& name, const std::ve
 }
 
 std::string SemanticAnalyzer::mismatchHint(const Type& target, const Type& value) const {
+    if (value.kind == TypeKind::Null &&
+        (target.kind == TypeKind::Int || target.kind == TypeKind::Double || target.kind == TypeKind::Bool))
+        return " (" + typeToString(target) + " is never null: only strings, arrays and objects can be null; "
+               "a number or bool always has a value, 0 / 0.0 / false by default)";
     if (target.kind == TypeKind::Int && value.kind == TypeKind::Double)
         return " (a double would lose its decimals: declare the variable as double)";
     if ((target.kind == TypeKind::Int || target.kind == TypeKind::Double) && value.kind == TypeKind::String)
@@ -424,6 +428,11 @@ void SemanticAnalyzer::checkMemberAccess(const Token& loc, const std::string& me
 }
 
 bool SemanticAnalyzer::isAssignable(const Type& target, const Type& value) const {
+    // int, double and bool have no null value (there is no T? type): only strings, arrays and objects can be null
+    if (value.kind == TypeKind::Null &&
+        (target.kind == TypeKind::Int || target.kind == TypeKind::Double || target.kind == TypeKind::Bool ||
+         target.kind == TypeKind::Void))
+        return false;
     // double -> int would silently drop the decimals: refuse it (int -> double is fine)
     if (target.kind == TypeKind::Int && value.kind == TypeKind::Double) return false;
     auto isNamed = [](TypeKind k) {

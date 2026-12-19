@@ -550,8 +550,15 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
 
         consume(TokenType::LBrace, "Expected '{' before struct body");
         while (!check(TokenType::RBrace) && !check(TokenType::Eof)) {
+            // A struct is plain data: fields only. Methods and constructors belong in a class.
+            if (check(TokenType::Ident) && current_.lexeme == strct->name && lexer_.peekToken().type == TokenType::LParen)
+                error(current_, "struct '" + strct->name + "' cannot have a constructor: a struct holds fields only "
+                                "(create it with " + strct->name + "() and assign its fields, or use a class)");
             Type t = parseType();
             Token fname = consume(TokenType::Ident, "Expected field name");
+            if (check(TokenType::LParen) || check(TokenType::Lt))
+                error(fname, "struct '" + strct->name + "' cannot have methods ('" + fname.lexeme + "'): a struct holds "
+                             "fields only; declare a class if you need behaviour");
             ExprPtr init = nullptr;
             if (match(TokenType::Assign)) init = parseExpr();
             consume(TokenType::Semicolon, "Expected ';' after struct field");
@@ -695,6 +702,14 @@ StmtPtr Parser::parseStatement() {
     if (match(TokenType::KwTry))     return parseTry();
     if (match(TokenType::KwThrow))   return parseThrow();
     if (match(TokenType::KwConst))    return parseVarDecl(true);
+    if (match(TokenType::KwStatic)) {     // static local variable: kept between calls, starts at 0 / 0.0 / false / ""
+        Token st = previous_;
+        if (!(isTypeKeyword(current_.type) || (check(TokenType::Ident) && startsDeclaration())))
+            error(st, "'static' inside a function must be followed by a variable declaration (static int count;)");
+        StmtPtr v = parseVarDecl(false);
+        static_cast<VarDeclStmt*>(v.get())->isStatic = true;
+        return v;
+    }
 
     // Variable declaration: type name ...  (built-in or user-defined type)
     // Heuristic: type-keyword  OR  Ident followed by another Ident (or Ident[])

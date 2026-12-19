@@ -25,9 +25,9 @@ if (sum > 40) {
 // Arrays: '{}' is NOT valid.  Declare, then assign [] (empty array)
 int[] nums;
 nums = [];
-nums.push(1);
-nums.push(2);
-nums.push(3);
+nums.add(1);
+nums.add(2);
+nums.add(3);
 write(nums.length);
 
 write("Done.");

@@ -73,9 +73,18 @@ int main() {
     expect(parseFails("int a = 0FFh;"), "D7 old suffix 0FFh rejected");
     expect(parseFails("int a = 1010b;"), "D8 old suffix 1010b rejected");
     // E: multi-dimensional arrays
-    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.append([4]); g[0].append(5); g[0].remove(2); g[1].removeAt(0); int[] r = g.pop(); g.removeAt(0); write(g[0][0]);", "") == 0, "E1 int[][] append/remove/removeAt/pop");
-    expect(errorsMatching("int[] a = [1, 2]; a.add(3);", "Array.add() is not supported") == 1, "E2 array.add rejected; append is canonical");
-    expect(errorsMatching("int[][] g = [[1]]; g.push(5);", "Cannot push") == 1, "E3 push(int) on int[][] rejected");
+    expect(errorsMatching("int[][] g = [[1, 2], [3]]; g.append([4]); g[0].append(5); g[0].remove(2); g[1].removeAt(0); int[] r = g[1]; g.removeAt(0); write(g[0][0]);", "") == 0, "E1 int[][] add/append/remove/removeAt");
+    expect(errorsMatching("int[] a = [1, 2]; a.add(3);", "") == 0, "E2 array.add(value) is the way to add an element");
+    expect(errorsMatching("int[] a = [1, 2]; a.push(3);", "no push") == 1, "E2b array.push() was removed");
+    expect(errorsMatching("int[] a = [1, 2]; int x = a.pop();", "no pop") == 1, "E2c array.pop() was removed");
+    expect(parseFails("struct P { int x; int get() { return x; } }"), "E6 a method in a struct is an error");
+    expect(parseFails("struct P { int x; P(int v) { x = v; } }"), "E6b a constructor in a struct is an error");
+    expect(errorsMatching("int a = null;", "never null") == 1, "E7 int cannot be null");
+    expect(errorsMatching("double d = 1.5; bool b = d == null;", "never null") == 1, "E8 double == null is an error");
+    expect(errorsMatching("bool b = null;", "never null") == 1, "E9 bool cannot be null");
+    expect(errorsMatching("string s = null; write(s == null);", "") == 0, "E10 string can still be null");
+    expect(errorsMatching("int f() { static int n; n = n + 1; return n; } write(f());", "") == 0, "E11 static local variable");
+    expect(errorsMatching("int[][] g = [[1]]; g.add(5);", "Cannot add") == 1, "E3 push(int) on int[][] rejected");
     expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E4 unknown array method rejected");
     expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E5 nested for-each");
     expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E6 int rows in string[][] rejected");
@@ -142,7 +151,7 @@ int main() {
         expect(hoisted, "M6 variables of an imported/library file are initialized before the program");
 
         // statements of every kind at top level
-        expect(errorsMatching("int[] a; a = []; a.push(1); for (int v : a) { write(v); } while (false) { } "
+        expect(errorsMatching("int[] a; a = []; a.add(1); for (int v : a) { write(v); } while (false) { } "
                               "try { throw \"x\"; } catch (string e) { write(e); } if (a.length > 0) { write(1); } else { write(2); }", "") == 0,
                "M7 if / for / while / try / calls / assignments are valid at top level");
         expect(errorsMatching("write(1); return 3;", "cannot return a value") == 1, "M8 return <value> at top level is rejected");

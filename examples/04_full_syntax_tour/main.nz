@@ -9,7 +9,7 @@
 //  3. Chaînes : '' et "", interpolation {}, méthodes, toString(int, Base), parse
 //  4. Fonctions à corps en blocs, récursion, paramètres par défaut, génériques
 //  5. Contrôle : if/else, switch, for, while, do-while, for-each, break/continue
-//  6. Tableaux : 1D, 2D, push/pop/remove/isEmpty, tableaux d'objets
+//  6. Tableaux : 1D, 2D, add/remove/isEmpty, tableaux d'objets
 //  7. struct, interface, classe abstraite, héritage, override, static, visibilité
 //  8. Import d'un fichier (lib/geometry.nz) et polymorphisme
 //  9. Génériques : classe Box<T>, Pair<K,V>, List<T>, Map<K,V>, List<List<int>>
@@ -92,7 +92,7 @@ class Student extends Member implements Gradable {
 
     void addMark(int mark) {
         Err.ensureRange(mark, 0, 20, "note hors de [0,20] : {mark}");
-        this.marks.push(mark);
+        this.marks.add(mark);
     }
 
     int markCount() { return this.marks.length; }
@@ -135,12 +135,14 @@ class Box<T> {
     }
 
     void put(T value) {
-        this.items.push(value);
+        this.items.add(value);
     }
 
     T take() {
         if (this.items.isEmpty) throw "Box vide";
-        return this.items.pop();
+        T last = this.items[this.items.length - 1];
+        this.items.removeAt(this.items.length - 1);
+        return last;
     }
 
     int size() { return this.items.length; }
@@ -206,12 +208,12 @@ void section01() {
     write("42 = {42} = {0x2A} (hex) = {0b101010} (bin) = {0o52} (oct)");
     write("0xFF + 0b1010 + 0o17 = {0xFF + 0b1010 + 0o17}");
 
-    // toutes les variables valent null par défaut
-    int unset;
+    // valeurs par défaut : globales et static = 0 / 0.0 / false, string = "" ; int, double et bool ne sont jamais null
     string text;
-    double none = null;
-    write("unset={unset} text={text} none={none}");
-    write("unset == null ? {unset == null}");
+    double none = 0.0;
+    int unset = 0;
+    write("unset={unset} text=[{text}] none={none}");
+    write("text vide ? {text.length == 0}");
     unset = 7;
     write("unset après affectation = {unset}");
 
@@ -345,23 +347,24 @@ void section05() {
 void section06() {
     banner("6. Tableaux");
     int[] nums = [5, 3, 8];
-    nums.push(1);
-    nums.push(9);
+    nums.add(1);
+    nums.add(9);
     nums[0] = 50;
-    write("nums.length={nums.length} nums[0]={nums[0]} pop={nums.pop()}");
+    write("nums.length={nums.length} nums[0]={nums[0]} last={nums[nums.length - 1]}");
+    nums.removeAt(nums.length - 1);
     nums.removeAt(1);
     write("après removeAt(1) : length={nums.length} isEmpty={nums.isEmpty}");
 
     string[] names;
     names = [];
-    names.push("Aina");
-    names.push("Hery");
+    names.add("Aina");
+    names.add("Hery");
     write("names = {names[0]}, {names[1]}");
 
     int[][] grid = [[1, 2, 3], [4, 5, 6]];
     grid[0][1] = 20;
-    grid[1].push(7);
-    grid.push([8, 9]);
+    grid[1].add(7);
+    grid.add([8, 9]);
     int total = 0;
     for (int[] row : grid) {
         for (int cell : row) total += cell;
@@ -370,8 +373,8 @@ void section06() {
 
     // tableau d'objets
     Student[] roster = [];
-    roster.push(Student("Aina", 19));
-    roster.push(Student("Hery", 21));
+    roster.add(Student("Aina", 19));
+    roster.add(Student("Hery", 21));
     write("roster : {roster.length} étudiants, premier = {roster[0].getName()}");
 }
 
@@ -408,9 +411,9 @@ void section07() {
 void section08() {
     banner("8. Fichier importé (lib/geometry.nz)");
     Shape[] shapes = [];
-    shapes.push(Rectangle(3.0, 4.0));
-    shapes.push(Square(2.0));
-    shapes.push(Circle.unit());
+    shapes.add(Rectangle(3.0, 4.0));
+    shapes.add(Square(2.0));
+    shapes.add(Circle.unit());
     for (Shape s : shapes) {
         write("  {s.name()} -> aire {s.area()}");
     }

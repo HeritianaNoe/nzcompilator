@@ -22,9 +22,9 @@ do {
 // Indexed walk of an array
 int[] nums;
 nums = [];
-nums.push(4);
-nums.push(5);
-nums.push(6);
+nums.add(4);
+nums.add(5);
+nums.add(6);
 int sum = 0;
 for (int j = 0; j < nums.length; j++) {
     sum = sum + nums[j];

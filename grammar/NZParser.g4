@@ -13,7 +13,7 @@ parameterList: parameter (COMMA parameter)*;
 parameter: type IDENTIFIER (ASSIGN expression)?;
 typeParameters: LT IDENTIFIER (COMMA IDENTIFIER)* GT;
 typeArguments: LT type (COMMA type)* GT;
-type: (primitiveType | qualifiedName typeArguments?) (LBRACK RBRACK)* QUESTION?;
+type: (primitiveType | qualifiedName typeArguments?) (LBRACK RBRACK)*;
 primitiveType: KW_INT | KW_BOOL | KW_DOUBLE | KW_STRING | KW_VOID;
 
 classDecl: KW_ABSTRACT? KW_CLASS IDENTIFIER typeParameters?

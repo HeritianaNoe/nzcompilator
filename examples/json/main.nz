@@ -50,3 +50,5 @@ JsonValue uni = JSON.parse("{\"ville\":\"Fianarantsoa \\u00e9\\u20ac\\ud83d\\ude
 write("unicode = " + uni.get("ville").asString());
 write("code points = " + toString(uni.get("ville").length()));
 write("ascii = " + JSON.stringifyStringAscii("é € 😀"));
+write("unicode default = " + JSON.stringifyString("é € 😀"));      // non-ASCII -> \\uXXXX
+write("utf-8 literal   = " + JSON.stringifyStringUtf8("é € 😀"));

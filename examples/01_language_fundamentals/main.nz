@@ -98,9 +98,9 @@ switch (age) {
         write("another age");
 }
 
-// 7. Arrays, push, remove, indexing and for-each
+// 7. Arrays, add, remove, indexing and for-each
 int[] scores = [12, 15, 18, 20];
-scores.push(16);
+scores.add(16);
 scores[0] = 14;
 showArray(scores);
 scores.removeAt(1);

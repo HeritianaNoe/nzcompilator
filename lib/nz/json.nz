@@ -359,8 +359,9 @@ class JSON {
         }
         return out;
     }
-    // quoted JSON string using ASCII only: every non-ASCII character becomes \uXXXX
-    static string stringifyStringAscii(string value) {
+    // Quoted JSON string, Unicode-escaped (default): every non-ASCII character becomes \uXXXX
+    // (code points above U+FFFF become a surrogate pair), so the text is pure ASCII.
+    static string stringifyUnicode(string value) {
         string result = "\"";
         int i = 0;
         while (i < value.length) {
@@ -379,7 +380,11 @@ class JSON {
         }
         return result + "\"";
     }
-    static string stringifyString(string value) { return "\"" + escape(value) + "\""; }
+    static string stringifyString(string value) { return stringifyUnicode(value); }
+    // Same as stringifyString (kept for existing programs).
+    static string stringifyStringAscii(string value) { return stringifyUnicode(value); }
+    // Quoted JSON string that keeps non-ASCII characters as literal UTF-8.
+    static string stringifyStringUtf8(string value) { return "\"" + escape(value) + "\""; }
     static string stringifyInt(int value) { return toString(value); }
     static string stringifyDouble(double value) { string raw = toString(value); parse(raw); return raw; }
     static string stringifyBool(bool value) { return value ? "true" : "false"; }

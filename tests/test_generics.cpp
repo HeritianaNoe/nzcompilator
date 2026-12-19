@@ -65,7 +65,7 @@ write(after);
 class List<T> {
     T[] data;
     List() { this.data = []; }
-    void add(T x) { this.data.push(x); }
+    void add(T x) { this.data.add(x); }
     int size() { return this.data.length; }
     T get(int i) { return this.data[i]; }
 }
@@ -80,7 +80,7 @@ write(nums.get(0));
 class List<T> {
     T[] data;
     List() { this.data = []; }
-    void add(T x) { this.data.push(x); }
+    void add(T x) { this.data.add(x); }
     int size() { return this.data.length; }
 }
 List<string> names = List<string>();
@@ -95,8 +95,8 @@ class Map<K, V> {
     V[] values;
     Map() { this.keys = []; this.values = []; }
     void put(K key, V value) {
-        this.keys.push(key);
-        this.values.push(value);
+        this.keys.add(key);
+        this.values.add(value);
     }
     int size() { return this.keys.length; }
 }
@@ -111,7 +111,7 @@ write(ages.size());
 class List<T> {
     T[] data;
     List() { this.data = []; }
-    void add(T value) { this.data.push(value); }
+    void add(T value) { this.data.add(value); }
     T get(int index) { return this.data[index]; }
 }
 T first<T>(List<T> values) { return values.get(0); }
@@ -126,7 +126,7 @@ write(result);
 class List<T> {
     T[] data;
     List() { this.data = []; }
-    void add(T x) { this.data.push(x); }
+    void add(T x) { this.data.add(x); }
     int size() { return this.data.length; }
     T get(int i) { return this.data[i]; }
 }
@@ -144,7 +144,7 @@ write(matrix.get(0).size());
 class Box<T> {
     T[] items;
     Box() { this.items = []; }
-    void push(T v) { this.items.push(v); }
+    void push(T v) { this.items.add(v); }
     int len() { return this.items.length; }
 }
 Box<int> b = Box<int>();
