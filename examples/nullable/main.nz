@@ -27,12 +27,11 @@ try {
 
 int[] nums = [1, 2];
 nums.add(3);
-nums.add(null);
 write("pop={nums[nums.length-2]} pop={nums[nums.length-1]} length={nums.length}");
 
 string[] anarana = [];
 anarana.add("Rabe");
-anarana.add(null);
+anarana.add("Rakoto");
 write("{anarana[anarana.length-1]} {anarana[anarana.length-2]}");
 
 double[] vidiny = [1.5];
