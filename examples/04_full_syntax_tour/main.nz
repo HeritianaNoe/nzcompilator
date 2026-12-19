@@ -571,9 +571,12 @@ void section13() {
     XmlDocument xdoc = XmlDocument(root);
     write("  xml : {xdoc.toString()}");
 
-    // Sécurité (démonstration pédagogique)
-    string secret = Cipher.encrypt("note=17", "cle-nz");
-    write("  chiffré -> déchiffré : {Cipher.decrypt(secret, 'cle-nz')}");
+    // Sécurité : Aes (vrai AES-128/256) + Cipher éducatif
+    string aesKey = "nz-aes-128-key!!";
+    string secret = Aes.encrypt("note=17", aesKey);
+    write("  AES chiffré -> déchiffré : {Aes.decrypt(secret, aesKey)}");
+    string edu = Cipher.encrypt("note=17", "cle-nz");
+    write("  Cipher (edu) : {Cipher.decrypt(edu, 'cle-nz')}");
     write("  checksum({SCHOOL}) = {Hash.checksum(SCHOOL)}");
 
     // Fichiers

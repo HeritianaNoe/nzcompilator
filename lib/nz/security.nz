@@ -1,10 +1,10 @@
 // NZ security helpers.
 // IMPORTANT:
 // - Hash.djb2 / checksum are NON-cryptographic.
-// - Cipher is a simple educational stream construction inspired by AES ideas
-//   (key expansion + rounds of mixing). It is NOT AES and must NOT protect
-//   real secrets or production data.
-// - For real cryptography, bind a native library (OpenSSL, Windows CNG, etc.).
+// - Aes is a pure-NZ implementation of AES-128 / AES-192 / AES-256
+//   (ECB and CBC, PKCS#7 padding). Output is lowercase hex.
+// - Cipher is kept for backward compatibility (educational XOR stream).
+// - For production secrets prefer a native binding (OpenSSL, Windows CNG, …).
 package nz.security;
 
 class Hash {
@@ -76,7 +76,543 @@ class SecureToken {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Real AES-128 / AES-192 / AES-256 (FIPS-197)
+// Key length decides the variant:
+//   16 bytes → AES-128 (10 rounds)
+//   24 bytes → AES-192 (12 rounds)
+//   32 bytes → AES-256 (14 rounds)
+// Modes: ECB (Aes.encrypt / decrypt) and CBC (Aes.encryptCbc / decryptCbc).
+// Padding: PKCS#7. Ciphertext is lowercase hex (IV prepended for CBC).
+// ---------------------------------------------------------------------------
+class Aes {
+    // S-box (FIPS-197 Figure 7)
+    static int[] sbox() {
+        int[] s = [
+            0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+            0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+            0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+            0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+            0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+            0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+            0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+            0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+            0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+            0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+            0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+            0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+            0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+            0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+            0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+            0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16
+        ];
+        return s;
+    }
+
+    // Inverse S-box
+    static int[] invSbox() {
+        int[] s = [
+            0x52,0x09,0x6a,0xd5,0x30,0x36,0xa5,0x38,0xbf,0x40,0xa3,0x9e,0x81,0xf3,0xd7,0xfb,
+            0x7c,0xe3,0x39,0x82,0x9b,0x2f,0xff,0x87,0x34,0x8e,0x43,0x44,0xc4,0xde,0xe9,0xcb,
+            0x54,0x7b,0x94,0x32,0xa6,0xc2,0x23,0x3d,0xee,0x4c,0x95,0x0b,0x42,0xfa,0xc3,0x4e,
+            0x08,0x2e,0xa1,0x66,0x28,0xd9,0x24,0xb2,0x76,0x5b,0xa2,0x49,0x6d,0x8b,0xd1,0x25,
+            0x72,0xf8,0xf6,0x64,0x86,0x68,0x98,0x16,0xd4,0xa4,0x5c,0xcc,0x5d,0x65,0xb6,0x92,
+            0x6c,0x70,0x48,0x50,0xfd,0xed,0xb9,0xda,0x5e,0x15,0x46,0x57,0xa7,0x8d,0x9d,0x84,
+            0x90,0xd8,0xab,0x00,0x8c,0xbc,0xd3,0x0a,0xf7,0xe4,0x58,0x05,0xb8,0xb3,0x45,0x06,
+            0xd0,0x2c,0x1e,0x8f,0xca,0x3f,0x0f,0x02,0xc1,0xaf,0xbd,0x03,0x01,0x13,0x8a,0x6b,
+            0x3a,0x91,0x11,0x41,0x4f,0x67,0xdc,0xea,0x97,0xf2,0xcf,0xce,0xf0,0xb4,0xe6,0x73,
+            0x96,0xac,0x74,0x22,0xe7,0xad,0x35,0x85,0xe2,0xf9,0x37,0xe8,0x1c,0x75,0xdf,0x6e,
+            0x47,0xf1,0x1a,0x71,0x1d,0x29,0xc5,0x89,0x6f,0xb7,0x62,0x0e,0xaa,0x18,0xbe,0x1b,
+            0xfc,0x56,0x3e,0x4b,0xc6,0xd2,0x79,0x20,0x9a,0xdb,0xc0,0xfe,0x78,0xcd,0x5a,0xf4,
+            0x1f,0xdd,0xa8,0x33,0x88,0x07,0xc7,0x31,0xb1,0x12,0x10,0x59,0x27,0x80,0xec,0x5f,
+            0x60,0x51,0x7f,0xa9,0x19,0xb5,0x4a,0x0d,0x2d,0xe5,0x7a,0x9f,0x93,0xc9,0x9c,0xef,
+            0xa0,0xe0,0x3b,0x4d,0xae,0x2a,0xf5,0xb0,0xc8,0xeb,0xbb,0x3c,0x83,0x53,0x99,0x61,
+            0x17,0x2b,0x04,0x7e,0xba,0x77,0xd6,0x26,0xe1,0x69,0x14,0x63,0x55,0x21,0x0c,0x7d
+        ];
+        return s;
+    }
+
+    // Rcon for key expansion (first 15 values are enough for AES-256)
+    static int[] rcon() {
+        int[] r = [0x00,0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36,0x6c,0xd8,0xab,0x4d];
+        return r;
+    }
+
+    static int xtime(int a) {
+        a = a & 0xff;
+        int r = (a << 1) & 0xff;
+        if ((a & 0x80) != 0) r = r ^ 0x1b;
+        return r;
+    }
+
+    static int mul(int a, int b) {
+        a = a & 0xff;
+        b = b & 0xff;
+        int p = 0;
+        int i = 0;
+        while (i < 8) {
+            if ((b & 1) != 0) p = p ^ a;
+            a = xtime(a);
+            b = b >> 1;
+            i = i + 1;
+        }
+        return p & 0xff;
+    }
+
+    static int[] bytesOf(string s) {
+        int[] out = [];
+        int i = 0;
+        while (i < s.length) {
+            out.add(nzCharCode(s, i) & 0xff);
+            i = i + 1;
+        }
+        return out;
+    }
+
+    static string hexOf(int[] data) {
+        string digits = "0123456789abcdef";
+        string hex = "";
+        int i = 0;
+        while (i < data.length) {
+            int b = data[i] & 0xff;
+            hex = hex + digits.substring(b / 16, b / 16 + 1) + digits.substring(b % 16, b % 16 + 1);
+            i = i + 1;
+        }
+        return hex;
+    }
+
+    static int[] fromHex(string hex) {
+        if (hex.length % 2 != 0) throw "SecurityException: invalid hex length";
+        int[] out = [];
+        string digits = "0123456789abcdef";
+        string DIGITS = "0123456789ABCDEF";
+        int i = 0;
+        while (i < hex.length) {
+            string hi = hex.substring(i, i + 1);
+            string lo = hex.substring(i + 1, i + 2);
+            int h = digits.indexOf(hi);
+            if (h < 0) h = DIGITS.indexOf(hi);
+            int l = digits.indexOf(lo);
+            if (l < 0) l = DIGITS.indexOf(lo);
+            if (h < 0 || l < 0) throw "SecurityException: invalid hex digit";
+            out.add(h * 16 + l);
+            i = i + 2;
+        }
+        return out;
+    }
+
+    static string stringOf(int[] data) {
+        string out = "";
+        int i = 0;
+        while (i < data.length) {
+            out = out + nzFromCharCode(data[i] & 0xff);
+            i = i + 1;
+        }
+        return out;
+    }
+
+    // Derive a 16/24/32-byte key from the password string (repeat / truncate).
+    static int[] normalizeKey(string key) {
+        int n = key.length;
+        if (n != 16 && n != 24 && n != 32) {
+            // Accept any length: expand to 16 or 32 bytes.
+            int target = 16;
+            if (n >= 24) target = 32;
+            int[] raw = bytesOf(key);
+            int[] out = [];
+            int i = 0;
+            while (i < target) {
+                int b = 0;
+                if (raw.length > 0) b = raw[i % raw.length];
+                b = (b ^ ((i * 0x9e) & 0xff) ^ (i * 7)) & 0xff;
+                out.add(b);
+                i = i + 1;
+            }
+            return out;
+        }
+        return bytesOf(key);
+    }
+
+    static int NrOf(int keyLen) {
+        if (keyLen == 16) return 10;
+        if (keyLen == 24) return 12;
+        if (keyLen == 32) return 14;
+        throw "SecurityException: AES key must be 16, 24 or 32 bytes";
+    }
+
+    // Key expansion → (Nr+1)*16 bytes of round keys.
+    static int[] keyExpansion(int[] key) {
+        int Nk = key.length / 4;
+        int Nr = NrOf(key.length);
+        int Nb = 4;
+        int total = Nb * (Nr + 1);
+        int[] w = [];
+        int i = 0;
+        while (i < key.length) {
+            w.add(key[i]);
+            i = i + 1;
+        }
+        int[] S = sbox();
+        int[] R = rcon();
+        int words = Nk;
+        while (words < total) {
+            int temp0 = w[(words - 1) * 4 + 0];
+            int temp1 = w[(words - 1) * 4 + 1];
+            int temp2 = w[(words - 1) * 4 + 2];
+            int temp3 = w[(words - 1) * 4 + 3];
+            if (words % Nk == 0) {
+                // RotWord + SubWord + Rcon
+                int t = temp0;
+                temp0 = S[temp1] ^ R[words / Nk];
+                temp1 = S[temp2];
+                temp2 = S[temp3];
+                temp3 = S[t];
+            } else if (Nk > 6 && words % Nk == 4) {
+                // SubWord only (AES-256)
+                temp0 = S[temp0];
+                temp1 = S[temp1];
+                temp2 = S[temp2];
+                temp3 = S[temp3];
+            }
+            w.add(w[(words - Nk) * 4 + 0] ^ temp0);
+            w.add(w[(words - Nk) * 4 + 1] ^ temp1);
+            w.add(w[(words - Nk) * 4 + 2] ^ temp2);
+            w.add(w[(words - Nk) * 4 + 3] ^ temp3);
+            words = words + 1;
+        }
+        return w;
+    }
+
+    static void addRoundKey(int[] state, int[] rk, int round) {
+        int off = round * 16;
+        int i = 0;
+        while (i < 16) {
+            state[i] = (state[i] ^ rk[off + i]) & 0xff;
+            i = i + 1;
+        }
+    }
+
+    static void subBytes(int[] state) {
+        int[] S = sbox();
+        int i = 0;
+        while (i < 16) {
+            state[i] = S[state[i]];
+            i = i + 1;
+        }
+    }
+
+    static void invSubBytes(int[] state) {
+        int[] S = invSbox();
+        int i = 0;
+        while (i < 16) {
+            state[i] = S[state[i]];
+            i = i + 1;
+        }
+    }
+
+    static void shiftRows(int[] state) {
+        // row 1
+        int t = state[1];
+        state[1] = state[5];
+        state[5] = state[9];
+        state[9] = state[13];
+        state[13] = t;
+        // row 2
+        t = state[2];
+        int u = state[6];
+        state[2] = state[10];
+        state[6] = state[14];
+        state[10] = t;
+        state[14] = u;
+        // row 3
+        t = state[15];
+        state[15] = state[11];
+        state[11] = state[7];
+        state[7] = state[3];
+        state[3] = t;
+    }
+
+    static void invShiftRows(int[] state) {
+        // row 1
+        int t = state[13];
+        state[13] = state[9];
+        state[9] = state[5];
+        state[5] = state[1];
+        state[1] = t;
+        // row 2
+        t = state[2];
+        int u = state[6];
+        state[2] = state[10];
+        state[6] = state[14];
+        state[10] = t;
+        state[14] = u;
+        // row 3
+        t = state[3];
+        state[3] = state[7];
+        state[7] = state[11];
+        state[11] = state[15];
+        state[15] = t;
+    }
+
+    static void mixColumns(int[] state) {
+        int c = 0;
+        while (c < 4) {
+            int i = c * 4;
+            int a0 = state[i];
+            int a1 = state[i + 1];
+            int a2 = state[i + 2];
+            int a3 = state[i + 3];
+            state[i]     = (mul(a0, 2) ^ mul(a1, 3) ^ a2 ^ a3) & 0xff;
+            state[i + 1] = (a0 ^ mul(a1, 2) ^ mul(a2, 3) ^ a3) & 0xff;
+            state[i + 2] = (a0 ^ a1 ^ mul(a2, 2) ^ mul(a3, 3)) & 0xff;
+            state[i + 3] = (mul(a0, 3) ^ a1 ^ a2 ^ mul(a3, 2)) & 0xff;
+            c = c + 1;
+        }
+    }
+
+    static void invMixColumns(int[] state) {
+        int c = 0;
+        while (c < 4) {
+            int i = c * 4;
+            int a0 = state[i];
+            int a1 = state[i + 1];
+            int a2 = state[i + 2];
+            int a3 = state[i + 3];
+            state[i]     = (mul(a0, 0x0e) ^ mul(a1, 0x0b) ^ mul(a2, 0x0d) ^ mul(a3, 0x09)) & 0xff;
+            state[i + 1] = (mul(a0, 0x09) ^ mul(a1, 0x0e) ^ mul(a2, 0x0b) ^ mul(a3, 0x0d)) & 0xff;
+            state[i + 2] = (mul(a0, 0x0d) ^ mul(a1, 0x09) ^ mul(a2, 0x0e) ^ mul(a3, 0x0b)) & 0xff;
+            state[i + 3] = (mul(a0, 0x0b) ^ mul(a1, 0x0d) ^ mul(a2, 0x09) ^ mul(a3, 0x0e)) & 0xff;
+            c = c + 1;
+        }
+    }
+
+    static int[] encryptBlock(int[] block, int[] rk, int Nr) {
+        int[] state = [];
+        int i = 0;
+        while (i < 16) {
+            state.add(block[i] & 0xff);
+            i = i + 1;
+        }
+        addRoundKey(state, rk, 0);
+        int round = 1;
+        while (round < Nr) {
+            subBytes(state);
+            shiftRows(state);
+            mixColumns(state);
+            addRoundKey(state, rk, round);
+            round = round + 1;
+        }
+        subBytes(state);
+        shiftRows(state);
+        addRoundKey(state, rk, Nr);
+        return state;
+    }
+
+    static int[] decryptBlock(int[] block, int[] rk, int Nr) {
+        int[] state = [];
+        int i = 0;
+        while (i < 16) {
+            state.add(block[i] & 0xff);
+            i = i + 1;
+        }
+        addRoundKey(state, rk, Nr);
+        int round = Nr - 1;
+        while (round >= 1) {
+            invShiftRows(state);
+            invSubBytes(state);
+            addRoundKey(state, rk, round);
+            invMixColumns(state);
+            round = round - 1;
+        }
+        invShiftRows(state);
+        invSubBytes(state);
+        addRoundKey(state, rk, 0);
+        return state;
+    }
+
+    static int[] pkcs7Pad(int[] data) {
+        int pad = 16 - (data.length % 16);
+        if (pad == 0) pad = 16;
+        int[] out = [];
+        int i = 0;
+        while (i < data.length) {
+            out.add(data[i]);
+            i = i + 1;
+        }
+        i = 0;
+        while (i < pad) {
+            out.add(pad);
+            i = i + 1;
+        }
+        return out;
+    }
+
+    static int[] pkcs7Unpad(int[] data) {
+        if (data.length == 0 || data.length % 16 != 0)
+            throw "SecurityException: invalid ciphertext length";
+        int pad = data[data.length - 1] & 0xff;
+        if (pad < 1 || pad > 16) throw "SecurityException: invalid PKCS#7 padding";
+        int i = data.length - pad;
+        while (i < data.length) {
+            if ((data[i] & 0xff) != pad) throw "SecurityException: invalid PKCS#7 padding";
+            i = i + 1;
+        }
+        int[] out = [];
+        i = 0;
+        while (i < data.length - pad) {
+            out.add(data[i]);
+            i = i + 1;
+        }
+        return out;
+    }
+
+    // ---- public API -------------------------------------------------------
+
+    // ECB encrypt → hex
+    static string encrypt(string plaintext, string key) {
+        int[] k = normalizeKey(key);
+        int Nr = NrOf(k.length);
+        int[] rk = keyExpansion(k);
+        int[] plain = pkcs7Pad(bytesOf(plaintext));
+        int[] cipher = [];
+        int off = 0;
+        while (off < plain.length) {
+            int[] block = [];
+            int j = 0;
+            while (j < 16) {
+                block.add(plain[off + j]);
+                j = j + 1;
+            }
+            int[] enc = encryptBlock(block, rk, Nr);
+            j = 0;
+            while (j < 16) {
+                cipher.add(enc[j]);
+                j = j + 1;
+            }
+            off = off + 16;
+        }
+        return hexOf(cipher);
+    }
+
+    // ECB decrypt (hex → string)
+    static string decrypt(string hexCipher, string key) {
+        int[] k = normalizeKey(key);
+        int Nr = NrOf(k.length);
+        int[] rk = keyExpansion(k);
+        int[] cipher = fromHex(hexCipher);
+        if (cipher.length == 0 || cipher.length % 16 != 0)
+            throw "SecurityException: invalid ciphertext length";
+        int[] plain = [];
+        int off = 0;
+        while (off < cipher.length) {
+            int[] block = [];
+            int j = 0;
+            while (j < 16) {
+                block.add(cipher[off + j]);
+                j = j + 1;
+            }
+            int[] dec = decryptBlock(block, rk, Nr);
+            j = 0;
+            while (j < 16) {
+                plain.add(dec[j]);
+                j = j + 1;
+            }
+            off = off + 16;
+        }
+        return stringOf(pkcs7Unpad(plain));
+    }
+
+    // Deterministic IV derived from key (for pure-NZ CBC without RNG).
+    static int[] deriveIv(int[] key) {
+        int[] iv = [];
+        int i = 0;
+        while (i < 16) {
+            int b = 0x5a;
+            if (key.length > 0) b = key[i % key.length];
+            b = (b ^ ((i + 1) * 0x11) ^ 0xa5) & 0xff;
+            iv.add(b);
+            i = i + 1;
+        }
+        return iv;
+    }
+
+    // CBC encrypt → hex (IV || ciphertext)
+    static string encryptCbc(string plaintext, string key) {
+        int[] k = normalizeKey(key);
+        int Nr = NrOf(k.length);
+        int[] rk = keyExpansion(k);
+        int[] iv = deriveIv(k);
+        int[] plain = pkcs7Pad(bytesOf(plaintext));
+        int[] cipher = [];
+        int i = 0;
+        while (i < 16) {
+            cipher.add(iv[i]);
+            i = i + 1;
+        }
+        int[] prev = [];
+        i = 0;
+        while (i < 16) {
+            prev.add(iv[i]);
+            i = i + 1;
+        }
+        int off = 0;
+        while (off < plain.length) {
+            int[] block = [];
+            int j = 0;
+            while (j < 16) {
+                block.add((plain[off + j] ^ prev[j]) & 0xff);
+                j = j + 1;
+            }
+            int[] enc = encryptBlock(block, rk, Nr);
+            j = 0;
+            while (j < 16) {
+                cipher.add(enc[j]);
+                prev[j] = enc[j];
+                j = j + 1;
+            }
+            off = off + 16;
+        }
+        return hexOf(cipher);
+    }
+
+    // CBC decrypt (hex IV||ciphertext → string)
+    static string decryptCbc(string hexCipher, string key) {
+        int[] k = normalizeKey(key);
+        int Nr = NrOf(k.length);
+        int[] rk = keyExpansion(k);
+        int[] data = fromHex(hexCipher);
+        if (data.length < 32 || data.length % 16 != 0)
+            throw "SecurityException: invalid CBC ciphertext length";
+        int[] prev = [];
+        int i = 0;
+        while (i < 16) {
+            prev.add(data[i]);
+            i = i + 1;
+        }
+        int[] plain = [];
+        int off = 16;
+        while (off < data.length) {
+            int[] block = [];
+            int j = 0;
+            while (j < 16) {
+                block.add(data[off + j]);
+                j = j + 1;
+            }
+            int[] dec = decryptBlock(block, rk, Nr);
+            j = 0;
+            while (j < 16) {
+                plain.add((dec[j] ^ prev[j]) & 0xff);
+                prev[j] = block[j];
+                j = j + 1;
+            }
+            off = off + 16;
+        }
+        return stringOf(pkcs7Unpad(plain));
+    }
+}
+
 // Educational cipher (AES-inspired structure only — NOT real AES).
+// Kept for backward compatibility with older NZ programs.
 class Cipher {
     static int mix(int a, int b) {
         int x = (a * 33 + b * 17 + 0x9e) % 256;

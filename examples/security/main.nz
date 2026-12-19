@@ -1,6 +1,6 @@
 // Security helpers example.
 // Hash.checksum is only a non-cryptographic checksum.
-// Cipher is educational (AES-inspired structure) — NOT real AES.
+// Aes is real AES-128 / AES-256 (ECB + CBC, PKCS#7). Cipher is educational only.
 import nz.security;
 
 string message = "NZ compiler";
@@ -8,10 +8,31 @@ write("checksum = " + Hash.checksum(message));
 write("same text = " + toString(Hash.equals(message, "NZ compiler")));
 write("deterministic sample = " + SecureToken.generateDeterministic(12));
 
+// Real AES (key length 16 → AES-128, 32 → AES-256)
+string key128 = "nz-aes-128-key!!";          // 16 bytes
+string key256 = "nz-aes-256-key-must-be-32b!"; // 32 bytes
+string plain  = "Salama Tompoko avy any Madagasikara";
+
+// ECB
+string ct  = Aes.encrypt(plain, key128);
+string pt  = Aes.decrypt(ct, key128);
+write("AES-128 ECB cipher = " + ct);
+write("AES-128 ECB plain  = " + pt);
+write("AES-128 ECB ok     = " + toString(Hash.equals(plain, pt)));
+
+string ct256 = Aes.encrypt(plain, key256);
+string pt256 = Aes.decrypt(ct256, key256);
+write("AES-256 ECB ok     = " + toString(Hash.equals(plain, pt256)));
+
+// CBC (IV prepended in hex)
+string cbc  = Aes.encryptCbc(plain, key128);
+string pt2  = Aes.decryptCbc(cbc, key128);
+write("AES-128 CBC cipher = " + cbc);
+write("AES-128 CBC plain  = " + pt2);
+write("AES-128 CBC ok     = " + toString(Hash.equals(plain, pt2)));
+
+// Backward-compatible educational Cipher
 string key = "secret-key";
-string plain = "Salama Tompoko";
-string cipher = Cipher.encrypt(plain, key);
-write("cipher hex = " + cipher);
-string recovered = Cipher.decrypt(cipher, key);
-write("recovered = " + recovered);
-write("roundtrip ok = " + toString(Hash.equals(plain, recovered)));
+string cipher = Cipher.encrypt("Salama Tompoko", key);
+write("Cipher (edu) hex = " + cipher);
+write("Cipher recovered = " + Cipher.decrypt(cipher, key));

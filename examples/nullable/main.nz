@@ -1,45 +1,58 @@
-class Olona {
-    public int taona;
-    public string anarana;
+// nullable – no T? type.
+// int / double / bool are never null:
+//   global / static → 0 / 0.0 / false
+//   local without initializer → garbage (not 0, not null)
+// string is always "" by default (length 0).
+// Value types (int, double, bool) cannot be compared with null.
+
+double gd;     // global -> 0.0
+int gi;        // global -> 0
+bool gb;       // global -> false
+string gs;     // global -> ""
+
+double mametraka() {
+    static double sd;   // static -> 0.0
+    double d;           // local  -> garbage value
+    write("{gd} {sd} {d}");
+    return sd;
 }
 
-int a;
-double x;
-bool b;
-string s;
-write(a);
-write("x={x} b={b} s={s}");
-
-Olona o = Olona();
-write("taona={o.taona} anarana={o.anarana}");
-
-a = 5;
-write(a + 1);
-
-try {
-    write(a + 1);
-} catch (string e) {
-    write(e);
+int mametrakaInt() {
+    static int s;       // static -> 0
+    int i;              // local  -> garbage
+    write("{gi} {s} {i}");
+    return s;
 }
 
+bool mametrakaBool() {
+    static bool sb;     // static -> false
+    bool b;             // local  -> garbage
+    write("{gb} {sb} {b}");
+    return sb;
+}
+
+write("String default: [{gs}] length={gs.length}");
+
+mametraka();
+mametrakaInt();
+mametrakaBool();
+
+// Arrays use add() (no push / pop)
 int[] nums = [1, 2];
 nums.add(3);
-write("pop={nums[nums.length-2]} pop={nums[nums.length-1]} length={nums.length}");
+write("nums length={nums.length} last={nums[nums.length - 1]}");
 
 string[] anarana = [];
 anarana.add("Rabe");
 anarana.add("Rakoto");
-write("{anarana[anarana.length-1]} {anarana[anarana.length-2]}");
+write("{anarana[0]} {anarana[1]}");
 
-double[] vidiny = [1.5];
-vidiny.add(2.25);
-write("{vidiny[0] + vidiny[0]}");
-
-bool[] marina = [true];
-marina.add(false);
-write("{marina[0]}");
-
-Olona[] vondrona = [];
-o.taona = 30;
-vondrona.add(o);
-write("{vondrona[0].taona}");
+// struct = fields only (no methods)
+struct Point {
+    int x = 0;
+    int y = 0;
+}
+Point p = Point();
+p.x = 10;
+p.y = 20;
+write("point=({p.x},{p.y})");
