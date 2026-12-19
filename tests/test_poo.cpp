@@ -448,6 +448,17 @@ const message = "hi";
 message = "bye";
 )", "Cannot assign to const variable");
 
+    expectOk("for-each over array literal", R"(
+for (string f : ["vary", "tsaramaso", "saosisy"]) {
+    // ok
+}
+)");
+
+    expectOk("for-each over named array", R"(
+string[] fruits = ["vary", "tsaramaso"];
+for (string f : fruits) { }
+)");
+
     expectOk("var is assignable after inference", R"(
 var n = 1;
 n = 2;

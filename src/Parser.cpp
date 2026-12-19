@@ -344,6 +344,19 @@ DeclPtr Parser::parseDeclaration() {
         return std::make_unique<GlobalDecl>(loc, std::unique_ptr<VarDeclStmt>(static_cast<VarDeclStmt*>(v.release())));
     }
 
+    // Top-level var name = expr;  (mutable, type inferred) — same shape as a statement.
+    if (check(TokenType::Ident) && current_.lexeme == "var") {
+        advance();
+        Token name = consume(TokenType::Ident, "Expected variable name after 'var'");
+        if (!match(TokenType::Assign))
+            error(name, "'var' requires an initializer (var name = value;) so the type can be inferred");
+        ExprPtr init = parseExpr();
+        consume(TokenType::Semicolon, "Expected ';' after variable declaration");
+        Type ty; // Unknown → inferred
+        auto v = std::make_unique<VarDeclStmt>(name, /*isConst*/ false, std::move(ty), name.lexeme, std::move(init));
+        return std::make_unique<GlobalDecl>(name, std::move(v));
+    }
+
     // Look ahead for type + name + '(' → function
     // Simplified: if we see a type keyword or Ident followed later by '(', treat as function
     if (isTypeKeyword(current_.type) || check(TokenType::Ident) || check(TokenType::KwVoid)) {
@@ -619,6 +632,9 @@ Param Parser::parseParameter() {
 // The generic case must be recognized before parsing an expression,
 // otherwise `List<int> items = ...` is misread as `List < int`.
 bool Parser::startsDeclaration() {
+    // "var" is a keyword-like binding introducer, never a user type name.
+    if (current_.type == TokenType::Ident && current_.lexeme == "var")
+        return false;
     Token next = lexer_.peekToken();
     bool genericDeclaration = false;
     if (next.type == TokenType::Lt) {
@@ -664,6 +680,10 @@ bool Parser::isTopLevelStatementStart() {
         case TokenType::Semicolon: case TokenType::Eof:
             return false;
         case TokenType::Ident:
+            // "var name = expr" is a statement (local/top-level inferred mutable binding)
+            if (current_.lexeme == "var") return true;
+            // optional "new Type(...)" is an expression statement
+            if (current_.lexeme == "new") return true;
             return !startsDeclaration();
         default:
             return !isTypeKeyword(current_.type);   // int x ...: declaration; anything else: expression statement

@@ -65,9 +65,10 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             }
 
             checkTypeExists(v->type, v->location);
-            if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const x = expr;  or  var x = expr;
+            if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const/var x = expr;  (incl. array literals)
                 Type inferred = typeOf(v->initializer.get());
-                if (inferred.kind != TypeKind::Array) v->type = inferred;
+                // Arrays are inferred too so that `for (T x : [a, b, c])` and `var xs = [1,2]` work.
+                v->type = inferred;
             }
             if (v->isConst && !v->initializer)
                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +

@@ -48,6 +48,11 @@ for (string f : fruits) {
     write("fruit: {f}");
 }
 
+// for-each over an array literal (no intermediate variable)
+for (string f : ["vary", "tsaramaso", "saosisy"]) {
+    write("fruit: {f}");
+}
+
 // for-each bool[]
 bool[] flags = [true, false, true];
 for (bool flag : flags) {
