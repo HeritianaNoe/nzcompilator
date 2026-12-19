@@ -702,6 +702,17 @@ StmtPtr Parser::parseStatement() {
     if (match(TokenType::KwTry))     return parseTry();
     if (match(TokenType::KwThrow))   return parseThrow();
     if (match(TokenType::KwConst))    return parseVarDecl(true);
+    // Local type inference: var name = expr;  (same as const name = expr but mutable)
+    if (check(TokenType::Ident) && current_.lexeme == "var") {
+        advance();  // consume 'var'
+        Token name = consume(TokenType::Ident, "Expected variable name after 'var'");
+        if (!match(TokenType::Assign))
+            error(name, "'var' requires an initializer (var name = value;) so the type can be inferred");
+        ExprPtr init = parseExpr();
+        consume(TokenType::Semicolon, "Expected ';' after variable declaration");
+        Type t; // Unknown → inferred in semantic analysis
+        return std::make_unique<VarDeclStmt>(name, false, std::move(t), name.lexeme, std::move(init));
+    }
     if (match(TokenType::KwStatic)) {     // static local variable: kept between calls, starts at 0 / 0.0 / false / ""
         Token st = previous_;
         if (!(isTypeKeyword(current_.type) || (check(TokenType::Ident) && startsDeclaration())))
@@ -1193,6 +1204,16 @@ ExprPtr Parser::parsePrimary() {
     }
     if (match(TokenType::KwThis)) {
         return std::make_unique<ThisExpr>(previous_);
+    }
+
+    // Optional `new` before constructor (new Chien(...) is the same as Chien(...))
+    if (check(TokenType::Ident) && current_.lexeme == "new") {
+        // Look ahead: new Type(...)
+        Token peek = lexer_.peekToken();
+        if (peek.type == TokenType::Ident && !peek.lexeme.empty()
+            && std::isupper(static_cast<unsigned char>(peek.lexeme[0]))) {
+            advance(); // consume 'new'
+        }
     }
 
     // Constructor call: Type(...) or Type<Args>(...)

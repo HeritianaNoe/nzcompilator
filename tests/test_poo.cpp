@@ -388,7 +388,57 @@ Base b = Base(1);
 )", "Constructor of 'Base' has protected access in 'Base'");
 
     std::cout << (g_failures == 0 ? "\n✅ OOP rule tests passed.\n" : "\n❌ OOP rule tests FAILED.\n");
-    return g_failures;
+    
+    // --- Inheritance style from language docs (Animal / Chien) ---
+    expectOk("Animal/Chien extends + override + parent ctor", R"(
+class Animal {
+    protected string nom;
+    Animal(string nom) { this.nom = nom; }
+    void manger() { }
+}
+class Chien extends Animal {
+    private string race;
+    Chien(string nom, string race) {
+        Animal(nom);
+        this.race = race;
+    }
+    public override void manger() { }
+    public void aboyer() { }
+}
+Chien c = Chien("Rex", "Berger");
+c.manger();
+c.aboyer();
+Animal a = c;
+a.manger();
+)");
+
+    expectOk("optional new before constructor", R"(
+class Box { int n; Box(int n) { this.n = n; } }
+Box b = new Box(1);
+)");
+
+    expectOk("struct positional construction Point(3, 6)", R"(
+struct Point { int x; int y; }
+Point p = Point(3, 6);
+)");
+
+    expectOk("struct default construction Point()", R"(
+struct Point { int x = 0; int y = 0; }
+Point p = Point();
+)");
+
+    expectError("struct wrong arity", R"(
+struct Point { int x; int y; }
+Point p = Point(1);
+)", "expects 2");
+
+    expectOk("var local type inference", R"(
+var message = "Bonjour";
+var nombre = 42;
+nombre = nombre + 1;
+)");
+
+return g_failures;
 }
 
 int main() {

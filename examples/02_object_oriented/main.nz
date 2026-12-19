@@ -128,9 +128,9 @@ counter.increment();
 counter.increment();
 write("counter={counter.getValue()}");
 
-Coordinate point = Coordinate();
-point.x = 12;
-point.y = 8;
+Coordinate point = Coordinate(12, 8);  // positional struct construction
 write("point=({point.x}, {point.y})");
+Coordinate origin = Coordinate();
+write("origin=({origin.x}, {origin.y})");
 
 write("========== END EXAMPLE 02 ==========");

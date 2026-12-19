@@ -1462,6 +1462,33 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
         llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
         return builder_->CreateCall(mallocFn_, {size}, "newobj");
     }
+
+    // Structs: allocate, apply field defaults, then overwrite with positional args (if any).
+    if (ci->isStruct) {
+        // Allocate via malloc sized to the struct type
+        llvm::DataLayout DL(module_.get());
+        uint64_t sz = ci->st ? DL.getTypeAllocSize(ci->st) : 1;
+        if (sz == 0) sz = 1;
+        llvm::Value* bytes = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), sz);
+        llvm::Value* obj = builder_->CreateCall(mallocFn_, {bytes}, "struct.obj");
+        // Zero / default-init fields
+        if (ci->fieldInit) builder_->CreateCall(ci->fieldInit, {obj});
+        // Positional: Point(3, 6) → fields in declaration order
+        if (!n->args.empty()) {
+            size_t ai = 0;
+            for (const auto& fname : ci->ownFieldOrder) {
+                if (ai >= n->args.size()) break;
+                auto it = ci->fields.find(fname);
+                if (it == ci->fields.end()) { ++ai; continue; }
+                llvm::Value* val = genExpr(n->args[ai].get());
+                llvm::Value* addr = builder_->CreateStructGEP(ci->st, obj, it->second.index, fname + ".ptr");
+                builder_->CreateStore(coerceValue(val, ci->elems[it->second.index]), addr);
+                ++ai;
+            }
+        }
+        return obj;
+    }
+
     if (!ci->ctorFn) {
         llvm::Value* size = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*context_), 32);
         return builder_->CreateCall(mallocFn_, {size}, "newobj");

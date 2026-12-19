@@ -1,0 +1,12 @@
+// var – local type inference (mutable). const already inferred types when written as: const x = expr;
+
+var message = "Bonjour";
+var nombre = 42;
+var ok = true;
+var prix = 3.5;
+
+write("{message} {nombre} {ok} {prix}");
+
+nombre = nombre + 1;
+message = message + " NZ";
+write("{message} {nombre}");

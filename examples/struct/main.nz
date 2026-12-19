@@ -1,8 +1,12 @@
-// structTest.nz – struct = plain data (fields only, no methods)
+// struct – plain data (fields only, no methods)
+// Construction:
+//   Point()           defaults / zero
+//   Point(3, 6)       positional (declaration order)
+//   then field assign  p.x = ...
 
 struct Point {
-    int x = 0;
-    int y = 0;
+    int x;
+    int y;
 }
 
 struct User {
@@ -11,15 +15,17 @@ struct User {
     int[] scores;
 }
 
-Point p = Point();
-p.x = 3;
-p.y = 4;
+Point p = Point(3, 6);
 write("p = ({p.x}, {p.y})");
 
+Point q = Point();
+q.x = 10;
+q.y = 20;
+write("q = ({q.x}, {q.y})");
+
 User u = User();
-u.name = 'Rakoto';
+u.name = "Rakoto";
 u.scores = [];
 u.scores.add(15);
 u.scores.add(18);
-write(u.name);
-write(u.scores.length);
+write("{u.name} age={u.age} scores={u.scores.length}");

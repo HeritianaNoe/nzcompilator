@@ -65,7 +65,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             }
 
             checkTypeExists(v->type, v->location);
-            if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const x = expr;
+            if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const x = expr;  or  var x = expr;
                 Type inferred = typeOf(v->initializer.get());
                 if (inferred.kind != TypeKind::Array) v->type = inferred;
             }

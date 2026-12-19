@@ -62,7 +62,8 @@ void Codegen::buildLayout(ClassInfo& ci) {
             ci.fields = b->fields;
         }
     }
-    if (ci.elems.empty()) ci.elems.push_back(ptrTy());   // slot 0 = vtable pointer
+    // Classes need a vtable pointer at index 0. Structs are plain data — no vtable.
+    if (!ci.isStruct && ci.elems.empty()) ci.elems.push_back(ptrTy());   // slot 0 = vtable pointer
 
     for (auto& m : *ci.members) {
         if (m->kind != DeclKind::Field) continue;
@@ -77,6 +78,8 @@ void Codegen::buildLayout(ClassInfo& ci) {
         ci.fields[f->name] = fi;
         ci.ownFieldOrder.push_back(f->name);
     }
+    // Empty struct still needs at least one byte so LLVM accepts the type.
+    if (ci.elems.empty()) ci.elems.push_back(llvm::Type::getInt8Ty(*context_));
     ci.st = llvm::StructType::create(*context_, ci.elems, ci.name);
 }
 

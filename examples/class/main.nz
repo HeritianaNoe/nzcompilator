@@ -1,42 +1,38 @@
-// classTest.nz – class, constructor, fields, methods, extends, abstract
+// class – inheritance, constructor chaining, override, polymorphism
+// (optional `new` is accepted: new Chien(...) == Chien(...))
 
-abstract class Animal {
-    string name;
+class Animal {
+    protected string nom;
 
-    Animal(string name) {
-        this.name = name;
+    Animal(string nom) {
+        this.nom = nom;
     }
 
-    void speak();  // abstract method (signature only)
-
-    string getName() { return this.name; }
-}
-
-class Dog extends Animal {
-    Dog(string name) {
-        Animal(name); 
-    }
-
-    void speak() {
-        write("{name}: Woof!");
+    void manger() {
+        write("{nom} mange.");
     }
 }
 
-class Counter {
-    int value = 0;
+class Chien extends Animal {
+    private string race;
 
-    void inc() {
-        this.value += 1;
+    Chien(string nom, string race) {
+        Animal(nom); // parent constructor
+        this.race = race;
     }
 
-    int get() { return this.value; }
+    public override void manger() {
+        write("{nom} ({race}) mange ses croquettes.");
+    }
+
+    public void aboyer() {
+        write("{nom} aboie.");
+    }
 }
 
-Dog d = Dog('Rex');
-d.speak();
-write(d.getName());
+Chien chien = new Chien("Rex", "Berger");
+chien.manger();  // polymorphism → Rex (Berger) mange ses croquettes.
+chien.aboyer();
 
-Counter c = Counter();
-c.inc();
-c.inc();
-write(c.get());
+Animal a = chien;
+a.manger();      // same override via base reference

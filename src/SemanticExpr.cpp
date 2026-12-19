@@ -396,6 +396,26 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             }
             for (auto& a : n->args) analyzeExpr(a.get());
             if (t && n->typeName == "Future" && !t->declNode) checkFutureConstruct(n);
+            // Struct positional construction: Point(3, 6) maps args to fields in declaration order.
+            if (t && t->kind == SymbolKind::Struct && t->declNode) {
+                auto* sd = static_cast<StructDecl*>(t->declNode);
+                std::vector<FieldDecl*> fields;
+                for (auto& m : sd->members)
+                    if (m->kind == DeclKind::Field) fields.push_back(static_cast<FieldDecl*>(m.get()));
+                if (!n->args.empty() && n->args.size() != fields.size()) {
+                    error(n->location, "Struct '" + n->typeName + "' expects " + std::to_string(fields.size()) +
+                                       " argument" + (fields.size() == 1 ? "" : "s") + " (one per field) but got " +
+                                       std::to_string(n->args.size()) + " (write " + n->typeName + "() or pass all fields)");
+                } else {
+                    for (size_t i = 0; i < n->args.size() && i < fields.size(); ++i) {
+                        Type at = typeOf(n->args[i].get());
+                        Type ft = fields[i]->type;
+                        if (!isAssignable(ft, at))
+                            error(n->args[i]->location, "Cannot initialize field '" + fields[i]->name +
+                                  "' of type " + typeToString(ft) + " with value of type " + typeToString(at));
+                    }
+                }
+            }
             if (t && t->kind == SymbolKind::Class && t->declNode) {
                 auto* cd = static_cast<ClassDecl*>(t->declNode);
                 if (cd->isAbstract && !superCalls_.count(n))
@@ -682,6 +702,10 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 g.typeArgs = n->typeArgs;
                 return g;
             }
+            // Prefer Struct when the type is declared as a struct.
+            Symbol* t = const_cast<SemanticAnalyzer*>(this)->symbols_.resolveType(n->typeName);
+            if (t && t->kind == SymbolKind::Struct)
+                return Type(TypeKind::Struct, n->typeName);
             return Type(TypeKind::Class, n->typeName);
         }
         case ExprKind::Ternary: {
