@@ -67,19 +67,6 @@ void locals() {
     }
 }
 
-void lockDemo() {
-    Lock lk = Lock();
-    lk.lock();
-    try {
-        throw "inside lock";
-    } catch (e) {
-        write("  caught {e}");
-    } finally {
-        lk.unlock();
-        write("  unlocked");
-    }
-}
-
 write("deep recursion with try (depth 5000 > old limit 64): {depth(5000)}");
 write("retInCatch = {retInCatch()}");
 write("finallyWins = {finallyWins()}");
@@ -87,7 +74,6 @@ throwInCatch();
 write("tryFinallyNoCatch(5) = {tryFinallyNoCatch(5)}");
 try { write("{tryFinallyNoCatch(0)}"); } catch (DivisionByZeroException e) { write("  caught {e.getName()}"); }
 locals();
-lockDemo();
 Err.ensure(true, "fine");
 try { Err.ensureRange(9, 0, 5, "range!"); } catch (Exception e) { write("  {e.getMessage()}"); }
 write("uncaught with finally now:");
