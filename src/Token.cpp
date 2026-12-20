@@ -30,6 +30,7 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::KwContinue:    return "continue";
         case TokenType::KwTry:         return "try";
         case TokenType::KwCatch:       return "catch";
+        case TokenType::KwFinally:     return "finally";
         case TokenType::KwThrow:       return "throw";
         case TokenType::KwReturn:      return "return";
         case TokenType::KwImport:      return "import";

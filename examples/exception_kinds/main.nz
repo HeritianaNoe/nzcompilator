@@ -1,0 +1,54 @@
+// exception_kinds/main.nz – catch (Kind e) handles one kind of exception
+//   Kinds raised by the runtime: DivisionByZeroException, ArrayOutOfBoundsException,
+//   NullPointerException, NumberFormatException, FileException, ...
+//   `catch (Exception e)`, `catch (string e)` and `catch (e)` catch everything.
+//   e.getMessage() is the message, e.getName() is the kind.
+
+import nz.exception;
+
+int zero = 0;
+int[] nums = [1, 2, 3];
+
+// 1. the right clause handles it
+try {
+    write("{10 / zero}");
+} catch (DivisionByZeroException e) {
+    write("division: {e.getMessage()} [{e.getName()}]");
+}
+
+// 2. a clause of another kind lets it go to the next try
+try {
+    try {
+        write("{nums[5]}");
+    } catch (DivisionByZeroException e) {
+        write("not this one");
+    }
+} catch (ArrayOutOfBoundsException e) {
+    write("outer got it: {e.getMessage()} [{e.getName()}]");
+}
+
+// 3. the base type catches all
+try {
+    int n = parseInt("12x");
+    write("{n}");
+} catch (Exception e) {
+    write("any: {e.getName()}");
+}
+
+// 4. a plain `throw "text"` is an Exception; Err.failKind throws a named kind
+try {
+    Err.failKind("ValidationException", "age must be >= 0");
+} catch (ValidationException e) {
+    write("{e.getName()}: {e.getMessage()}");
+}
+
+// 5. `throw "text"` is a plain Exception: a clause for another kind does not catch it
+try {
+    try {
+        throw "just a string";
+    } catch (ArrayOutOfBoundsException e) {
+        write("never printed");
+    }
+} catch (Exception e) {
+    write("passed through: {e.getMessage()} [{e.getName()}]");
+}

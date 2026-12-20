@@ -123,8 +123,8 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
     auto* condBB  = llvm::BasicBlock::Create(*context_, "do.cond", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "do.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB, tryDepth_});
-    breakStack_.push_back({afterBB, tryDepth_});
+    loopStack_.push_back({condBB, afterBB, tryDepth()});
+    breakStack_.push_back({afterBB, tryDepth()});
 
     builder_->CreateBr(bodyBB);
     builder_->SetInsertPoint(bodyBB);
@@ -144,7 +144,7 @@ void Codegen::genDoWhile(DoWhileStmt* w) {
 void Codegen::genSwitch(SwitchStmt* sw) {
     llvm::Value* cond = genExpr(sw->condition.get());
     auto* endBB = llvm::BasicBlock::Create(*context_, "switch.end", currentFn_);
-    breakStack_.push_back({endBB, tryDepth_});
+    breakStack_.push_back({endBB, tryDepth()});
 
     std::vector<llvm::BasicBlock*> bodies;
     int defaultIdx = -1;
@@ -211,8 +211,8 @@ void Codegen::genWhile(WhileStmt* w) {
     auto* bodyBB  = llvm::BasicBlock::Create(*context_, "while.body", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "while.after", currentFn_);
 
-    loopStack_.push_back({condBB, afterBB, tryDepth_});
-    breakStack_.push_back({afterBB, tryDepth_});
+    loopStack_.push_back({condBB, afterBB, tryDepth()});
+    breakStack_.push_back({afterBB, tryDepth()});
 
     builder_->CreateBr(condBB);
 
@@ -240,8 +240,8 @@ void Codegen::genFor(ForStmt* f) {
     auto* incrBB  = llvm::BasicBlock::Create(*context_, "for.incr", currentFn_);
     auto* afterBB = llvm::BasicBlock::Create(*context_, "for.after", currentFn_);
 
-    loopStack_.push_back({incrBB, afterBB, tryDepth_});
-    breakStack_.push_back({afterBB, tryDepth_});
+    loopStack_.push_back({incrBB, afterBB, tryDepth()});
+    breakStack_.push_back({afterBB, tryDepth()});
 
     builder_->CreateBr(condBB);
 
@@ -273,15 +273,29 @@ void Codegen::genFor(ForStmt* f) {
     breakStack_.pop_back();
 }
 
-void Codegen::emitTryEnds(int count) {
-    for (int i = 0; i < count; ++i)
+// Leaves every try frame above `targetDepth` (innermost first): pops the runtime frame and inlines the
+// finally body of the statements that have one. The finally body is generated with the frame stack cut
+// back to the statement that owns it, so a return / break inside a finally does not run it twice.
+void Codegen::unwindTryTo(int targetDepth) {
+    for (int i = tryDepth() - 1; i >= targetDepth; --i) {
         builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+        Stmt* fin = tryStack_[static_cast<size_t>(i)];
+        if (!fin) continue;
+        std::vector<Stmt*> saved(tryStack_.begin() + i, tryStack_.end());
+        tryStack_.resize(static_cast<size_t>(i));
+        genStmt(fin);
+        tryStack_.insert(tryStack_.end(), saved.begin(), saved.end());
+        if (builder_->GetInsertBlock()->getTerminator()) {
+            // the finally body itself returned / threw / jumped: what follows is unreachable
+            builder_->SetInsertPoint(llvm::BasicBlock::Create(*context_, "finally.dead", currentFn_));
+        }
+    }
 }
 
 void Codegen::genReturn(ReturnStmt* r) {
     llvm::Type* retTy = currentFn_->getReturnType();
     llvm::Value* v = r->value ? genExpr(r->value.get()) : nullptr;
-    emitTryEnds(tryDepth_);
+    unwindTryTo(0);
     if (currentFn_->getName() == "main") {
         // C main always returns i32: `return;` at the top level of main.nz ends the program with code 0
         // (another code: exit(code)). Running threads are waited for first.
@@ -299,24 +313,18 @@ void Codegen::genReturn(ReturnStmt* r) {
 
 void Codegen::genBreak(BreakStmt* /*b*/) {
     if (breakStack_.empty()) return;
-    emitTryEnds(tryDepth_ - breakStack_.back().tryDepth);
+    unwindTryTo(breakStack_.back().tryDepth);
     builder_->CreateBr(breakStack_.back().breakBB);
 }
 
 void Codegen::genContinue(ContinueStmt* /*c*/) {
     if (loopStack_.empty()) return;
-    emitTryEnds(tryDepth_ - loopStack_.back().tryDepth);
+    unwindTryTo(loopStack_.back().tryDepth);
     builder_->CreateBr(loopStack_.back().continueBB);
 }
 
-void Codegen::genTry(TryStmt* t) {
-    auto* tryBB   = llvm::BasicBlock::Create(*context_, "try.body", currentFn_);
-    auto* catchBB = llvm::BasicBlock::Create(*context_, "try.catch", currentFn_);
-    auto* afterBB = llvm::BasicBlock::Create(*context_, "try.after", currentFn_);
-
-    llvm::Function* endFn = module_->getFunction("nz_try_end");
-    llvm::Function* msgFn = module_->getFunction("nz_caught_message");
-
+// Pushes a runtime try frame and runs setjmp: 0 -> bodyBB, non-zero (an exception was thrown) -> catchBB.
+void Codegen::emitTryEnter(llvm::BasicBlock* bodyBB, llvm::BasicBlock* catchBB) {
     const std::string triple = targetTriple_.empty() ? llvm::sys::getDefaultTargetTriple() : targetTriple_;
     const bool windows = llvm::Triple(triple).isOSWindows();
     std::vector<llvm::Type*> params{ptrTy()};
@@ -333,29 +341,108 @@ void Codegen::genTry(TryStmt* t) {
     llvm::CallInst* code = builder_->CreateCall(setjmpFn, args, "trycode");
     code->addFnAttr(llvm::Attribute::ReturnsTwice);
     llvm::Value* isTry = builder_->CreateICmpEQ(code, llvm::ConstantInt::get(intTy(), 0), "istry");
-    builder_->CreateCondBr(isTry, tryBB, catchBB);
+    builder_->CreateCondBr(isTry, bodyBB, catchBB);
+}
+
+// try { body } catch (Kind e) { handler }   -- the part of a try statement without its finally.
+// Falls through to coreAfterBB (left as the insertion point) when the body or the handler ends normally.
+void Codegen::genTryCatch(TryStmt* t, llvm::BasicBlock* coreAfterBB) {
+    auto* tryBB   = llvm::BasicBlock::Create(*context_, "try.body", currentFn_);
+    auto* catchBB = llvm::BasicBlock::Create(*context_, "try.catch", currentFn_);
+    emitTryEnter(tryBB, catchBB);
 
     builder_->SetInsertPoint(tryBB);
-    ++tryDepth_;
+    tryStack_.push_back(nullptr);
     genStmt(t->body.get());
-    --tryDepth_;
+    tryStack_.pop_back();
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        builder_->CreateCall(endFn, {});
-        builder_->CreateBr(afterBB);
+        builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+        builder_->CreateBr(coreAfterBB);
     }
 
     builder_->SetInsertPoint(catchBB);
-    llvm::Value* msg = builder_->CreateCall(msgFn, {}, "exmsg");
-    llvm::AllocaInst* slot = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName);
+    llvm::Value* msg  = builder_->CreateCall(module_->getFunction("nz_caught_message"), {}, "exmsg");
+    llvm::Value* kind = builder_->CreateCall(module_->getFunction("nz_caught_kind"), {}, "exkind");
+    llvm::AllocaInst* slot     = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName);
+    llvm::AllocaInst* kindSlot = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName + "$kind");
     builder_->CreateStore(msg, slot);
+    builder_->CreateStore(kind, kindSlot);
+    // the frame is popped before the handler runs: an exception thrown inside the handler goes outward
+    builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+    if (!t->catchKind.empty()) {
+        // catch (SomeException e): any other kind keeps travelling to the next enclosing try
+        llvm::Value* matches = builder_->CreateCall(module_->getFunction("nz_exception_matches"),
+                                                    {kind, getOrCreateString(t->catchKind)}, "exmatch");
+        auto* handleBB  = llvm::BasicBlock::Create(*context_, "catch.handle", currentFn_);
+        auto* rethrowBB = llvm::BasicBlock::Create(*context_, "catch.rethrow", currentFn_);
+        builder_->CreateCondBr(matches, handleBB, rethrowBB);
+        builder_->SetInsertPoint(rethrowBB);
+        builder_->CreateCall(module_->getFunction("nz_throw_kind"), {kind, msg});
+        builder_->CreateUnreachable();
+        builder_->SetInsertPoint(handleBB);
+    }
     namedValues_[t->catchName] = slot;
+    namedValues_[t->catchName + "$kind"] = kindSlot;
     localTypes_[t->catchName] = Type(TypeKind::String);
-    builder_->CreateCall(endFn, {});
     genStmt(t->catchBody.get());
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        builder_->CreateBr(afterBB);
+        builder_->CreateBr(coreAfterBB);
+    }
+    builder_->SetInsertPoint(coreAfterBB);
+}
+
+// try { ... } [catch (Kind e) { ... }] [finally { ... }]
+//
+// With a finally clause an extra runtime frame guards the whole statement. The finally body is
+// generated once per way out: normal end, uncaught exception (then the exception is thrown again),
+// and every return / break / continue that crosses the statement (see unwindTryTo).
+void Codegen::genTry(TryStmt* t) {
+    auto* afterBB = llvm::BasicBlock::Create(*context_, "try.after", currentFn_);
+    Stmt* fin = t->finallyBody.get();
+
+    llvm::BasicBlock* finCatchBB = nullptr;
+    if (fin) {
+        auto* finBodyBB = llvm::BasicBlock::Create(*context_, "finally.body", currentFn_);
+        finCatchBB = llvm::BasicBlock::Create(*context_, "finally.catch", currentFn_);
+        emitTryEnter(finBodyBB, finCatchBB);
+        builder_->SetInsertPoint(finBodyBB);
+        tryStack_.push_back(fin);
     }
 
+    if (t->catchBody) {
+        auto* coreAfterBB = llvm::BasicBlock::Create(*context_, "try.core.after", currentFn_);
+        genTryCatch(t, coreAfterBB);
+    } else {
+        genStmt(t->body.get());
+    }
+
+    if (!fin) {
+        if (!builder_->GetInsertBlock()->getTerminator()) builder_->CreateBr(afterBB);
+        builder_->SetInsertPoint(afterBB);
+        return;
+    }
+
+    tryStack_.pop_back();
+    if (!builder_->GetInsertBlock()->getTerminator()) {
+        builder_->CreateCall(module_->getFunction("nz_try_end"), {});     // normal end: pop the finally frame
+        genStmt(fin);
+        if (!builder_->GetInsertBlock()->getTerminator()) builder_->CreateBr(afterBB);
+    }
+
+    // an exception that nobody caught: run the finally body, then throw it again
+    builder_->SetInsertPoint(finCatchBB);
+    llvm::AllocaInst* msgSlot  = createEntryBlockAlloca(currentFn_, i8PtrTy(), "finally.msg");
+    llvm::AllocaInst* kindSlot = createEntryBlockAlloca(currentFn_, i8PtrTy(), "finally.kind");
+    builder_->CreateStore(builder_->CreateCall(module_->getFunction("nz_caught_message"), {}, "pendmsg"), msgSlot);
+    builder_->CreateStore(builder_->CreateCall(module_->getFunction("nz_caught_kind"), {}, "pendkind"), kindSlot);
+    builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+    genStmt(fin);
+    if (!builder_->GetInsertBlock()->getTerminator()) {
+        llvm::Value* m = builder_->CreateLoad(i8PtrTy(), msgSlot);
+        llvm::Value* k = builder_->CreateLoad(i8PtrTy(), kindSlot);
+        builder_->CreateCall(module_->getFunction("nz_throw_kind"), {k, m});
+        builder_->CreateUnreachable();
+    }
     builder_->SetInsertPoint(afterBB);
 }
 

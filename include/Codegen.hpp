@@ -124,8 +124,14 @@ private:
     };
     std::vector<BreakCtx> breakStack_;
 
-    // Nested try depth in the current function (for cleanup on return)
-    int tryDepth_ = 0;
+    // Active try frames of the current function, innermost last. Each entry is the finally body of
+    // the try statement that owns the frame, or null for a frame without finally. return / break /
+    // continue leave through unwindTryTo(), which pops the frames and runs the finally bodies.
+    std::vector<Stmt*> tryStack_;
+    int tryDepth() const { return static_cast<int>(tryStack_.size()); }
+    void unwindTryTo(int targetDepth);
+    void emitTryEnter(llvm::BasicBlock* bodyBB, llvm::BasicBlock* catchBB);
+    void genTryCatch(TryStmt* t, llvm::BasicBlock* coreAfterBB);
 
     // Class model helpers
     ClassInfo* findClass(const std::string& name);
@@ -226,7 +232,6 @@ private:
     FieldDecl* staticConst(MemberExpr* m);
     int builtinBase(MemberExpr* m);   // Base.Bin / Oct / Dec / Hex, 0 if not one
     bool failed_ = false;             // an error was reported during generation
-    void emitTryEnds(int count);
     void genReturn(ReturnStmt* r);
     void genBreak(BreakStmt* b);
     void genContinue(ContinueStmt* c);

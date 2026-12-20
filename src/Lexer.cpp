@@ -32,6 +32,7 @@ const std::unordered_map<std::string_view, TokenType> Lexer::keywords_ = {
     {"continue", TokenType::KwContinue},
     {"try", TokenType::KwTry},
     {"catch", TokenType::KwCatch},
+    {"finally", TokenType::KwFinally},
     {"throw", TokenType::KwThrow},
     {"return", TokenType::KwReturn},
     {"import", TokenType::KwImport},

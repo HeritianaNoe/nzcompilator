@@ -162,6 +162,23 @@ int main() {
         expect(parseFails("else { write(1); }"), "M12 stray else at top level");
     }
 
+    // X: exceptions - typed catch and finally
+    {
+        expect(errorsMatching("try { throw \"x\"; } finally { write(1); }", "") == 0,
+               "X1 try / finally without catch is valid");
+        expect(errorsMatching("try { write(1); } catch (DivisionByZeroException e) { write(e.getMessage()); } finally { write(2); }", "") == 0,
+               "X2 catch (Kind e) + finally, e.getMessage() is a string");
+        expect(errorsMatching("try { write(1); } catch (Exception e) { write(e.getName()); }", "") == 0,
+               "X3 catch (Exception e) with e.getName()");
+        expect(parseFails("try { write(1); }") || errorsMatching("try { write(1); }", "needs a 'catch' or a 'finally'") == 1,
+               "X4 try needs a catch or a finally");
+        expect(parseFails("finally { write(1); }"), "X5 stray finally is a syntax error");
+        expect(errorsMatching("int f() { try { return 1; } finally { write(1); } }", "") == 0,
+               "X6 try { return } finally { } counts as returning");
+        expect(errorsMatching("try { write(1); } catch (Foo e) { write(1); }", "") >= 1,
+               "X7 an unknown, non-exception type in catch is still an error");
+    }
+
     if (g_fail) { std::cout << g_fail << " audit test(s) failed\n"; return 1; }
     std::cout << "audit tests passed\n";
     return 0;

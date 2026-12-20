@@ -156,6 +156,10 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
     declare("nz_throw", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_caught_message", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_caught_kind", llvm::FunctionType::get(i8p, {}, false));
+    declare("nz_throw_kind", llvm::FunctionType::get(voidT, {i8p, i8p}, false));
+    declare("nz_exception_matches", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false))
+        ->addRetAttr(llvm::Attribute::ZExt);
 
     // Path extensions for nz.io
     declare("nz_path_normalize", llvm::FunctionType::get(i8p, {i8p}, false));

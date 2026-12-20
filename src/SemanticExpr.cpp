@@ -647,6 +647,9 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                         return makeBuiltin(TypeKind::Void);
                     }
                 }
+                if (ot.kind == TypeKind::String && c->args.empty() &&
+                    (m->member == "getMessage" || m->member == "getName"))      // catch variable of an exception
+                    return makeBuiltin(TypeKind::String);
                 if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);

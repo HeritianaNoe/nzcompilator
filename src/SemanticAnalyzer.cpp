@@ -192,7 +192,8 @@ bool SemanticAnalyzer::alwaysReturns(const Stmt* s) const {
             return alwaysReturns(static_cast<const DoWhileStmt*>(s)->body.get());
         case StmtKind::Try: {
             auto* t = static_cast<const TryStmt*>(s);
-            return alwaysReturns(t->body.get()) && alwaysReturns(t->catchBody.get());
+            if (alwaysReturns(t->finallyBody.get())) return true;      // a finally that returns / throws ends every path
+            return alwaysReturns(t->body.get()) && (!t->catchBody || alwaysReturns(t->catchBody.get()));
         }
         case StmtKind::Switch: {
             auto* sw = static_cast<const SwitchStmt*>(s);
@@ -476,7 +477,7 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
         const std::pair<const char*, TypeKind> natives[] = {
             {"toString", TypeKind::String}, {"nzFileWrite", TypeKind::Void},
             {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
-            {"nzNow", TypeKind::Unknown},
+            {"nzNow", TypeKind::Unknown}, {"nzThrow", TypeKind::Void},
             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
             {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
             // Path (nz.io)

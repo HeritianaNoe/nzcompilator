@@ -442,22 +442,21 @@ antlrcpp::Any NZAstBuilder::visitTryStatement(NZParser::TryStatementContext* c) 
     auto* t = c->tryStmt();
     Token loc = tokenOf(t->KW_TRY()->getSymbol());
     StmtPtr body = takeStmt(t->block(0));
+    // blocks, in source order: try body, then the catch body (if any), then the finally body (if any)
     Type catchTy;
-    if (t->type()) catchTy = buildType(t->type());
-    else { catchTy.kind = TypeKind::String; catchTy.name = "string"; }
-    std::string catchName = t->IDENTIFIER()->getText();
-    StmtPtr catchBody = takeStmt(t->block(1));
-    // finally is accepted by the grammar; AST currently has no dedicated field —
-    // fold into catch body as a sequential block when present (future extension).
-    if (t->block().size() > 2) {
-        auto finallyBlock = takeStmt(t->block(2));
-        auto combined = std::make_unique<BlockStmt>(loc);
-        combined->statements.push_back(std::move(catchBody));
-        combined->statements.push_back(std::move(finallyBlock));
-        catchBody = std::move(combined);
+    catchTy.kind = TypeKind::String; catchTy.name = "string";
+    std::string catchName;
+    StmtPtr catchBody;
+    StmtPtr finallyBody;
+    size_t next = 1;
+    if (t->KW_CATCH()) {
+        if (t->type()) catchTy = buildType(t->type());
+        catchName = t->IDENTIFIER()->getText();
+        catchBody = takeStmt(t->block(next++));
     }
+    if (t->KW_FINALLY()) finallyBody = takeStmt(t->block(next++));
     return static_cast<Stmt*>(new TryStmt(loc, std::move(body), std::move(catchTy),
-                                          std::move(catchName), std::move(catchBody)));
+                                          std::move(catchName), std::move(catchBody), std::move(finallyBody)));
 }
 
 antlrcpp::Any NZAstBuilder::visitThrowStatement(NZParser::ThrowStatementContext* c) {

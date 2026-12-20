@@ -63,7 +63,7 @@ forInit: KW_CONST? type IDENTIFIER (ASSIGN expression)? | expression;
 switchStmt: KW_SWITCH LPAREN expression RPAREN LBRACE switchArm* RBRACE;
 switchArm: (KW_CASE expression | KW_DEFAULT) COLON statement*;
 returnStmt: KW_RETURN expression? SEMICOLON;
-tryStmt: KW_TRY block KW_CATCH LPAREN type? IDENTIFIER RPAREN block (KW_FINALLY block)?;
+tryStmt: KW_TRY block (KW_CATCH LPAREN type? IDENTIFIER RPAREN block)? (KW_FINALLY block)?;
 throwStmt: KW_THROW expression SEMICOLON;
 
 expression: assignmentExpr;

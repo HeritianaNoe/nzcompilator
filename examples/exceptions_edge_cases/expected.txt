@@ -1,0 +1,20 @@
+deep recursion with try (depth 5000 > old limit 64): 5000
+  in catch
+  finally after return-in-catch
+retInCatch = 7
+finallyWins = 2
+  catch first
+  inner finally
+  outer catch second
+  cleanup x=5
+tryFinallyNoCatch(5) = 20
+  cleanup x=0
+  caught DivisionByZeroException
+  fin L0
+  body 1
+  fin L10
+  caught inside lock
+  unlocked
+  range!
+uncaught with finally now:
+  finally before crash

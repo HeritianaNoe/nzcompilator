@@ -321,6 +321,8 @@ DeclPtr Parser::parseDeclaration() {
         error(current_, "'case' is only allowed inside a switch statement");
     if (check(TokenType::KwCatch))
         error(current_, "'catch' without a matching 'try' block");
+    if (check(TokenType::KwFinally))
+        error(current_, "'finally' without a matching 'try' block");
     checkForeignKeyword(current_);
     if (match(TokenType::KwImport)) {
         return parseImport();
@@ -675,7 +677,7 @@ bool Parser::isTopLevelStatementStart() {
         case TokenType::KwStatic: case TokenType::KwConst: case TokenType::KwVoid:
             return false;
         // stray tokens: parseDeclaration reports the proper error
-        case TokenType::KwElse: case TokenType::KwCase: case TokenType::KwCatch:
+        case TokenType::KwElse: case TokenType::KwCase: case TokenType::KwCatch: case TokenType::KwFinally:
         case TokenType::RBrace: case TokenType::RParen: case TokenType::RBracket:
         case TokenType::Semicolon: case TokenType::Eof:
             return false;
@@ -697,6 +699,8 @@ StmtPtr Parser::parseStatement() {
         error(current_, "'case' is only allowed inside a switch statement");
     if (check(TokenType::KwCatch))
         error(current_, "'catch' without a matching 'try' block");
+    if (check(TokenType::KwFinally))
+        error(current_, "'finally' without a matching 'try' block");
     if (check(TokenType::Semicolon))
         error(current_, "Unexpected ';': empty statement (for an empty body write {})");
     if (check(TokenType::RParen) || check(TokenType::RBracket))
@@ -993,23 +997,31 @@ StmtPtr Parser::parseReturn() {
 StmtPtr Parser::parseTry() {
     Token tryTok = previous_;
     auto body = parseBlock();
-    consume(TokenType::KwCatch, "Expected 'catch' after try block");
-    consume(TokenType::LParen, "Expected '(' after catch");
-    // catch (string name)  or  catch (name)  → string by default
     Type catchType(TypeKind::String);
-    if (isTypeKeyword(current_.type) ||
-        (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0])))) {
-        // might be type then name
-        Token next = lexer_.peekToken();
-        if (next.type == TokenType::Ident) {
-            catchType = parseType();
+    std::string catchName;
+    StmtPtr catchBody;
+    StmtPtr finallyBody;
+    if (match(TokenType::KwCatch)) {
+        consume(TokenType::LParen, "Expected '(' after catch");
+        // catch (Kind name)  /  catch (string name)  or  catch (name)  → string (any exception) by default
+        if (isTypeKeyword(current_.type) ||
+            (check(TokenType::Ident) && std::isupper(static_cast<unsigned char>(current_.lexeme[0])))) {
+            // might be type then name
+            Token next = lexer_.peekToken();
+            if (next.type == TokenType::Ident) {
+                catchType = parseType();
+            }
         }
+        Token nameTok = consume(TokenType::Ident, "Expected catch variable name");
+        catchName = nameTok.lexeme;
+        consume(TokenType::RParen, "Expected ')' after catch parameter");
+        catchBody = parseBlock();
     }
-    Token nameTok = consume(TokenType::Ident, "Expected catch variable name");
-    consume(TokenType::RParen, "Expected ')' after catch parameter");
-    auto catchBody = parseBlock();
+    if (match(TokenType::KwFinally)) finallyBody = parseBlock();
+    if (!catchBody && !finallyBody)
+        error(previous_, "Expected 'catch' or 'finally' after try block");
     return std::make_unique<TryStmt>(tryTok, std::move(body), std::move(catchType),
-                                     nameTok.lexeme, std::move(catchBody));
+                                     std::move(catchName), std::move(catchBody), std::move(finallyBody));
 }
 
 StmtPtr Parser::parseThrow() {

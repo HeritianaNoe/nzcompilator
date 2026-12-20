@@ -262,15 +262,24 @@ struct ContinueStmt : Stmt {
     explicit ContinueStmt(Token loc) : Stmt(StmtKind::Continue, std::move(loc)) {}
 };
 
-// try { body } catch (Type? name) { catchBody }
+// try { body } catch (Kind? name) { catchBody } finally { finallyBody }
+//   * the catch clause and the finally clause are each optional, but at least one is required
+//   * catchKind: exception class handled by the catch ("" = every exception: `string` / untyped /
+//     `Exception`); set by the semantic pass, the catch variable is then a string (the message)
+//     with the extra members getMessage() / getName()
+//   * finallyBody runs on every way out of the statement: normal end, catch end, an exception
+//     that is not caught, and return / break / continue
 struct TryStmt : Stmt {
     StmtPtr body;
     Type catchType;                 // default: string
-    std::string catchName;
-    StmtPtr catchBody;
-    TryStmt(Token loc, StmtPtr b, Type ct, std::string cn, StmtPtr cb)
+    std::string catchName;          // empty when there is no catch clause
+    StmtPtr catchBody;              // null when there is no catch clause
+    StmtPtr finallyBody;            // null when there is no finally clause
+    std::string catchKind;
+    TryStmt(Token loc, StmtPtr b, Type ct, std::string cn, StmtPtr cb, StmtPtr fb = nullptr)
         : Stmt(StmtKind::Try, std::move(loc)), body(std::move(b)),
-          catchType(std::move(ct)), catchName(std::move(cn)), catchBody(std::move(cb)) {}
+          catchType(std::move(ct)), catchName(std::move(cn)), catchBody(std::move(cb)),
+          finallyBody(std::move(fb)) {}
 };
 
 struct ThrowStmt : Stmt {

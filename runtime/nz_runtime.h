@@ -161,11 +161,17 @@ int32_t     nz_http_connect(const char* host, int32_t port, int32_t timeoutMs);
 char*       nz_http_recv_all(int32_t connFd, int32_t maxBytes);
 char*       nz_http_dechunk(const char* body);
 
-/* ---- Exceptions (setjmp / longjmp) ---- */
+/* ---- Exceptions (setjmp / longjmp) ----
+ * Each exception has a kind (class name) and a message. nz_throw deduces the kind from
+ * the message ("XxxException: text", "division by zero", ...); nz_throw_kind sets it.
+ * nz_exception_matches implements `catch (Kind e)`; `string`, "" and "Exception" catch all. */
 void*       nz_try_push(void);
 void        nz_try_end(void);
 void        nz_throw(const char* msg);
 const char* nz_caught_message(void);
+const char* nz_caught_kind(void);
+void        nz_throw_kind(const char* kind, const char* msg);
+bool        nz_exception_matches(const char* kind, const char* catchKind);
 
 /* ---- Pseudo-random (LCG) ---- */
 void     nz_rand_seed(int32_t seed);
@@ -179,11 +185,6 @@ typedef struct {
     int32_t       method_count;
     NzMethodPtr*  methods;
 } NzVTable;
-
-#ifdef __cplusplus
-}
-#endif
-#endif
 
 /* ---- Additional string methods ---- */
 bool        nz_str_contains(const char* s, const char* needle);
@@ -208,3 +209,8 @@ char*       nz_regex_replace(NzRegex* re, const char* text, const char* replacem
 char*       nz_dt_format(int32_t y, int32_t m, int32_t d, int32_t h, int32_t mi, int32_t s, const char* fmt);
 int32_t*    nz_dt_parse(const char* text, const char* fmt); /* returns 6 ints or null */
 int32_t     nz_tz_offset_minutes(void); /* local offset from UTC */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

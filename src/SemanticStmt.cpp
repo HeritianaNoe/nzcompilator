@@ -188,20 +188,42 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
         }
         case StmtKind::Try: {
             auto* t = static_cast<TryStmt*>(stmt);
+            if (!t->catchBody && !t->finallyBody)
+                error(t->location, "'try' needs a 'catch' or a 'finally' clause");
             analyzeStmt(t->body.get());
-            symbols_.pushScope();
-            if (t->catchType.kind == TypeKind::Unknown ||
-                (t->catchType.kind == TypeKind::Class && t->catchType.name.empty())) {
-                t->catchType = makeBuiltin(TypeKind::String);
+            if (t->catchBody) {
+                symbols_.pushScope();
+                if (t->catchType.kind == TypeKind::Unknown ||
+                    (t->catchType.kind == TypeKind::Class && t->catchType.name.empty())) {
+                    t->catchType = makeBuiltin(TypeKind::String);
+                }
+                // catch (SomeException e): an exception kind (class name). The variable holds the message
+                // (a string); e.getMessage() returns it and e.getName() returns the kind.
+                // `string`, an untyped catch and `Exception` catch everything.
+                t->catchKind.clear();
+                if (t->catchType.kind == TypeKind::Class && !symbols_.resolveType(t->catchType.name)) {
+                    const std::string& kn = t->catchType.name;
+                    static const char* const kBuiltinKinds[] = {
+                        "Exception", "NullPointerException", "ArrayOutOfBoundsException", "DivisionByZeroException",
+                        "ConstModificationException", "NumberFormatException", "NoSuchElementException",
+                        "IOException", "FileException", "InputException", "ThreadException", "LockException"};
+                    bool known = kn.size() > 9 && kn.compare(kn.size() - 9, 9, "Exception") == 0;
+                    for (const char* b : kBuiltinKinds) if (kn == b) known = true;
+                    if (known) {
+                        t->catchKind = (kn == "Exception") ? "" : kn;
+                        t->catchType = makeBuiltin(TypeKind::String);
+                    }
+                }
+                checkTypeExists(t->catchType, t->location);
+                Symbol catchSym(SymbolKind::Variable, t->catchName, t->catchType, t->location);
+                catchSym.initialized = true;
+                if (!symbols_.define(t->catchName, catchSym)) {
+                    error(t->location, "Redeclaration of catch variable '" + t->catchName + "'");
+                }
+                analyzeStmt(t->catchBody.get());
+                symbols_.popScope();
             }
-            checkTypeExists(t->catchType, t->location);
-            Symbol catchSym(SymbolKind::Variable, t->catchName, t->catchType, t->location);
-            catchSym.initialized = true;
-            if (!symbols_.define(t->catchName, catchSym)) {
-                error(t->location, "Redeclaration of catch variable '" + t->catchName + "'");
-            }
-            analyzeStmt(t->catchBody.get());
-            symbols_.popScope();
+            if (t->finallyBody) analyzeStmt(t->finallyBody.get());
             break;
         }
         case StmtKind::Throw: {

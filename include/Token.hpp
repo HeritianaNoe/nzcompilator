@@ -10,7 +10,7 @@ enum class TokenType {
     KwClass, KwExtends, KwInterface, KwAbstract, KwImplements, KwOverride,
     KwStatic, KwStruct, KwEnum, KwIf, KwElse, KwSwitch, KwCase, KwFor, KwWhile, KwDo,
     KwBreak, KwContinue,
-    KwTry, KwCatch, KwThrow,
+    KwTry, KwCatch, KwFinally, KwThrow,
     KwReturn, KwImport, KwPackage, KwThis, KwTrue, KwFalse, KwNull,
     KwPublic, KwPrivate, KwProtected,
 

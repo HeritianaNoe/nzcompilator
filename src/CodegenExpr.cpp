@@ -83,7 +83,8 @@ Type Codegen::typeOf(Expr* e) {
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
                 if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
-                    m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString")
+                    m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString" ||
+                    m->member == "getMessage" || m->member == "getName")
                     return Type(TypeKind::String);
                 return Type();
             }
@@ -937,6 +938,11 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (id->name == "nzArgs" && c->args.empty())
             return rt("nz_args", {});
 
+        // Throw an exception of a given kind (nz.exception: Err.failKind)
+        if (id->name == "nzThrow" && c->args.size() == 2)
+            return rt("nz_throw_kind", {coerceValue(genExpr(c->args[0].get()), i8PtrTy()),
+                                        coerceValue(genExpr(c->args[1].get()), i8PtrTy())});
+
         // Exit (nz.system)
         if (id->name == "nzExit" && c->args.size() == 1)
             return rt("nz_exit", {coerceValue(genExpr(c->args[0].get()), intTy())});
@@ -1176,6 +1182,17 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             auto iarg = [&](size_t i) {
                 return coerceValue(genExpr(c->args[i].get()), intTy());
             };
+            // catch variable of an exception: e.getMessage() / e.getName() (the exception kind)
+            if (method == "getMessage" && c->args.empty())
+                return obj;
+            if (method == "getName" && c->args.empty()) {
+                if (mem->object->kind == ExprKind::Ident) {
+                    auto kit = namedValues_.find(static_cast<IdentExpr*>(mem->object.get())->name + "$kind");
+                    if (kit != namedValues_.end())
+                        return builder_->CreateLoad(i8PtrTy(), kit->second, "exname");
+                }
+                return getOrCreateString("Exception");
+            }
             if (method == "startsWith" && c->args.size() >= 1)
                 return builder_->CreateCall(module_->getFunction("nz_str_starts_with"), {obj, sarg(0)}, "sw");
             if (method == "endsWith" && c->args.size() >= 1)

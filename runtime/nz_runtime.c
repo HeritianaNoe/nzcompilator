@@ -304,43 +304,89 @@ char* nz_read_line(void) {
 
 /* ================================================================
  * Exceptions – setjmp / longjmp stack
+ *
+ * Every exception carries a KIND (its class name: "Exception",
+ * "DivisionByZeroException", ...) and a message. A catch clause with a type
+ * only handles the kinds it matches (see nz_exception_matches); other kinds
+ * keep travelling to the next enclosing try. The frame stack is made of
+ * fixed-size chunks that are never moved (a jmp_buf must not be copied), so
+ * the nesting depth is no longer limited to 64.
  * ================================================================ */
 #include <setjmp.h>
 
-#define NZ_MAX_TRY 64
+#define NZ_TRY_CHUNK      64
+#define NZ_TRY_MAX_CHUNKS 1024            /* 65536 nested try blocks per thread */
 
 typedef struct {
     jmp_buf buf;
     char*   message;
+    char*   kind;
 } NzTryFrame;
 
-static NZ_TLS NzTryFrame nz_try_stack[NZ_MAX_TRY];   /* one stack per thread */
-static NZ_TLS int        nz_try_sp = 0;
+static NZ_TLS NzTryFrame* nz_try_chunks[NZ_TRY_MAX_CHUNKS];   /* one stack per thread */
+static NZ_TLS int         nz_try_sp = 0;
+
+static NzTryFrame* nz_try_frame_at(int i) {
+    int c = i / NZ_TRY_CHUNK;
+    if (!nz_try_chunks[c]) {
+        nz_try_chunks[c] = (NzTryFrame*)calloc(NZ_TRY_CHUNK, sizeof(NzTryFrame));
+        if (!nz_try_chunks[c]) {
+            fprintf(stderr, "nz: out of memory (try stack)\n");
+            abort();
+        }
+    }
+    return &nz_try_chunks[c][i % NZ_TRY_CHUNK];
+}
 
 /* setjmp() must be called by the function that owns the try block (the generated
  * code), never by a helper that returns: this only hands out the jmp_buf. */
 void* nz_try_push(void) {
-    if (nz_try_sp >= NZ_MAX_TRY) {
-        fprintf(stderr, "nz: try nesting limit exceeded\n");
+    if (nz_try_sp >= NZ_TRY_CHUNK * NZ_TRY_MAX_CHUNKS) {
+        fprintf(stderr, "nz: try nesting limit exceeded (%d)\n", NZ_TRY_CHUNK * NZ_TRY_MAX_CHUNKS);
         abort();
     }
-    NzTryFrame* f = &nz_try_stack[nz_try_sp++];
+    NzTryFrame* f = nz_try_frame_at(nz_try_sp++);
     f->message = NULL;
+    f->kind = NULL;
     return &f->buf;
 }
 
-/* The message is not freed: the catch variable still points to it. */
+/* The message / kind are not freed: the catch variable still points to them. */
 void nz_try_end(void) {
     if (nz_try_sp > 0) --nz_try_sp;
 }
 
-void nz_throw(const char* msg) {
+/* Kind of a runtime-generated message: "XxxException: text" -> Xxx...Exception,
+ * plus the historical unprefixed messages of the array / arithmetic runtime. */
+static const char* nz_kind_of_message(const char* msg, char* buf, size_t cap) {
+    if (!msg) return "Exception";
+    const char* colon = strchr(msg, ':');
+    if (colon && colon > msg && (size_t)(colon - msg) < cap) {
+        size_t n = (size_t)(colon - msg);
+        int ok = (n > 9 && strncmp(colon - 9, "Exception", 9) == 0);
+        for (size_t i = 0; ok && i < n; ++i) {
+            char ch = msg[i];
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))) ok = 0;
+        }
+        if (ok) { memcpy(buf, msg, n); buf[n] = '\0'; return buf; }
+    }
+    if (strcmp(msg, "division by zero") == 0) return "DivisionByZeroException";
+    if (strcmp(msg, "array index out of bounds") == 0) return "ArrayOutOfBoundsException";
+    if (strcmp(msg, "array value not found") == 0) return "NoSuchElementException";
+    return "Exception";
+}
+
+/* Throw an exception of the given kind (NULL or "" = deduced from the message). */
+void nz_throw_kind(const char* kind, const char* msg) {
+    char kbuf[96];
+    if (!kind || !*kind) kind = nz_kind_of_message(msg, kbuf, sizeof(kbuf));
     if (nz_try_sp <= 0) {
         fprintf(stderr, "Uncaught exception: %s\n", msg ? msg : "(null)");
         exit(1);
     }
-    NzTryFrame* f = &nz_try_stack[nz_try_sp - 1];
+    NzTryFrame* f = nz_try_frame_at(nz_try_sp - 1);
     f->message = nz_str_dup(msg ? msg : "(null)");
+    f->kind = nz_str_dup(kind);
 #ifdef _WIN32
     longjmp(f->buf, 1);
 #else
@@ -348,10 +394,33 @@ void nz_throw(const char* msg) {
 #endif
 }
 
+void nz_throw(const char* msg) {
+    nz_throw_kind(NULL, msg);
+}
+
 const char* nz_caught_message(void) {
     if (nz_try_sp <= 0) return "";
-    NzTryFrame* f = &nz_try_stack[nz_try_sp - 1];
+    NzTryFrame* f = nz_try_frame_at(nz_try_sp - 1);
     return f->message ? f->message : "";
+}
+
+const char* nz_caught_kind(void) {
+    if (nz_try_sp <= 0) return "Exception";
+    NzTryFrame* f = nz_try_frame_at(nz_try_sp - 1);
+    return f->kind ? f->kind : "Exception";
+}
+
+/* Does an exception of kind `kind` match `catch (catchKind e)`?
+ * NULL, "", "string" and "Exception" catch everything. IOException is the parent of
+ * FileException and InputException. */
+bool nz_exception_matches(const char* kind, const char* catchKind) {
+    if (!catchKind || !*catchKind) return true;
+    if (strcmp(catchKind, "Exception") == 0 || strcmp(catchKind, "string") == 0) return true;
+    if (!kind) kind = "Exception";
+    if (strcmp(kind, catchKind) == 0) return true;
+    if (strcmp(catchKind, "IOException") == 0 &&
+        (strcmp(kind, "FileException") == 0 || strcmp(kind, "InputException") == 0)) return true;
+    return false;
 }
 
 /* ================================================================

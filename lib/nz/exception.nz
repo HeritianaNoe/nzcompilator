@@ -12,6 +12,12 @@ class Err {
         throw message;
     }
 
+    // Throws an exception of the given kind (an exception class name, e.g. "ValidationException").
+    // It is handled by `catch (ValidationException e)` and by `catch (Exception e)`.
+    static void failKind(string kind, string message) {
+        nzThrow(kind, message);
+    }
+
     static void ensureRange(int x, int lo, int hi, string message) {
         if (x < lo || x > hi) {
             throw message;

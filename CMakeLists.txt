@@ -112,6 +112,12 @@ install(FILES
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
 
+# End-to-end: compile + run examples and compare their output with expected.txt (skipped without clang)
+add_test(NAME exceptions_e2e
+         COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
+                 finally exception_kinds exceptions_edge_cases exceptions)
+set_tests_properties(exceptions_e2e PROPERTIES SKIP_RETURN_CODE 77)
+
 # Runtime tests do not depend on LLVM.
 add_executable(test_runtime tests/test_runtime.c)
 target_link_libraries(test_runtime PRIVATE nz_runtime)

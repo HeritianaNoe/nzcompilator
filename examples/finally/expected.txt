@@ -1,0 +1,20 @@
+1. return inside try
+  finally (return path)
+  value = 10
+2. normal end
+  body
+  finally (normal end)
+3. catch + finally
+  caught: boom
+  finally (after catch)
+4. uncaught exception
+  finally (exception not caught here: it goes on to the caller)
+  caller caught: division by zero
+5. break / continue in a loop
+  i = 0
+  i = 2
+  finally ran 4 times (once per iteration)
+6. nested
+  inner finally
+  outer catch: inner problem
+  outer finally
