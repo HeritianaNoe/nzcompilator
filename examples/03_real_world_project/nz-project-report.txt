@@ -1,3 +1,0 @@
-NZ project report
-Tasks created: 3
-{"application":"NZ Tasks","version":1,"active":true}
