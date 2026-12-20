@@ -24,6 +24,7 @@
 #include <sys/wait.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -46,26 +47,100 @@
 #define strdup _strdup
 #endif
 
+/* ================================================================
+ * Memory management - atomic reference counting + allocation monitoring
+ *
+ * Every NzObject (arrays, ...) carries a reference count. retain / release are
+ * lock-free and safe to call from several threads: the object is destroyed by
+ * exactly one thread, the one whose release brings the count from 1 to 0.
+ * Releasing an object that is already dead (count <= 0) is a bug of the caller:
+ * it is reported and the process aborts instead of corrupting the heap.
+ *
+ * nz_alloc / nz_free are the counted allocator used for runtime object headers;
+ * nz_gc_* report those allocations (element buffers are not counted).
+ * ================================================================ */
+#if defined(_MSC_VER)
+#include <intrin.h>
+static int32_t nz_atomic_add32(volatile int32_t* p, int32_t v) { return (int32_t)_InterlockedExchangeAdd((volatile long*)p, (long)v); }
+static int32_t nz_atomic_load32(volatile int32_t* p) { return (int32_t)_InterlockedOr((volatile long*)p, 0); }
+static int     nz_atomic_cas32(volatile int32_t* p, int32_t expected, int32_t desired) {
+    return _InterlockedCompareExchange((volatile long*)p, (long)desired, (long)expected) == (long)expected;
+}
+static int64_t nz_atomic_add64(volatile int64_t* p, int64_t v) { return (int64_t)_InterlockedExchangeAdd64((volatile __int64*)p, (__int64)v); }
+static int64_t nz_atomic_load64(volatile int64_t* p) { return (int64_t)_InterlockedOr64((volatile __int64*)p, 0); }
+static int     nz_atomic_cas64(volatile int64_t* p, int64_t expected, int64_t desired) {
+    return _InterlockedCompareExchange64((volatile __int64*)p, (__int64)desired, (__int64)expected) == (__int64)expected;
+}
+#else
+static int32_t nz_atomic_add32(volatile int32_t* p, int32_t v) { return __atomic_fetch_add(p, v, __ATOMIC_ACQ_REL); }
+static int32_t nz_atomic_load32(volatile int32_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+static int     nz_atomic_cas32(volatile int32_t* p, int32_t expected, int32_t desired) {
+    return __atomic_compare_exchange_n(p, &expected, desired, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+static int64_t nz_atomic_add64(volatile int64_t* p, int64_t v) { return __atomic_fetch_add(p, v, __ATOMIC_ACQ_REL); }
+static int64_t nz_atomic_load64(volatile int64_t* p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
+static int     nz_atomic_cas64(volatile int64_t* p, int64_t expected, int64_t desired) {
+    return __atomic_compare_exchange_n(p, &expected, desired, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+#endif
+
+static volatile int64_t nz_alloc_count = 0;
+static volatile int64_t nz_free_count  = 0;
+static volatile int64_t nz_live_bytes  = 0;
+static volatile int64_t nz_peak_bytes  = 0;
+
+void* nz_alloc(size_t size) {
+    void* p = calloc(1, size ? size : 1);
+    if (!p) return NULL;
+    nz_atomic_add64(&nz_alloc_count, 1);
+    int64_t live = nz_atomic_add64(&nz_live_bytes, (int64_t)size) + (int64_t)size;
+    int64_t peak = nz_atomic_load64(&nz_peak_bytes);
+    while (live > peak && !nz_atomic_cas64(&nz_peak_bytes, peak, live)) peak = nz_atomic_load64(&nz_peak_bytes);
+    return p;
+}
+
+void nz_free(void* p, size_t size) {
+    if (!p) return;
+    free(p);
+    nz_atomic_add64(&nz_free_count, 1);
+    nz_atomic_add64(&nz_live_bytes, -(int64_t)size);
+}
+
+long nz_gc_alloc_count(void) { return (long)nz_atomic_load64(&nz_alloc_count); }
+long nz_gc_free_count(void)  { return (long)nz_atomic_load64(&nz_free_count); }
+long nz_gc_live_bytes(void)  { return (long)nz_atomic_load64(&nz_live_bytes); }
+long nz_gc_peak_bytes(void)  { return (long)nz_atomic_load64(&nz_peak_bytes); }
+void nz_gc_collect(void)     { /* reference counting frees objects as soon as the last reference is released */ }
+
+static void nz_refcount_fatal(const char* what) {
+    fprintf(stderr, "nz: fatal: %s (reference count underflow)\n", what);
+    abort();
+}
+
 void nz_retain(NzObject* obj) {
-    if (obj) obj->refcount++;
+    if (!obj) return;
+    if (nz_atomic_add32(&obj->refcount, 1) <= 0) nz_refcount_fatal("retain of a released object");
 }
 
 void nz_release(NzObject* obj) {
     if (!obj) return;
-    if (--obj->refcount <= 0) {
+    int32_t prev = nz_atomic_add32(&obj->refcount, -1);
+    if (prev == 1) {
         if (obj->destroy) obj->destroy(obj);
         else free(obj);
+    } else if (prev <= 0) {
+        nz_refcount_fatal("release of an already released object");
     }
 }
 
 static void nz_int_array_destroy(NzObject* obj) {
     NzIntArray* a = (NzIntArray*)obj;
     free(a->data);
-    free(a);
+    nz_free(a, sizeof(NzIntArray));
 }
 
 NzIntArray* nz_int_array_new(void) {
-    NzIntArray* a = (NzIntArray*)calloc(1, sizeof(NzIntArray));
+    NzIntArray* a = (NzIntArray*)nz_alloc(sizeof(NzIntArray));
     if (!a) return NULL;
     a->header.refcount = 1;
     a->header.destroy = nz_int_array_destroy;
@@ -127,11 +202,11 @@ static void nz_str_array_destroy(NzObject* obj) {
         for (int32_t i = 0; i < a->length; i++) free(a->data[i]);
         free(a->data);
     }
-    free(a);
+    nz_free(a, sizeof(NzStrArray));
 }
 
 NzStrArray* nz_str_array_new(void) {
-    NzStrArray* a = (NzStrArray*)calloc(1, sizeof(NzStrArray));
+    NzStrArray* a = (NzStrArray*)nz_alloc(sizeof(NzStrArray));
     if (!a) return NULL;
     a->header.refcount = 1;
     a->header.destroy = nz_str_array_destroy;
@@ -426,17 +501,25 @@ bool nz_exception_matches(const char* kind, const char* catchKind) {
 /* ================================================================
  * Pseudo-random – Linear Congruential Generator
  * ================================================================ */
-static uint32_t nz_rng_state = 1u;
+static volatile int32_t nz_rng_state = 1;   /* shared by all threads: updated with a CAS loop */
 
 void nz_rand_seed(int32_t seed) {
     if (seed == 0) seed = 1;
-    nz_rng_state = (uint32_t)seed;
+    while (1) {
+        int32_t old = nz_atomic_load32(&nz_rng_state);
+        if (nz_atomic_cas32(&nz_rng_state, old, seed)) break;
+    }
 }
 
 int32_t nz_rand(void) {
     /* Numerical Recipes LCG */
-    nz_rng_state = nz_rng_state * 1664525u + 1013904223u;
-    return (int32_t)(nz_rng_state >> 1); /* 0 .. 2^31-1 */
+    uint32_t next;
+    while (1) {
+        int32_t old = nz_atomic_load32(&nz_rng_state);
+        next = (uint32_t)old * 1664525u + 1013904223u;
+        if (nz_atomic_cas32(&nz_rng_state, old, (int32_t)next)) break;
+    }
+    return (int32_t)(next >> 1); /* 0 .. 2^31-1 */
 }
 
 double nz_rand_double(void) {
@@ -816,11 +899,11 @@ typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacit
 static void nz_wide_array_destroy(NzObject* obj) {
     NzWideArray* a = (NzWideArray*)obj;
     free(a->data);
-    free(a);
+    nz_free(a, sizeof(NzWideArray));
 }
 
 void* nz_wide_array_new(void) {
-    NzWideArray* a = (NzWideArray*)calloc(1, sizeof(NzWideArray));
+    NzWideArray* a = (NzWideArray*)nz_alloc(sizeof(NzWideArray));
     if (a) {
         a->header.refcount = 1;
         a->header.destroy = nz_wide_array_destroy;
@@ -878,6 +961,27 @@ typedef struct {
 #endif
 } NzThread;
 
+/* Runs the thread body inside its own try frame: an exception that nobody catches
+ * ends this thread only (message on stderr, like Java), never the whole process. */
+static void nz_thread_run(NzThread* t) {
+    jmp_buf* env = (jmp_buf*)nz_try_push();
+#ifdef _WIN32
+    if (setjmp(*env) == 0) {
+#else
+    if (_setjmp(*env) == 0) {
+#endif
+        t->entry(t->args);
+        nz_try_end();
+    } else {
+        {
+            const char* k = nz_caught_kind(); const char* m = nz_caught_message();
+            if (strncmp(m, k, strlen(k)) == 0) fprintf(stderr, "Exception in thread: %s\n", m);   /* message already says "Kind: text" */
+            else fprintf(stderr, "Exception in thread: %s: %s\n", k, m);
+        }
+        nz_try_end();
+    }
+}
+
 /* Number of running threads: main() waits for all of them before exiting. */
 #ifdef _WIN32
 static volatile LONG nz_running = 0;
@@ -890,14 +994,14 @@ static pthread_cond_t nz_running_zero = PTHREAD_COND_INITIALIZER;
 #ifdef _WIN32
 static DWORD WINAPI nz_thread_main(LPVOID p) {
     NzThread* t = (NzThread*)p;
-    t->entry(t->args);
+    nz_thread_run(t);
     InterlockedDecrement(&nz_running);
     return 0;
 }
 #else
 static void* nz_thread_main(void* p) {
     NzThread* t = (NzThread*)p;
-    t->entry(t->args);
+    nz_thread_run(t);
     pthread_mutex_lock(&t->mutex);
     t->finished = 1;
     pthread_cond_broadcast(&t->done);
@@ -1131,11 +1235,22 @@ int32_t nz_char_code(const char* s, int32_t index) {
 
 char* nz_from_char_code(int32_t code) {
     if (code < 0) code = 0;
-    if (code > 255) code = 255;
-    char* s = (char*)malloc(2);
+    char* s = (char*)malloc(5);
     if (!s) return NULL;
-    s[0] = (char)(unsigned char)code;
-    s[1] = '\0';
+    if (code <= 255) {                       /* byte API (file / cipher code): one raw byte */
+        s[0] = (char)(unsigned char)code; s[1] = '\0';
+        return s;
+    }
+    if (code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) code = 0xFFFD;   /* not a Unicode scalar value */
+    if (code <= 0x7FF) {
+        s[0] = (char)(0xC0 | (code >> 6));  s[1] = (char)(0x80 | (code & 0x3F)); s[2] = '\0';
+    } else if (code <= 0xFFFF) {
+        s[0] = (char)(0xE0 | (code >> 12)); s[1] = (char)(0x80 | ((code >> 6) & 0x3F));
+        s[2] = (char)(0x80 | (code & 0x3F)); s[3] = '\0';
+    } else {
+        s[0] = (char)(0xF0 | (code >> 18)); s[1] = (char)(0x80 | ((code >> 12) & 0x3F));
+        s[2] = (char)(0x80 | ((code >> 6) & 0x3F)); s[3] = (char)(0x80 | (code & 0x3F)); s[4] = '\0';
+    }
     return s;
 }
 
@@ -1253,38 +1368,50 @@ char* nz_str_join(NzStrArray* parts, const char* delim) {
     return out;
 }
 
+/* Writes at most `need` bytes of `pad`, repeated, cutting only between UTF-8 characters
+ * (a multi-byte pad such as "é" is never split). Returns the number of bytes written. */
+static size_t nz_pad_fill(char* dest, size_t need, const char* pad) {
+    size_t plen = strlen(pad), w = 0, i = 0;
+    while (w < need) {
+        size_t clen = 1;
+        unsigned char c = (unsigned char)pad[i];
+        if (c >= 0xF0) clen = 4; else if (c >= 0xE0) clen = 3; else if (c >= 0xC0) clen = 2;
+        if (i + clen > plen) clen = plen - i;              /* malformed tail: copy what is there */
+        if (w + clen > need) break;                        /* the next character does not fit */
+        memcpy(dest + w, pad + i, clen);
+        w += clen;
+        i += clen;
+        if (i >= plen) i = 0;
+    }
+    return w;
+}
+
 char* nz_str_pad_left(const char* s, int32_t width, const char* pad) {
     if (!s) s = "";
     if (!pad || !pad[0]) pad = " ";
     int32_t len = (int32_t)strlen(s);
     if (width <= len) return nz_str_dup(s);
-    size_t plen = strlen(pad);
-    int32_t need = width - len;
+    size_t need = (size_t)(width - len);
     char* out = (char*)malloc((size_t)width + 1);
     if (!out) return nz_str_dup(s);
-    char* dest = out;
-    for (int32_t i = 0; i < need; ++i) *dest++ = pad[i % plen];
-    memcpy(dest, s, (size_t)len);
-    out[width] = '\0';
+    size_t w = nz_pad_fill(out, need, pad);
+    memcpy(out + w, s, (size_t)len);
+    out[w + (size_t)len] = '\0';
     return out;
 }
-
 char* nz_str_pad_right(const char* s, int32_t width, const char* pad) {
     if (!s) s = "";
     if (!pad || !pad[0]) pad = " ";
     int32_t len = (int32_t)strlen(s);
     if (width <= len) return nz_str_dup(s);
-    size_t plen = strlen(pad);
-    int32_t need = width - len;
+    size_t need = (size_t)(width - len);
     char* out = (char*)malloc((size_t)width + 1);
     if (!out) return nz_str_dup(s);
     memcpy(out, s, (size_t)len);
-    char* dest = out + len;
-    for (int32_t i = 0; i < need; ++i) *dest++ = pad[i % plen];
-    *dest = '\0';
+    size_t w = nz_pad_fill(out + len, need, pad);
+    out[(size_t)len + w] = '\0';
     return out;
 }
-
 char* nz_str_repeat(const char* s, int32_t times) {
     if (!s || times <= 0) return nz_str_dup("");
     size_t n = strlen(s);
@@ -1787,26 +1914,44 @@ typedef struct {
     PROCESS_INFORMATION pi;
 #else
     pid_t pid;
+    int   reaped;      /* is_running() already collected the child: keep its exit code for wait() */
+    int   exit_code;
 #endif
 } NzProcSlot;
 
 static NzProcSlot g_procs[NZ_MAX_PROCS];
-static char* g_last_stdout = NULL;
-static char* g_last_stderr = NULL;
-
+#ifdef _WIN32
+static volatile LONG g_proc_lock = 0;
+static void nz_proc_lock(void)   { while (InterlockedCompareExchange(&g_proc_lock, 1, 0) != 0) Sleep(0); }
+static void nz_proc_unlock(void) { InterlockedExchange(&g_proc_lock, 0); }
+#else
+static pthread_mutex_t g_proc_mutex = PTHREAD_MUTEX_INITIALIZER;
+static void nz_proc_lock(void)   { pthread_mutex_lock(&g_proc_mutex); }
+static void nz_proc_unlock(void) { pthread_mutex_unlock(&g_proc_mutex); }
+#endif
+/* Output of the last exec(): per thread, so that two threads calling exec() never see each other's text. */
+static NZ_TLS char* g_last_stdout = NULL;
+static NZ_TLS char* g_last_stderr = NULL;
 static int nz_proc_alloc(void) {
+    int found = -1;
+    nz_proc_lock();
     for (int i = 0; i < NZ_MAX_PROCS; ++i) {
         if (!g_procs[i].used) {
+            memset(&g_procs[i], 0, sizeof(g_procs[i]));
             g_procs[i].used = 1;
-            return i;
+            found = i;
+            break;
         }
     }
-    return -1;
+    nz_proc_unlock();
+    return found;
 }
 
 static void nz_proc_free_slot(int id) {
     if (id < 0 || id >= NZ_MAX_PROCS) return;
+    nz_proc_lock();
     g_procs[id].used = 0;
+    nz_proc_unlock();
 }
 
 int32_t nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir) {
@@ -1850,21 +1995,23 @@ int32_t nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir) {
     if (!ok) { nz_proc_free_slot(id); return -1; }
     return id;
 #else
+    int argc = 1 + (args ? args->length : 0);
+    char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
+    if (!argv) { nz_proc_free_slot(id); return -1; }
+    argv[0] = (char*)cmd;
+    if (args) {
+        for (int32_t i = 0; i < args->length; ++i)
+            argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
+    }
     pid_t pid = fork();
-    if (pid < 0) { nz_proc_free_slot(id); return -1; }
+    if (pid < 0) { free(argv); nz_proc_free_slot(id); return -1; }
     if (pid == 0) {
-        /* child */
+        /* child: only async-signal-safe calls from here to exec */
         if (workDir && *workDir && chdir(workDir) != 0) _exit(127);
-        int argc = 1 + (args ? args->length : 0);
-        char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
-        argv[0] = (char*)cmd;
-        if (args) {
-            for (int32_t i = 0; i < args->length; ++i)
-                argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
-        }
         execvp(cmd, argv);
         _exit(127);
     }
+    free(argv);
     g_procs[id].pid = pid;
     return id;
 #endif
@@ -1877,9 +2024,14 @@ bool nz_proc_is_running(int32_t handleId) {
     if (!GetExitCodeProcess(g_procs[handleId].pi.hProcess, &code)) return false;
     return code == STILL_ACTIVE;
 #else
+    if (g_procs[handleId].reaped) return false;
     int status = 0;
     pid_t r = waitpid(g_procs[handleId].pid, &status, WNOHANG);
     if (r == 0) return true;
+    if (r > 0) {                       /* the child is collected now: remember its exit code for wait() */
+        g_procs[handleId].reaped = 1;
+        g_procs[handleId].exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
     return false;
 #endif
 }
@@ -1895,11 +2047,17 @@ int32_t nz_proc_wait(int32_t handleId) {
     nz_proc_free_slot(handleId);
     return (int32_t)code;
 #else
-    int status = 0;
-    waitpid(g_procs[handleId].pid, &status, 0);
+    int code;
+    if (g_procs[handleId].reaped) {
+        code = g_procs[handleId].exit_code;
+    } else {
+        int status = 0;
+        pid_t r;
+        do { r = waitpid(g_procs[handleId].pid, &status, 0); } while (r < 0 && errno == EINTR);
+        code = (r > 0 && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
+    }
     nz_proc_free_slot(handleId);
-    if (WIFEXITED(status)) return WEXITSTATUS(status);
-    return -1;
+    return code;
 #endif
 }
 
@@ -1914,7 +2072,17 @@ bool nz_proc_kill(int32_t handleId) {
     }
     return ok != 0;
 #else
-    if (kill(g_procs[handleId].pid, SIGTERM) != 0) return false;
+    if (g_procs[handleId].reaped) { nz_proc_free_slot(handleId); return false; }   /* already finished */
+    pid_t pid = g_procs[handleId].pid;
+    if (kill(pid, SIGTERM) != 0) return false;
+    /* Reap the child (no zombie): give it ~1 s to obey SIGTERM, then SIGKILL. */
+    int status = 0, done = 0;
+    for (int i = 0; i < 100 && !done; ++i) {
+        pid_t r = waitpid(pid, &status, WNOHANG);
+        if (r == pid || (r < 0 && errno != EINTR)) done = 1;
+        else { struct timespec ts = { 0, 10 * 1000 * 1000 }; nanosleep(&ts, NULL); }
+    }
+    if (!done) { kill(pid, SIGKILL); while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {} }
     nz_proc_free_slot(handleId);
     return true;
 #endif
@@ -1927,11 +2095,23 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
 
     char outPath[256], errPath[256];
 #ifdef _WIN32
-    snprintf(outPath, sizeof(outPath), "%s\\nz_out_%lu.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId());
-    snprintf(errPath, sizeof(errPath), "%s\\nz_err_%lu.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId());
+    static volatile LONG nz_exec_seq = 0;
+    LONG seq = InterlockedIncrement(&nz_exec_seq);
+    snprintf(outPath, sizeof(outPath), "%s\\nz_out_%lu_%lu_%ld.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId(), (unsigned long)GetCurrentThreadId(), (long)seq);
+    snprintf(errPath, sizeof(errPath), "%s\\nz_err_%lu_%lu_%ld.txt", getenv("TEMP") ? getenv("TEMP") : ".", (unsigned long)GetCurrentProcessId(), (unsigned long)GetCurrentThreadId(), (long)seq);
 #else
-    snprintf(outPath, sizeof(outPath), "/tmp/nz_out_%d.txt", getpid());
-    snprintf(errPath, sizeof(errPath), "/tmp/nz_err_%d.txt", getpid());
+    /* mkstemp: unique per call (several threads may exec at once) and not guessable / not a symlink target */
+    const char* tmpd = getenv("TMPDIR");
+    if (!tmpd || !*tmpd) tmpd = "/tmp";
+    snprintf(outPath, sizeof(outPath), "%s/nz_out_XXXXXX", tmpd);
+    snprintf(errPath, sizeof(errPath), "%s/nz_err_XXXXXX", tmpd);
+    int fdout = mkstemp(outPath);
+    int fderr = mkstemp(errPath);
+    if (fdout < 0 || fderr < 0) {
+        if (fdout >= 0) { close(fdout); unlink(outPath); }
+        if (fderr >= 0) { close(fderr); unlink(errPath); }
+        return -1;
+    }
 #endif
 
 #ifdef _WIN32
@@ -1972,25 +2152,29 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
     if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
     if (hErr != INVALID_HANDLE_VALUE) CloseHandle(hErr);
 #else
+    int argc = 1 + (args ? args->length : 0);
+    char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
+    if (!argv) { close(fdout); close(fderr); unlink(outPath); unlink(errPath); return -1; }
+    argv[0] = (char*)cmd;
+    if (args) for (int32_t i = 0; i < args->length; ++i)
+        argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
     pid_t pid = fork();
-    if (pid < 0) return -1;
+    if (pid < 0) { free(argv); close(fdout); close(fderr); unlink(outPath); unlink(errPath); return -1; }
     if (pid == 0) {
+        /* child: only async-signal-safe calls from here to exec */
         if (workDir && *workDir && chdir(workDir) != 0) _exit(127);
-        int fdout = open(outPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        int fderr = open(errPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fdout >= 0) { dup2(fdout, STDOUT_FILENO); close(fdout); }
-        if (fderr >= 0) { dup2(fderr, STDERR_FILENO); close(fderr); }
-        int argc = 1 + (args ? args->length : 0);
-        char** argv = (char**)calloc((size_t)argc + 1, sizeof(char*));
-        argv[0] = (char*)cmd;
-        if (args) for (int32_t i = 0; i < args->length; ++i)
-            argv[i+1] = (char*)(args->data[i] ? args->data[i] : "");
+        dup2(fdout, STDOUT_FILENO);
+        dup2(fderr, STDERR_FILENO);
+        close(fdout); close(fderr);
         execvp(cmd, argv);
         _exit(127);
     }
+    free(argv);
+    close(fdout); close(fderr);
     int status = 0;
-    waitpid(pid, &status, 0);
-    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    pid_t wr;
+    do { wr = waitpid(pid, &status, 0); } while (wr < 0 && errno == EINTR);
+    int code = (wr > 0 && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
 #endif
 
     g_last_stdout = nz_file_read(outPath);
@@ -2126,23 +2310,116 @@ char* nz_http_peer_addr(int32_t connFd) {
     return nz_str_dup(p ? p : "");
 }
 
+/* Case-insensitive search of "name:" at the start of a header line in [buf, buf+hdrLen). Returns the value. */
+static const char* nz_http_header_value(const char* buf, size_t hdrLen, const char* name) {
+    size_t nl = strlen(name);
+    for (size_t i = 0; i + nl + 1 <= hdrLen; ++i) {
+        if (i != 0 && buf[i - 1] != '\n') continue;
+        size_t k = 0;
+        while (k < nl && ((buf[i + k] | 0x20) == (name[k] | 0x20))) ++k;
+        if (k == nl && buf[i + nl] == ':') {
+            const char* v = buf + i + nl + 1;
+            while (v < buf + hdrLen && (*v == ' ' || *v == '\t')) ++v;
+            return v;
+        }
+    }
+    return NULL;
+}
+
+static const char* nz_http_find(const char* buf, size_t len, const char* needle) {
+    size_t nl = strlen(needle);
+    if (nl == 0 || len < nl) return NULL;
+    for (size_t i = 0; i + nl <= len; ++i) if (memcmp(buf + i, needle, nl) == 0) return buf + i;
+    return NULL;
+}
+
+/* Walks a chunked body (buf[0..len) starts at the first chunk-size line). 1 = last chunk and trailers are in,
+ * 0 = more data needed. A malformed size line counts as "complete": the caller must not wait for a body
+ * that can never be parsed (nz_http_dechunk then stops at the same place). */
+static int nz_http_chunked_complete(const char* buf, size_t len) {
+    size_t i = 0;
+    while (1) {
+        size_t sz = 0;
+        int digits = 0;
+        while (i < len) {
+            int c = (unsigned char)buf[i], v;
+            if (c >= '0' && c <= '9') v = c - '0';
+            else if (c >= 'a' && c <= 'f') v = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') v = c - 'A' + 10;
+            else break;
+            if (sz > (SIZE_MAX >> 5)) return 1;                         /* absurd size: stop reading */
+            sz = (sz << 4) | (size_t)v; ++digits; ++i;
+        }
+        if (i >= len) return 0;                                         /* size line still arriving */
+        if (!digits) return 1;                                          /* malformed */
+        const char* eol = nz_http_find(buf + i, len - i, "\r\n");       /* chunk extensions up to CRLF */
+        if (!eol) return 0;
+        i = (size_t)(eol - buf) + 2;
+        if (sz == 0) {                                                  /* last chunk: optional trailers, then CRLF */
+            if (len - i >= 2 && buf[i] == '\r' && buf[i + 1] == '\n') return 1;
+            return nz_http_find(buf + i, len - i, "\r\n\r\n") != NULL;
+        }
+        if (sz > len - i || len - i - sz < 2) return 0;                 /* data + CRLF not complete yet */
+        i += sz + 2;
+    }
+}
+
+/* Is the HTTP message in buf[0..total) complete? Headers, then Content-Length bytes or a chunked body. */
+static int nz_http_message_complete(const char* buf, size_t total) {
+    const char* he = nz_http_find(buf, total, "\r\n\r\n");
+    if (!he) return 0;
+    size_t hdrLen = (size_t)(he - buf) + 2;      /* includes the last header line's CRLF */
+    size_t bodyStart = (size_t)(he - buf) + 4;
+    const char* te = nz_http_header_value(buf, hdrLen, "Transfer-Encoding");
+    if (te) {
+        size_t rest = hdrLen - (size_t)(te - buf);
+        const char* eol = nz_http_find(te, rest, "\r\n");
+        size_t vl = eol ? (size_t)(eol - te) : rest;
+        int chunked = 0;
+        for (size_t i = 0; i + 7 <= vl; ++i) {
+            size_t k = 0;
+            while (k < 7 && ((te[i + k] | 0x20) == "chunked"[k])) ++k;
+            if (k == 7) { chunked = 1; break; }
+        }
+        if (chunked) return nz_http_chunked_complete(buf + bodyStart, total - bodyStart);
+    }
+    const char* cl = nz_http_header_value(buf, hdrLen, "Content-Length");
+    if (cl) {
+        size_t n = 0;
+        int digits = 0;
+        while (cl < buf + hdrLen && *cl >= '0' && *cl <= '9') {
+            if (n > (SIZE_MAX - 9) / 10) { n = SIZE_MAX / 2; break; }   /* absurd length: the maxBytes cap ends the read */
+            n = n * 10 + (size_t)(*cl - '0'); ++cl; ++digits;
+        }
+        if (digits && total - bodyStart < n) return 0;
+    }
+    return 1;
+}
+
 char* nz_http_recv(int32_t connFd, int32_t maxBytes) {
     if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
     if (maxBytes > 4 * 1024 * 1024) maxBytes = 4 * 1024 * 1024;
     char* buf = (char*)malloc((size_t)maxBytes + 1);
     if (!buf) return nz_str_dup("");
+    /* A peer that stops sending (truncated request, slow-loris) must not block the server forever. */
+#ifdef _WIN32
+    DWORD tmo = 15000;
+    setsockopt((SOCKET)connFd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
+#else
+    struct timeval tmo = { 15, 0 };
+    setsockopt(connFd, SOL_SOCKET, SO_RCVTIMEO, &tmo, sizeof(tmo));
+#endif
     size_t total = 0;
     while (total < (size_t)maxBytes) {
 #ifdef _WIN32
-        int n = recv(connFd, buf + total, (int)(maxBytes - total), 0);
+        int n = recv((SOCKET)connFd, buf + total, (int)(maxBytes - total), 0);
 #else
-        ssize_t n = recv(connFd, buf + total, maxBytes - total, 0);
+        ssize_t n = recv(connFd, buf + total, (size_t)maxBytes - total, 0);
+        if (n < 0 && errno == EINTR) continue;
 #endif
-        if (n <= 0) break;
+        if (n <= 0) break;                       /* closed, error or timeout: return what we have */
         total += (size_t)n;
-        /* stop early if we already have headers + body start and Content-Length satisfied is complex;
-           for simplicity stop after one large read or when peer closes */
-        if (total >= 4096 && strstr(buf, "\r\n\r\n")) break;
+        if (nz_http_message_complete(buf, total)) break;
     }
     buf[total] = '\0';
     return buf;
@@ -2293,28 +2570,42 @@ char* nz_http_recv_all(int32_t connFd, int32_t maxBytes) {
     return buf;
 }
 
-/* Decode an HTTP/1.1 "Transfer-Encoding: chunked" body. */
+/* Decode an HTTP/1.1 "Transfer-Encoding: chunked" body. Lenient with truncated input (returns what was
+ * decoded), strict about the chunk-size line: hex digits only (no sign, "0x" or blanks), no overflow. */
 char* nz_http_dechunk(const char* body) {
     if (!body) return nz_str_dup("");
-    char* out = (char*)malloc(strlen(body) + 1);
+    size_t blen = strlen(body);
+    char* out = (char*)malloc(blen + 1);
     if (!out) return nz_str_dup("");
     size_t o = 0;
     const char* p = body;
-    while (*p) {
-        char* end = NULL;
-        unsigned long sz = strtoul(p, &end, 16);
-        if (end == p) break;                    /* not a chunk-size line */
-        const char* eol = strstr(end, "\r\n");  /* skip chunk extensions */
+    const char* limit = body + blen;
+    while (p < limit) {
+        size_t sz = 0;
+        int digits = 0;
+        while (p < limit) {
+            int c = (unsigned char)*p, v;
+            if (c >= '0' && c <= '9') v = c - '0';
+            else if (c >= 'a' && c <= 'f') v = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') v = c - 'A' + 10;
+            else break;
+            if (sz > (SIZE_MAX >> 4)) { out[o] = '\0'; return out; }      /* size overflow: stop */
+            sz = (sz << 4) | (size_t)v;
+            ++digits; ++p;
+        }
+        if (!digits) break;                                              /* not a chunk-size line */
+        const char* eol = nz_http_find(p, (size_t)(limit - p), "\r\n");   /* skip chunk extensions */
         if (!eol) break;
         p = eol + 2;
-        if (sz == 0) break;                     /* last chunk (trailers ignored) */
-        size_t avail = strlen(p);
-        size_t take = (size_t)sz < avail ? (size_t)sz : avail;
+        if (sz == 0) break;                                              /* last chunk (trailers ignored) */
+        size_t avail = (size_t)(limit - p);
+        size_t take = sz < avail ? sz : avail;
         memcpy(out + o, p, take);
         o += take;
         p += take;
-        if (take < (size_t)sz) break;           /* truncated body */
-        if (p[0] == '\r' && p[1] == '\n') p += 2;
+        if (take < sz) break;                                            /* truncated body */
+        if (limit - p >= 2 && p[0] == '\r' && p[1] == '\n') p += 2;
+        else break;                                                      /* chunk data not followed by CRLF: malformed */
     }
     out[o] = '\0';
     return out;

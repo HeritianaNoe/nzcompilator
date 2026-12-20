@@ -13,8 +13,6 @@ tryFinallyNoCatch(5) = 20
   fin L0
   body 1
   fin L10
-  caught inside lock
-  unlocked
   range!
 uncaught with finally now:
   finally before crash

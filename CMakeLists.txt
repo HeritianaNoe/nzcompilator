@@ -118,6 +118,15 @@ add_test(NAME exceptions_e2e
                  finally exception_kinds exceptions_edge_cases exceptions)
 set_tests_properties(exceptions_e2e PROPERTIES SKIP_RETURN_CODE 77)
 
+# Sanitizers for the C runtime and its tests only (LLVM / nzc stay uninstrumented):
+#   cmake -B build-asan -DNZ_SANITIZE="address,undefined"      cmake -B build-tsan -DNZ_SANITIZE=thread
+# Run with ASAN_OPTIONS=detect_leaks=0 (NZ strings are not freed by generated code yet).
+set(NZ_SANITIZE "" CACHE STRING "Comma-separated -fsanitize list applied to nz_runtime and test_runtime")
+if(NZ_SANITIZE AND NOT MSVC)
+    target_compile_options(nz_runtime PUBLIC -fsanitize=${NZ_SANITIZE} -fno-omit-frame-pointer -g)
+    target_link_options(nz_runtime PUBLIC -fsanitize=${NZ_SANITIZE})
+endif()
+
 # Runtime tests do not depend on LLVM.
 add_executable(test_runtime tests/test_runtime.c)
 target_link_libraries(test_runtime PRIVATE nz_runtime)

@@ -148,6 +148,53 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
+  # Sanitizers (Linux): the C runtime and its unit tests, no LLVM needed.
+  #   asan-ubsan : memory errors (overflow, use-after-free, double free) + undefined behaviour
+  #   tsan       : data races (refcount, threads, Process, rand)
+  # Leak detection is off on purpose: NZ strings are plain char* that the generated code never frees yet.
+  # Reference-counted objects are checked by the allocator counters inside tests/test_runtime.c instead.
+  # ---------------------------------------------------------------------------
+  sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: asan-ubsan, flags: "-fsanitize=address,undefined -fno-sanitize-recover=undefined" }
+          - { name: tsan,       flags: "-fsanitize=thread" }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build runtime tests with ${{ matrix.name }}
+        run: |
+          # TSan needs a lower ASLR entropy on recent runner kernels
+          sudo sysctl -w vm.mmap_rnd_bits=28 || true
+          clang -std=gnu11 -O1 -g -fno-omit-frame-pointer -D_GNU_SOURCE -Wall -Wextra ${{ matrix.flags }} \
+                -Iruntime tests/test_runtime.c runtime/nz_runtime.c -o test_runtime_${{ matrix.name }} -lpthread
+
+      - name: Run runtime tests with ${{ matrix.name }}
+        env:
+          ASAN_OPTIONS: detect_leaks=0:strict_string_checks=1:detect_stack_use_after_return=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+        run: ./test_runtime_${{ matrix.name }}
+
+      - name: Compile and run the exception examples with the runtime under ASan/UBSan
+        if: matrix.name == 'asan-ubsan'
+        # Needs LLVM to build nzc; the runtime that the generated programs link is the sanitized one.
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j"$(nproc)" --target nzc
+          printf '#!/bin/sh\nexec clang-18 -fsanitize=address,undefined -fno-omit-frame-pointer -g "$@"\n' > "$PWD/clang-asan"
+          chmod +x clang-asan
+          NZ_CLANG="$PWD/clang-asan" ASAN_OPTIONS=detect_leaks=0 \
+            sh tests/e2e_examples.sh "$PWD/build/nzc" "$PWD" finally exception_kinds exceptions_edge_cases exceptions
+
+  # ---------------------------------------------------------------------------
   # Linux x64
   # ---------------------------------------------------------------------------
   linux:
@@ -309,11 +356,11 @@ jobs:
         with: { name: nzc-compiler-macos-universal, path: dist/nzc-compiler-macos-universal.zip, if-no-files-found: error }
 
   # ---------------------------------------------------------------------------
-  # Release gate: runs only when all 3 jobs succeeded; checks that every expected
+  # Release gate: runs only when all jobs (incl. the sanitizers) succeeded; checks that every expected
   # archive exists and publishes SHA-256 checksums (archives stay separate files).
   # ---------------------------------------------------------------------------
   collect:
-    needs: [windows, linux, macos-universal]
+    needs: [windows, linux, macos-universal, sanitizers]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

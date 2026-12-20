@@ -27,6 +27,12 @@ long   nz_gc_peak_bytes(void);
 void   nz_gc_collect(void);
 
 /* Thread lifecycle */
+void*       nz_thread_new(void (*entry)(void*), void* args);
+void        nz_thread_start(void* t);
+void        nz_thread_wait(void* t);
+bool        nz_thread_is_alive(void* t);
+void        nz_thread_sleep(int32_t ms);
+void        nz_threads_wait_all(void);
 int32_t     nz_thread_get_state(void* p);
 const char* nz_thread_state_name(int32_t state);
 

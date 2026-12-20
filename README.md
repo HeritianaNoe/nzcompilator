@@ -93,3 +93,22 @@ nzc build main.nz -o main
 
 
 
+
+---
+
+## Memory management & runtime tests
+
+* **Reference counting is atomic.** `nz_retain` / `nz_release` are lock-free (GCC/Clang `__atomic`, MSVC `Interlocked`), so an object shared
+  by several threads is destroyed exactly once, by the thread that drops the last reference. Releasing an object that is already dead
+  prints `nz: fatal: ... reference count underflow` and aborts instead of corrupting the heap.
+* `nz_alloc` / `nz_free` + `nz_gc_alloc_count/free_count/live_bytes/peak_bytes` count the runtime object headers (arrays); they are thread-safe.
+* **Known limit:** NZ strings are plain `char*` that the generated code does not free yet (no ownership information in the code generator),
+  so a long-running program that builds many strings still grows. An arena or scope-based release needs a code-generator change.
+* An exception that nobody catches inside a `Thread` ends that thread only (`Exception in thread: ...` on stderr); in the main program it still exits with code 1.
+
+```
+ctest --test-dir build --output-on-failure                       # includes runtime_unit_test (refcount, threads, HTTP, Process, Unicode)
+cmake -B build-asan -DNZ_SANITIZE="address,undefined" && cmake --build build-asan --target test_runtime && ASAN_OPTIONS=detect_leaks=0 build-asan/test_runtime
+cmake -B build-tsan -DNZ_SANITIZE=thread               && cmake --build build-tsan --target test_runtime && build-tsan/test_runtime
+```
+The `sanitizers` job of the CI runs both on every push / pull request and gates the release archives.
