@@ -60,6 +60,7 @@ class SecureToken {
         return value % max;
     }
 
+    // Deterministic alphanumeric token (educational / tests).
     static string generateDeterministic(int length) {
         string chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         string output = "";
@@ -73,6 +74,45 @@ class SecureToken {
             i = i + 1;
         }
         return output;
+    }
+
+    // Seeded token (different seed → different sequence).
+    static string generate(int length, int seed) {
+        string chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+        if (length <= 0) return "";
+        string output = "";
+        int s = seed;
+        if (s < 0) s = 0 - s;
+        int i = 0;
+        while (i < length) {
+            s = (s * 1103515245 + 12345) % 2147483647;
+            if (s < 0) s = 0 - s;
+            int index = s % chars.length;
+            output = output + chars.substring(index, index + 1);
+            i = i + 1;
+        }
+        return output;
+    }
+
+    // Seal a payload with AES-CBC (hex token = IV || ciphertext).
+    // Use a secret of 16 / 24 / 32 characters for AES-128 / 192 / 256.
+    static string seal(string payload, string secret) {
+        return Aes.encryptCbc(payload, secret);
+    }
+
+    // Open a sealed token. Returns the original payload or throws on failure.
+    static string open(string tokenHex, string secret) {
+        return Aes.decryptCbc(tokenHex, secret);
+    }
+
+    // Convenience: open and compare for equality (false on any decrypt error).
+    static bool verify(string tokenHex, string expectedPayload, string secret) {
+        try {
+            string got = open(tokenHex, secret);
+            return Hash.equals(got, expectedPayload);
+        } catch (e) {
+            return false;
+        }
     }
 }
 
@@ -233,7 +273,7 @@ class Aes {
         return bytesOf(key);
     }
 
-    static int NrOf(int keyLen) {
+    static int nrOf(int keyLen) {
         if (keyLen == 16) return 10;
         if (keyLen == 24) return 12;
         if (keyLen == 32) return 14;
@@ -243,7 +283,7 @@ class Aes {
     // Key expansion → (Nr+1)*16 bytes of round keys.
     static int[] keyExpansion(int[] key) {
         int Nk = key.length / 4;
-        int Nr = NrOf(key.length);
+        int Nr = nrOf(key.length);
         int Nb = 4;
         int total = Nb * (Nr + 1);
         int[] w = [];
@@ -471,7 +511,7 @@ class Aes {
     // ECB encrypt → hex
     static string encrypt(string plaintext, string key) {
         int[] k = normalizeKey(key);
-        int Nr = NrOf(k.length);
+        int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
         int[] plain = pkcs7Pad(bytesOf(plaintext));
         int[] cipher = [];
@@ -497,7 +537,7 @@ class Aes {
     // ECB decrypt (hex → string)
     static string decrypt(string hexCipher, string key) {
         int[] k = normalizeKey(key);
-        int Nr = NrOf(k.length);
+        int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
         int[] cipher = fromHex(hexCipher);
         if (cipher.length == 0 || cipher.length % 16 != 0)
@@ -539,7 +579,7 @@ class Aes {
     // CBC encrypt → hex (IV || ciphertext)
     static string encryptCbc(string plaintext, string key) {
         int[] k = normalizeKey(key);
-        int Nr = NrOf(k.length);
+        int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
         int[] iv = deriveIv(k);
         int[] plain = pkcs7Pad(bytesOf(plaintext));
@@ -578,7 +618,7 @@ class Aes {
     // CBC decrypt (hex IV||ciphertext → string)
     static string decryptCbc(string hexCipher, string key) {
         int[] k = normalizeKey(key);
-        int Nr = NrOf(k.length);
+        int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
         int[] data = fromHex(hexCipher);
         if (data.length < 32 || data.length % 16 != 0)
@@ -609,7 +649,34 @@ class Aes {
         }
         return stringOf(pkcs7Unpad(plain));
     }
+
+    // ---- NIST / FIPS-197 single-block helpers (no padding) -----------------
+    // plainHex and keyHex are lowercase hex; lengths must be exact:
+    //   key 32/48/64 hex chars → AES-128/192/256 ; plain always 32 hex chars.
+    static string encryptBlockHex(string plainHex, string keyHex) {
+        int[] key = fromHex(keyHex);
+        int[] block = fromHex(plainHex);
+        if (block.length != 16)
+            throw "SecurityException: block must be 16 bytes";
+        int Nr = nrOf(key.length);
+        int[] rk = keyExpansion(key);
+        int[] enc = encryptBlock(block, rk, Nr);
+        return hexOf(enc);
+    }
+
+    static string decryptBlockHex(string cipherHex, string keyHex) {
+        int[] key = fromHex(keyHex);
+        int[] block = fromHex(cipherHex);
+        if (block.length != 16)
+            throw "SecurityException: block must be 16 bytes";
+        int Nr = nrOf(key.length);
+        int[] rk = keyExpansion(key);
+        int[] dec = decryptBlock(block, rk, Nr);
+        return hexOf(dec);
+    }
 }
+
+
 
 // Educational cipher (AES-inspired structure only — NOT real AES).
 // Kept for backward compatibility with older NZ programs.

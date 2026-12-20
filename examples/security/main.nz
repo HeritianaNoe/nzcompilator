@@ -1,38 +1,119 @@
-// Security helpers example.
-// Hash.checksum is only a non-cryptographic checksum.
-// Aes is real AES-128 / AES-256 (ECB + CBC, PKCS#7). Cipher is educational only.
+// Security helpers example + AES reference vectors (FIPS-197 / NIST).
+// Hash.checksum is non-cryptographic.
+// Aes implements real AES-128 / AES-192 / AES-256 (ECB + CBC, PKCS#7).
+// SecureToken provides deterministic tokens and AES-CBC sealed tokens.
 import nz.security;
 
-string message = "NZ compiler";
-write("checksum = " + Hash.checksum(message));
-write("same text = " + toString(Hash.equals(message, "NZ compiler")));
-write("deterministic sample = " + SecureToken.generateDeterministic(12));
+void assertEq(string label, string got, string expected) {
+    if (Hash.equals(got, expected)) {
+        write("OK  " + label);
+    } else {
+        write("FAIL " + label);
+        write("  got      = " + got);
+        write("  expected = " + expected);
+    }
+}
 
-// Real AES (key length 16 → AES-128, 32 → AES-256)
-string key128 = "nz-aes-128-key!!";          // 16 bytes
-string key256 = "nz-aes-256-key-must-be-32b!"; // 32 bytes
-string plain  = "Salama Tompoko avy any Madagasikara";
+void assertTrue(string label, bool ok) {
+    if (ok) write("OK  " + label);
+    else write("FAIL " + label);
+}
 
-// ECB
-string ct  = Aes.encrypt(plain, key128);
-string pt  = Aes.decrypt(ct, key128);
-write("AES-128 ECB cipher = " + ct);
-write("AES-128 ECB plain  = " + pt);
-write("AES-128 ECB ok     = " + toString(Hash.equals(plain, pt)));
+// ---------------------------------------------------------------------------
+// NIST FIPS-197 Appendix C — single-block AES (no padding)
+// Plaintext: 00112233445566778899aabbccddeeff
+// ---------------------------------------------------------------------------
+write("=== NIST AES block vectors (FIPS-197) ===");
 
-string ct256 = Aes.encrypt(plain, key256);
-string pt256 = Aes.decrypt(ct256, key256);
-write("AES-256 ECB ok     = " + toString(Hash.equals(plain, pt256)));
+string plainBlock = "00112233445566778899aabbccddeeff";
 
-// CBC (IV prepended in hex)
-string cbc  = Aes.encryptCbc(plain, key128);
-string pt2  = Aes.decryptCbc(cbc, key128);
-write("AES-128 CBC cipher = " + cbc);
-write("AES-128 CBC plain  = " + pt2);
-write("AES-128 CBC ok     = " + toString(Hash.equals(plain, pt2)));
+// AES-128
+string key128hex = "000102030405060708090a0b0c0d0e0f";
+string exp128    = "69c4e0d86a7b0430d8cdb78070b4c55a";
+string c128 = Aes.encryptBlockHex(plainBlock, key128hex);
+string p128 = Aes.decryptBlockHex(c128, key128hex);
+assertEq("AES-128 encrypt", c128, exp128);
+assertEq("AES-128 decrypt", p128, plainBlock);
 
-// Backward-compatible educational Cipher
-string key = "secret-key";
-string cipher = Cipher.encrypt("Salama Tompoko", key);
-write("Cipher (edu) hex = " + cipher);
-write("Cipher recovered = " + Cipher.decrypt(cipher, key));
+// AES-192
+string key192hex = "000102030405060708090a0b0c0d0e0f1011121314151617";
+string exp192    = "dda97ca4864cdfe06eaf70a0ec0d7191";
+string c192 = Aes.encryptBlockHex(plainBlock, key192hex);
+string p192 = Aes.decryptBlockHex(c192, key192hex);
+assertEq("AES-192 encrypt", c192, exp192);
+assertEq("AES-192 decrypt", p192, plainBlock);
+
+// AES-256
+string key256hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+string exp256    = "8ea2b7ca516745bfeafc49904b496089";
+string c256 = Aes.encryptBlockHex(plainBlock, key256hex);
+string p256 = Aes.decryptBlockHex(c256, key256hex);
+assertEq("AES-256 encrypt", c256, exp256);
+assertEq("AES-256 decrypt", p256, plainBlock);
+
+// ---------------------------------------------------------------------------
+// High-level API: ECB + CBC with string keys (16 / 24 / 32 bytes)
+// ---------------------------------------------------------------------------
+write("=== AES ECB / CBC round-trip ===");
+
+string message = "Salama Tompoko avy any Madagasikara";
+string k128 = "nz-aes-128-key!!";                 // 16 bytes → AES-128
+string k192 = "nz-aes-192-key!!-24b!!";          // 24 bytes → AES-192
+string k256 = "nz-aes-256-key-must-be-32b!";     // 32 bytes → AES-256
+
+string ctEcb = Aes.encrypt(message, k128);
+string ptEcb = Aes.decrypt(ctEcb, k128);
+assertTrue("AES-128 ECB round-trip", Hash.equals(message, ptEcb));
+
+string ct192 = Aes.encrypt(message, k192);
+string pt192 = Aes.decrypt(ct192, k192);
+assertTrue("AES-192 ECB round-trip", Hash.equals(message, pt192));
+
+string ct256 = Aes.encrypt(message, k256);
+string pt256 = Aes.decrypt(ct256, k256);
+assertTrue("AES-256 ECB round-trip", Hash.equals(message, pt256));
+
+string cbc  = Aes.encryptCbc(message, k128);
+string ptCbc = Aes.decryptCbc(cbc, k128);
+assertTrue("AES-128 CBC round-trip", Hash.equals(message, ptCbc));
+
+string cbc256 = Aes.encryptCbc(message, k256);
+string ptCbc256 = Aes.decryptCbc(cbc256, k256);
+assertTrue("AES-256 CBC round-trip", Hash.equals(message, ptCbc256));
+
+// ---------------------------------------------------------------------------
+// SecureToken: generation + AES-CBC sealed tokens
+// ---------------------------------------------------------------------------
+write("=== SecureToken ===");
+
+string tok = SecureToken.generateDeterministic(12);
+write("deterministic token = " + tok);
+assertTrue("deterministic length", tok.length == 12);
+
+string tok2 = SecureToken.generate(24, 12345);
+write("seeded token        = " + tok2);
+assertTrue("seeded length", tok2.length == 24);
+
+string secret = "token-secret-key!";   // 16 bytes
+string payload = "user=42|role=admin|exp=1735689600";
+string sealed = SecureToken.seal(payload, secret);
+write("sealed token (CBC)  = " + sealed);
+string opened = SecureToken.open(sealed, secret);
+assertEq("seal/open payload", opened, payload);
+assertTrue("verify ok", SecureToken.verify(sealed, payload, secret));
+assertTrue("verify fails on wrong secret",
+    !SecureToken.verify(sealed, payload, "wrong-secret-key!"));
+
+// ---------------------------------------------------------------------------
+// Hash + educational Cipher (backward compatible)
+// ---------------------------------------------------------------------------
+write("=== Hash / Cipher (edu) ===");
+write("checksum = " + Hash.checksum("NZ compiler"));
+write("same text = " + toString(Hash.equals("NZ compiler", "NZ compiler")));
+
+string eduKey = "secret-key";
+string eduCipher = Cipher.encrypt("Salama Tompoko", eduKey);
+write("Cipher (edu) hex = " + eduCipher);
+write("Cipher recovered = " + Cipher.decrypt(eduCipher, eduKey));
+
+write("=== done ===");
