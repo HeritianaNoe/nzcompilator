@@ -1,0 +1,13 @@
+import nz.system;
+
+int bad(int k) { int[] a = [1]; return a[k]; }
+int same(int k) { return k; }
+
+Future<int> f = Future<int>(bad, 9);
+for (int i = 0; i < 2; i++) {
+    try { write("{f.get()}"); } catch (ArrayOutOfBoundsException e) { write("caught {e.getName()}"); }
+}
+
+int sum = 0;
+for (int i = 0; i < 5000; i++) { Future<int> g = Future<int>(same, 1); sum += g.get(); }
+write("{sum}");

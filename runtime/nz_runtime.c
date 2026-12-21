@@ -28,6 +28,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <poll.h>
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,17 +48,9 @@
  * Without it (unit tests, sanitizers) the C allocator is used.
  * NZ_CALLOC_ROOT is for memory only reachable from thread-local variables, which the collector may not scan.
  *
- * Hybrid model decision (2026-12):
- * - Primary ownership is explicit atomic refcounting. destroy() always runs when the last
- *   reference is released and calls free/GC_FREE on the object and its buffers.
- * - Boehm GC is only the underlying allocator (GC_MALLOC / GC_REALLOC / GC_FREE). It is not
- *   used as a tracing collector for NZ objects; nz_gc_collect() is a no-op.
- * - TLS / try-frame storage uses GC_MALLOC_UNCOLLECTABLE (or calloc) so the collector never
- *   reclaims frames or thread-local roots while a thread is alive.
- * - Consequence: as long as every live NzObject has at least one reachable pointer (stack,
- *   register scanned by Boehm, or another object), the hybrid is safe. Stress tests under
- *   threads + high allocation + exceptions are still required (see tests/run/threads_gc and
- *   the sanitizer builds).
+ * Memory model: in NZ programs the Boehm collector TRACES and reclaims unreachable objects.
+ * The code generator never calls nz_retain / nz_release (they are only used by the unit tests),
+ * so do not replace GC_MALLOC with an allocator that the collector does not scan.
  */
 #ifdef NZ_GC
 #  include <gc.h>
@@ -478,6 +471,16 @@ static NzTryFrame* nz_try_frame_at(int i) {
         }
     }
     return &nz_try_chunks[c][i % NZ_TRY_CHUNK];
+}
+
+/* Frames are uncollectable and thread-local: a finishing thread must free its own,
+ * otherwise every thread ever started leaks one chunk. */
+static void nz_try_release_thread(void) {
+    for (int c = 0; c < NZ_TRY_MAX_CHUNKS && nz_try_chunks[c]; ++c) {
+        free(nz_try_chunks[c]);
+        nz_try_chunks[c] = NULL;
+    }
+    nz_try_sp = 0;
 }
 
 /* Memory of objects created by generated code (new, struct, thread argument blocks). */
@@ -1040,10 +1043,13 @@ typedef struct {
     void (*entry)(void*);
     void* args;
     int started;
-#ifdef _WIN32
-    HANDLE handle;
-#else
     int finished;
+    char* errKind;      /* set when the body ended with an uncaught exception */
+    char* errMsg;
+#ifdef _WIN32
+    SRWLOCK mutex;              /* SRWLOCK / CONDITION_VARIABLE need no destroy call */
+    CONDITION_VARIABLE done;
+#else
     pthread_mutex_t mutex;
     pthread_cond_t done;
 #endif
@@ -1063,11 +1069,14 @@ static void nz_thread_run(NzThread* t) {
     } else {
         {
             const char* k = nz_caught_kind(); const char* m = nz_caught_message();
+            t->errKind = (char*)k;   /* rethrown by Future.get() */
+            t->errMsg  = (char*)m;
             if (strncmp(m, k, strlen(k)) == 0) fprintf(stderr, "Exception in thread: %s\n", m);   /* message already says "Kind: text" */
             else fprintf(stderr, "Exception in thread: %s: %s\n", k, m);
         }
         nz_try_end();
     }
+    nz_try_release_thread();
 }
 
 /* Number of running threads: main() waits for all of them before exiting. */
@@ -1083,6 +1092,10 @@ static pthread_cond_t nz_running_zero = PTHREAD_COND_INITIALIZER;
 static DWORD WINAPI nz_thread_main(LPVOID p) {
     NzThread* t = (NzThread*)p;
     nz_thread_run(t);
+    AcquireSRWLockExclusive(&t->mutex);
+    t->finished = 1;
+    WakeAllConditionVariable(&t->done);
+    ReleaseSRWLockExclusive(&t->mutex);
     InterlockedDecrement(&nz_running);
     return 0;
 }
@@ -1106,7 +1119,10 @@ void* nz_thread_new(void (*entry)(void*), void* args) {
     if (!t) nz_throw("ThreadException: out of memory");
     t->entry = entry;
     t->args = args;
-#ifndef _WIN32
+#ifdef _WIN32
+    InitializeSRWLock(&t->mutex);
+    InitializeConditionVariable(&t->done);
+#else
     pthread_mutex_init(&t->mutex, NULL);
     pthread_cond_init(&t->done, NULL);
 #endif
@@ -1116,12 +1132,13 @@ void* nz_thread_new(void (*entry)(void*), void* args) {
 void nz_thread_start(void* p) {
     NzThread* t = (NzThread*)p;
     nz_check_object(t);
-    if (t->started) nz_throw("ThreadException: thread already started");
-    t->started = 1;
+    /* atomic: two threads calling start() at once must not both create a thread */
+    if (!nz_atomic_cas32((volatile int32_t*)&t->started, 0, 1)) nz_throw("ThreadException: thread already started");
 #ifdef _WIN32
     InterlockedIncrement(&nz_running);
-    t->handle = CreateThread(NULL, 0, nz_thread_main, t, 0, NULL);
-    if (!t->handle) { InterlockedDecrement(&nz_running); nz_throw("ThreadException: cannot start thread"); }
+    HANDLE h = CreateThread(NULL, 0, nz_thread_main, t, 0, NULL);
+    if (!h) { InterlockedDecrement(&nz_running); nz_throw("ThreadException: cannot start thread"); }
+    CloseHandle(h);   /* detached: completion is signalled through t->finished */
 #else
     pthread_mutex_lock(&nz_running_mutex);
     ++nz_running;
@@ -1142,7 +1159,9 @@ void nz_thread_wait(void* p) {
     nz_check_object(t);
     if (!t->started) return;
 #ifdef _WIN32
-    WaitForSingleObject(t->handle, INFINITE);
+    AcquireSRWLockExclusive(&t->mutex);
+    while (!t->finished) SleepConditionVariableSRW(&t->done, &t->mutex, INFINITE, 0);
+    ReleaseSRWLockExclusive(&t->mutex);
 #else
     pthread_mutex_lock(&t->mutex);
     while (!t->finished) pthread_cond_wait(&t->done, &t->mutex);
@@ -1155,7 +1174,10 @@ bool nz_thread_is_alive(void* p) {
     nz_check_object(t);
     if (!t->started) return false;
 #ifdef _WIN32
-    return WaitForSingleObject(t->handle, 0) == WAIT_TIMEOUT;
+    AcquireSRWLockExclusive(&t->mutex);
+    bool alive = !t->finished;
+    ReleaseSRWLockExclusive(&t->mutex);
+    return alive;
 #else
     pthread_mutex_lock(&t->mutex);
     bool alive = !t->finished;
@@ -1240,6 +1262,8 @@ int64_t nz_future_get(void* p) {
     NzFuture* f = (NzFuture*)p;
     nz_check_object(f);
     nz_thread_wait(f->thread);
+    NzThread* t = (NzThread*)f->thread;
+    if (t->errKind) nz_throw_kind(t->errKind, t->errMsg);   /* the task failed: no fake 0 / null result */
     return f->value;
 }
 
@@ -2329,6 +2353,11 @@ int32_t nz_http_listen(const char* host, int32_t port) {
     nz_http_ensure_wsa();
     if (port <= 0 || port > 65535) return -1;
 
+#ifndef _WIN32
+    /* A client that disconnects early must not kill the server on the next send(). */
+    signal(SIGPIPE, SIG_IGN);
+#endif
+
 #ifdef _WIN32
     SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (s == INVALID_SOCKET) return -1;
@@ -2587,13 +2616,20 @@ int32_t nz_http_connect(const char* host, int32_t port, int32_t timeoutMs) {
 #endif
         int connected = (rc == 0);
         if (!connected && inProgress) {
+#ifdef _WIN32
             fd_set wfds;
             FD_ZERO(&wfds);
             FD_SET(s, &wfds);
             struct timeval tv;
             tv.tv_sec = timeoutMs / 1000;
             tv.tv_usec = (timeoutMs % 1000) * 1000;
-            int sel = select((int)s + 1, NULL, &wfds, NULL, &tv);
+            int sel = select(0, NULL, &wfds, NULL, &tv);
+#else
+            /* poll, not select: FD_SET overflows the stack for descriptors >= FD_SETSIZE */
+            struct pollfd pfd = { s, POLLOUT, 0 };
+            int sel;
+            do { sel = poll(&pfd, 1, timeoutMs); } while (sel < 0 && errno == EINTR);
+#endif
             if (sel > 0) {
                 int soErr = 0;
                 socklen_t soLen = sizeof(soErr);

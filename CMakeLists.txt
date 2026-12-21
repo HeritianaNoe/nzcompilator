@@ -135,7 +135,8 @@ set_tests_properties(exceptions_e2e PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the packaged-archive step
     add_test(NAME runtime_behaviour_e2e
              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
-                     ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc)
+                     ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
+                     ../tests/run/threads_future)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 

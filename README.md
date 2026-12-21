@@ -102,9 +102,9 @@ nzc build main.nz -o main
   by several threads is destroyed exactly once, by the thread that drops the last reference. Releasing an object that is already dead
   prints `nz: fatal: ... reference count underflow` and aborts instead of corrupting the heap.
 * `nz_alloc` / `nz_free` + `nz_gc_alloc_count/free_count/live_bytes/peak_bytes` count the runtime object headers (arrays); they are thread-safe.
-* **Known limit:** NZ strings are plain `char*` that the generated code does not free yet (no ownership information in the code generator),
-  so a long-running program that builds many strings still grows. An arena or scope-based release needs a code-generator change.
+* In NZ programs memory (strings included) is reclaimed by the Boehm collector; generated code does not call `nz_retain` / `nz_release`.
 * An exception that nobody catches inside a `Thread` ends that thread only (`Exception in thread: ...` on stderr); in the main program it still exits with code 1.
+  `Future<T>.get()` throws the same exception again when the task failed.
 
 ```
 ctest --test-dir build --output-on-failure                       # includes runtime_unit_test (refcount, threads, HTTP, Process, Unicode)
