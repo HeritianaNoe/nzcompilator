@@ -139,6 +139,18 @@ target_link_libraries(fuzz_parser PRIVATE nz_core)
 add_test(NAME parser_fuzz COMMAND fuzz_parser ${CMAKE_SOURCE_DIR}/examples 20000 1)
 set_tests_properties(parser_fuzz PROPERTIES TIMEOUT 300)
 
+# Windows gives a program 1 MB of stack (Linux/macOS: 8 MB), too little for the recursive-descent parser
+# at its nesting limit. Reserve the same 8 MB.
+if(WIN32)
+    foreach(t nzc fuzz_parser)
+        if(MSVC)
+            target_link_options(${t} PRIVATE /STACK:8388608)
+        else()
+            target_link_options(${t} PRIVATE -Wl,--stack,8388608)
+        endif()
+    endforeach()
+endif()
+
 # Runtime tests do not depend on LLVM.
 add_executable(test_runtime tests/test_runtime.c)
 target_link_libraries(test_runtime PRIVATE nz_runtime)
