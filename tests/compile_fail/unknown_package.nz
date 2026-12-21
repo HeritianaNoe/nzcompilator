@@ -1,0 +1,3 @@
+// EXPECT: cannot find package
+import nz.nothing;
+write("x");

@@ -1,0 +1,4 @@
+// EXPECT: protected access
+class A { int v; }
+A a = new A();
+int k = a.v;

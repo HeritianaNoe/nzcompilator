@@ -45,6 +45,17 @@ private:
     int depth_ = 0;                 // number of '{' consumed and not yet closed
     int paren_ = 0;                 // number of '(' consumed and not yet closed
     int errorCount_ = 0;
+    // Bounds recursive descent so that hostile input is a syntax error, not a stack overflow.
+    static constexpr int kMaxNesting = 512;
+    int nesting_ = 0;
+    struct NestingGuard {
+        int& n;
+        explicit NestingGuard(Parser& p) : n(p.nesting_) {
+            if (n >= kMaxNesting) p.error(p.current_, "code is nested too deeply");
+            ++n;
+        }
+        ~NestingGuard() { --n; }
+    };
     bool tooManyErrors_ = false;
     std::set<std::string> reported_;
     void reportError(const ParseError& e);

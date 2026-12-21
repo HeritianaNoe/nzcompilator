@@ -24,6 +24,8 @@
 #include "Diagnostics.hpp"
 #ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
 #include "Codegen.hpp"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/Support/FileSystem.h"
 #endif
 
 #include <iostream>
@@ -387,6 +389,35 @@ static Toolchain findToolchain(const fs::path& binDir, const std::string& reques
     return tc;
 }
 
+// Prebuilt runtime (package layout first, then the CMake build tree). Empty: compile nz_runtime.c instead,
+// which also happens when NZ_RUNTIME names a source file or when cross-compiling with --target.
+static fs::path findRuntimeLib(const fs::path& binDir) {
+    if (std::getenv("NZ_RUNTIME")) return {};
+    std::error_code ec;
+    for (const auto& p : {binDir / ".." / "libs" / "release" / "static" / "libnz_runtime.a",
+                          binDir / "libnz_runtime.a"}) {
+        if (fs::exists(p, ec)) return p;
+    }
+    return {};
+}
+
+// Private directory for intermediate files, removed on every exit path.
+#ifndef NZC_CHECK_ONLY
+struct TempDir {
+    fs::path path;
+    bool create() {
+        llvm::SmallString<256> out;
+        if (llvm::sys::fs::createUniqueDirectory("nzc", out)) return false;
+        path = std::string(out.str());
+        return true;
+    }
+    ~TempDir() {
+        std::error_code ec;
+        if (!path.empty()) fs::remove_all(path, ec);
+    }
+};
+#endif
+
 static fs::path findRuntime(const fs::path& binDir) {
     std::error_code ec;
     if (const char* env = std::getenv("NZ_RUNTIME")) {
@@ -410,6 +441,7 @@ int main(int argc, char** argv) {
     std::string targetTriple;
     if (const char* t = std::getenv("NZ_TARGET")) targetTriple = t;
     bool emitObj = false;
+    bool emitIr = false;
     bool runAfter = false;
     bool checkOnly = false;
 
@@ -476,7 +508,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--target" && i + 1 < argc) {
             targetTriple = argv[++i];
         } else if (arg == "--emit-ir") {
-            // IR is always written; flag kept for compatibility
+            emitIr = true;
         } else if (arg == "--emit-obj") {
             emitObj = true;
         } else if (arg == "-run") {
@@ -529,9 +561,6 @@ int main(int argc, char** argv) {
         if (ext == ".exe" || ext == ".o" || ext == ".obj" || ext == ".ll")
             basePath.replace_extension("");
     }
-    fs::path irFile = basePath; irFile += ".ll";
-    fs::path objFile = basePath; objFile += ".o";
-    fs::path rtObj = basePath; rtObj += "_rt.o";
     const std::string targetFlag = tc.triple.empty() ? "" : " --target=" + tc.triple;
 
     try {
@@ -613,8 +642,20 @@ int main(int argc, char** argv) {
             return 1;
         }
 
+        TempDir tmp;
+        if (!tmp.create()) {
+            std::cerr << "Error: cannot create a temporary directory\n";
+            return 1;
+        }
+        // Intermediates go to the temp directory unless the user asked to keep them (or cannot link).
+        const bool keepIr = emitIr || tc.clang.empty();
+        fs::path irFile = keepIr ? basePath : tmp.path / "program";
+        irFile += ".ll";
+        fs::path objFile = emitObj ? basePath : tmp.path / "program";
+        objFile += ".o";
+
         cg.emitIR(irFile.string());
-        std::cout << "[nzc] Wrote " << irFile.string() << "\n";
+        if (keepIr) std::cout << "[nzc] Wrote " << irFile.string() << "\n";
 
         std::string clang = tc.clang;
         if (clang.empty()) {
@@ -625,17 +666,20 @@ int main(int argc, char** argv) {
         }
         if (tc.bundled) std::cout << "[nzc] Using bundled toolchain (no external install needed)\n";
 
-        fs::path runtimeSrc = findRuntime(binDir);
-        if (runtimeSrc.empty()) {
-            std::cerr << "Error: runtime/nz_runtime.c not found (looked next to nzc and in ./runtime).\n"
-                         "       Set NZ_RUNTIME=<path to nz_runtime.c>.\n";
-            return 1;
-        }
-
-        std::cout << "[nzc] Compiling runtime...\n";
-        if (runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(rtObj)) != 0) {
-            std::cerr << "Failed to compile runtime\n";
-            return 1;
+        fs::path runtime = targetTriple.empty() ? findRuntimeLib(binDir) : fs::path();
+        if (runtime.empty()) {
+            const fs::path runtimeSrc = findRuntime(binDir);
+            if (runtimeSrc.empty()) {
+                std::cerr << "Error: runtime/nz_runtime.c not found (looked next to nzc and in ./runtime).\n"
+                             "       Set NZ_RUNTIME=<path to nz_runtime.c>.\n";
+                return 1;
+            }
+            runtime = tmp.path / "nz_runtime.o";
+            std::cout << "[nzc] Compiling runtime...\n";
+            if (runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0) {
+                std::cerr << "Failed to compile runtime\n";
+                return 1;
+            }
         }
 
         std::cout << "[nzc] Compiling IR to object...\n";
@@ -647,15 +691,13 @@ int main(int argc, char** argv) {
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
         // Windows needs Winsock (ws2_32) for nz.io HttpServer / sockets.
         const char* extraLibs = winTarget ? " -lws2_32" : " -pthread";
-        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(rtObj) + " -o " + quote(exePath) + extraLibs) != 0) {
+        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(runtime) + " -o " + quote(exePath) + extraLibs) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }
 
         std::error_code ec;
-        fs::remove(rtObj, ec);
-        if (!emitObj) fs::remove(objFile, ec);
-        else std::cout << "[nzc] Kept " << objFile.string() << "\n";
+        if (emitObj) std::cout << "[nzc] Kept " << objFile.string() << "\n";
 
         std::cout << "[nzc] Success -> " << exePath.string() << "\n";
 

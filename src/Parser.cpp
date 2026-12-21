@@ -693,6 +693,7 @@ bool Parser::isTopLevelStatementStart() {
 }
 
 StmtPtr Parser::parseStatement() {
+    NestingGuard guard(*this);
     if (check(TokenType::KwElse))
         error(current_, "'else' without a matching 'if' (is there a ';' or a missing '{' / '}' before it?)");
     if (check(TokenType::KwCase))
@@ -1039,6 +1040,7 @@ ExprPtr Parser::parseExpression() { return parseExpr(); }
 ExprPtr Parser::parseExpr() { return parseAssignment(); }
 
 ExprPtr Parser::parseAssignment() {
+    NestingGuard guard(*this);
     auto expr = parseTernary();
 
     if (match(TokenType::Assign) || match(TokenType::PlusEq) || match(TokenType::MinusEq) ||
@@ -1169,6 +1171,7 @@ ExprPtr Parser::parseFactor() {
 }
 
 ExprPtr Parser::parseUnary() {
+    NestingGuard guard(*this);
     if (match(TokenType::Not) || match(TokenType::Minus) || match(TokenType::BitNot) ||
         match(TokenType::PlusPlus) || match(TokenType::MinusMinus)) {
         Token op = previous_;
@@ -1357,6 +1360,7 @@ std::vector<std::string> Parser::parseTypeParamList() {
 }
 
 Type Parser::parseType() {
+    NestingGuard guard(*this);
     Type t;
     if (match(TokenType::KwInt))         t.kind = TypeKind::Int;
     else if (match(TokenType::KwBool))   t.kind = TypeKind::Bool;

@@ -64,7 +64,6 @@ endif()
 
 # Runtime (C)
 add_library(nz_runtime STATIC runtime/nz_runtime.c)
-# Split modules (nz_runtime_*.c) kept for readability; build uses amalgamation nz_runtime.c.
 target_include_directories(nz_runtime PUBLIC runtime)
 
 # Core compiler library
@@ -89,6 +88,8 @@ target_link_libraries(nz_core PUBLIC ${NZ_LLVM_LIBS})
 # Driver  (nzc / nzc.exe)
 add_executable(nzc tools/nzc.cpp)
 target_link_libraries(nzc PRIVATE nz_core)
+add_dependencies(nzc nz_runtime)          # nzc links programs against the prebuilt runtime
+set_target_properties(nz_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Tests
 enable_testing()
@@ -101,13 +102,12 @@ endforeach()
 
 # Install: nzc + runtime sources (nzc compiles nz_runtime.c on demand)
 install(TARGETS nzc RUNTIME DESTINATION bin)
+if(NOT MSVC)   # an MSVC .lib cannot be linked by the clang that nzc drives
+    install(TARGETS nz_runtime ARCHIVE DESTINATION libs/release/static)
+endif()
 install(FILES
     runtime/nz_runtime.c
     runtime/nz_runtime.h
-    runtime/nz_runtime_core.c
-    runtime/nz_runtime_string.c
-    runtime/nz_runtime_io.c
-    runtime/nz_runtime_sys.c
   DESTINATION runtime)
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
@@ -126,6 +126,18 @@ if(NZ_SANITIZE AND NOT MSVC)
     target_compile_options(nz_runtime PUBLIC -fsanitize=${NZ_SANITIZE} -fno-omit-frame-pointer -g)
     target_link_options(nz_runtime PUBLIC -fsanitize=${NZ_SANITIZE})
 endif()
+
+# Programs that must be rejected with a given message, and a deterministic parser fuzzer.
+file(GLOB NZ_FAIL_CASES ${CMAKE_SOURCE_DIR}/tests/compile_fail/*.nz)
+foreach(f IN LISTS NZ_FAIL_CASES)
+    get_filename_component(n ${f} NAME_WE)
+    add_test(NAME compile_fail_${n} COMMAND ${CMAKE_COMMAND} -DNZC=$<TARGET_FILE:nzc> -DCASE=${f}
+             -P ${CMAKE_SOURCE_DIR}/tests/compile_fail.cmake)
+endforeach()
+add_executable(fuzz_parser tests/fuzz_parser.cpp)
+target_link_libraries(fuzz_parser PRIVATE nz_core)
+add_test(NAME parser_fuzz COMMAND fuzz_parser ${CMAKE_SOURCE_DIR}/examples 20000 1)
+set_tests_properties(parser_fuzz PROPERTIES TIMEOUT 300)
 
 # Runtime tests do not depend on LLVM.
 add_executable(test_runtime tests/test_runtime.c)

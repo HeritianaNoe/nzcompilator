@@ -1,0 +1,2 @@
+// EXPECT: Undefined identifier
+int z = y + 1;
