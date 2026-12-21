@@ -173,7 +173,13 @@ NzIntArray* nz_int_array_new(void) {
 void nz_int_array_push(NzIntArray* a, int32_t value) {
     if (!a) nz_throw("NullPointerException: array is null");
     if (a->length >= a->capacity) {
+        if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
+            nz_throw("OutOfMemoryException: integer array capacity overflow");
+        }
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
+        if ((size_t)new_cap > SIZE_MAX / sizeof(int32_t)) {
+            nz_throw("OutOfMemoryException: integer array too large");
+        }
         int32_t* nd = (int32_t*)realloc(a->data, (size_t)new_cap * sizeof(int32_t));
         if (!nd) return;
         a->data = nd;
@@ -239,7 +245,13 @@ NzStrArray* nz_str_array_new(void) {
 void nz_str_array_push(NzStrArray* a, const char* value) {
     if (!a) nz_throw("NullPointerException: array is null");
     if (a->length >= a->capacity) {
+        if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
+            nz_throw("OutOfMemoryException: string array capacity overflow");
+        }
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
+        if ((size_t)new_cap > SIZE_MAX / sizeof(char*)) {
+            nz_throw("OutOfMemoryException: string array too large");
+        }
         char** nd = (char**)realloc(a->data, (size_t)new_cap * sizeof(char*));
         if (!nd) return;
         a->data = nd;
@@ -272,7 +284,9 @@ void nz_str_array_remove_value(NzStrArray* a, const char* value) {
 
 void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
     if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
-    char* copy = value ? nz_str_dup(value) : NULL; /* dup first: value may be the old element */
+    char* copy = value ? nz_str_dup(value) : NULL; /* duplicate first: value may alias the old element */
+    if (value && !copy) nz_throw("OutOfMemoryException: cannot copy string array value");
+    free(a->data[index]);
     a->data[index] = copy;
 }
 

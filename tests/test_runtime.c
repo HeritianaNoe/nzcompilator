@@ -58,6 +58,12 @@ static void test_basics(void) {
     nz_str_array_remove_value(words, "Python");
     CHECK(nz_str_array_length(words) == 2);
     CHECK_STR((char*)nz_str_array_get(words, 1), "Python");
+    /* set() must safely handle replacement and self-aliasing without leaking the old value. */
+    nz_str_array_set(words, 0, "NZ-lang");
+    CHECK_STR((char*)nz_str_array_get(words, 0), "NZ-lang");
+    const char* alias = (const char*)words->data[0];
+    nz_str_array_set(words, 0, alias);
+    CHECK_STR((char*)nz_str_array_get(words, 0), "NZ-lang");
     nz_release((NzObject*)words);
 }
 

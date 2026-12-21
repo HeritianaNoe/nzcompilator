@@ -17,9 +17,13 @@ for ex in "$@"; do
   if ! (cd "$dir" && "$NZC" build main.nz -o "$out" >"$TMP/$ex.build.log" 2>&1); then
     echo "FAIL  $ex: build failed"; cat "$TMP/$ex.build.log"; fail=1; continue
   fi
-  (cd "$dir" && "$out" >"$TMP/$ex.out" 2>/dev/null)      # the exit code may be non-zero on purpose
+  (cd "$dir" && "$out" >"$TMP/$ex.out" 2>"$TMP/$ex.err")      # keep stderr: it is essential when a target aborts
   if diff -u "$dir/expected.txt" "$TMP/$ex.out" >"$TMP/$ex.diff"; then echo "ok    $ex"
-  else echo "FAIL  $ex: output differs"; cat "$TMP/$ex.diff"; fail=1; fi
+  else
+    echo "FAIL  $ex: output differs"; cat "$TMP/$ex.diff"
+    if [ -s "$TMP/$ex.err" ]; then echo "--- stderr ($ex) ---"; cat "$TMP/$ex.err"; fi
+    fail=1
+  fi
 done
 rm -rf "$TMP"
 exit $fail
