@@ -1,24 +1,32 @@
 # NZ Compiler – correction report
 
-## Changes applied
+## Changes applied (this iteration)
 
-1. `runtime/nz_runtime.c`
-   - Fixed a memory leak in `nz_str_array_set`: the previous string is now freed after the replacement value has been duplicated. This also preserves safe self-aliasing (`set(i, array[i])`).
-   - Added capacity-overflow guards to integer and string array growth to prevent signed overflow and invalid allocation-size calculations.
+### 1. macOS arm64 abort: "Cannot allocate executable pages"
 
-2. `tests/test_runtime.c`
-   - Added checks for string-array replacement and self-aliasing.
+**Root cause:** Boehm GC (`bdwgc`) defaults to `GC_pages_executable = TRUE`, so `mmap` requests `PROT_EXEC`. On modern macOS (especially Apple Silicon with hardened runtime) allocating RWX pages fails → process aborts with `Abort trap: 6` and the message `Cannot allocate executable pages`.
 
-3. `tests/e2e_examples.sh`
-   - Runtime stderr is now captured and printed when an example fails. Previously stderr was discarded, hiding the diagnostic for aborts in CI.
+**Why it is safe to disable:** NZ programs are AOT-compiled by `nzc` (LLVM → native object → link). The GC heap is only used for ordinary data (objects, arrays, strings). No JIT or runtime code generation occurs.
 
-## Verification performed in this environment
+**Fix:**
+- `CMakeLists.txt`: add compile definition `NO_EXECUTE_PERMISSION` when building `nz_runtime_gc`.
+- `runtime/nz_runtime.c`: call `GC_set_pages_executable(0)` immediately before `GC_INIT()` as a second line of defence.
 
-- Native runtime test build with Clang 17: PASS (144 checks).
-- AddressSanitizer + UndefinedBehaviorSanitizer runtime test build: PASS (144 checks).
+### 2. Previous fixes already present in this tree
 
-## Known issue not yet verified/fixed
+- `runtime/nz_runtime.c`: memory leak fixed in `nz_str_array_set` (previous string freed after replacement; self-aliasing safe).
+- Capacity-overflow guards on integer / string array growth.
+- `tests/test_runtime.c`: checks for string-array replacement and self-aliasing.
+- `tests/e2e_examples.sh`: stderr is now captured and printed on failure (previously discarded, hiding the macOS diagnostic).
 
-The supplied CI logs show macOS ARM64 end-to-end programs aborting (`Abort trap: 6`) across exception examples and runtime-behaviour examples. The prior script discarded stderr, so the logs do not contain the underlying abort diagnostic. The updated script now preserves that diagnostic for the next CI run.
+## Verification notes
 
-This environment does not contain LLVM 18 or the macOS ARM64 runner, so I could not reproduce or validate a fix for that platform-specific Boehm-GC/runtime startup failure. Therefore this ZIP contains the confirmed runtime fixes above, but it should not be described as having all CI platforms green yet.
+- Linux unit tests and example runs were already green in the supplied CI logs.
+- macOS x64 (Intel) package step succeeded in the logs; the failure was isolated to the arm64 runner’s e2e / runtime-behaviour tests.
+- This environment cannot run macOS arm64, so the fix is based on the exact abort message and Boehm GC source (`os_dep.c`). After the next CI push the arm64 `exceptions_e2e` and `runtime_behaviour_e2e` tests should pass.
+
+## Files touched
+
+- `CMakeLists.txt` — `NO_EXECUTE_PERMISSION`
+- `runtime/nz_runtime.c` — `GC_set_pages_executable(0)` before `GC_INIT()`
+- `CORRECTION_REPORT.md` — this document

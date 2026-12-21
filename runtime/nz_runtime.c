@@ -1154,6 +1154,9 @@ static char** nz_saved_argv = NULL;
 
 void nz_set_args(int argc, char** argv) {
 #ifdef NZ_GC
+    /* NZ is AOT-compiled: never request executable GC pages.
+       On macOS arm64 this avoids the fatal "Cannot allocate executable pages". */
+    GC_set_pages_executable(0);
     GC_INIT();                      /* first statement of every program */
 #endif
     nz_saved_argc = argc;

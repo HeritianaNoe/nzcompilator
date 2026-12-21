@@ -94,7 +94,12 @@ target_link_libraries(nzc PRIVATE nz_core)
 if(NOT MSVC)
     add_library(nz_runtime_gc STATIC runtime/nz_runtime.c third_party/bdwgc/extra/gc.c)
     target_include_directories(nz_runtime_gc PRIVATE runtime third_party/bdwgc/include)
-    target_compile_definitions(nz_runtime_gc PRIVATE NZ_GC GC_THREADS GC_BUILTIN_ATOMIC GC_NOT_DLL DONT_USE_USER32_DLL _GNU_SOURCE)
+    # NO_EXECUTE_PERMISSION: NZ programs are AOT-compiled; the GC heap never needs
+    # executable pages. Without this, macOS arm64 aborts with
+    # "Cannot allocate executable pages" (hardened runtime / no MAP_JIT).
+    target_compile_definitions(nz_runtime_gc PRIVATE
+        NZ_GC GC_THREADS GC_BUILTIN_ATOMIC GC_NOT_DLL DONT_USE_USER32_DLL _GNU_SOURCE
+        NO_EXECUTE_PERMISSION)
     set_target_properties(nz_runtime_gc PROPERTIES OUTPUT_NAME nz_runtime POSITION_INDEPENDENT_CODE ON
                           ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/libs/release/static)
     add_dependencies(nzc nz_runtime_gc)
