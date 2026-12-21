@@ -88,8 +88,17 @@ target_link_libraries(nz_core PUBLIC ${NZ_LLVM_LIBS})
 # Driver  (nzc / nzc.exe)
 add_executable(nzc tools/nzc.cpp)
 target_link_libraries(nzc PRIVATE nz_core)
-add_dependencies(nzc nz_runtime)          # nzc links programs against the prebuilt runtime
-set_target_properties(nz_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Runtime linked into NZ programs: same source, with the Boehm garbage collector (third_party/bdwgc).
+# nz_runtime (without it) is what the unit tests and sanitizers use. MSVC is skipped: the clang that nzc
+# drives cannot link an MSVC .lib.
+if(NOT MSVC)
+    add_library(nz_runtime_gc STATIC runtime/nz_runtime.c third_party/bdwgc/extra/gc.c)
+    target_include_directories(nz_runtime_gc PRIVATE runtime third_party/bdwgc/include)
+    target_compile_definitions(nz_runtime_gc PRIVATE NZ_GC GC_THREADS GC_BUILTIN_ATOMIC GC_NOT_DLL DONT_USE_USER32_DLL _GNU_SOURCE)
+    set_target_properties(nz_runtime_gc PROPERTIES OUTPUT_NAME nz_runtime POSITION_INDEPENDENT_CODE ON
+                          ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/libs/release/static)
+    add_dependencies(nzc nz_runtime_gc)
+endif()
 
 # Tests
 enable_testing()
@@ -103,7 +112,7 @@ endforeach()
 # Install: nzc + runtime sources (nzc compiles nz_runtime.c on demand)
 install(TARGETS nzc RUNTIME DESTINATION bin)
 if(NOT MSVC)   # an MSVC .lib cannot be linked by the clang that nzc drives
-    install(TARGETS nz_runtime ARCHIVE DESTINATION libs/release/static)
+    install(TARGETS nz_runtime_gc ARCHIVE DESTINATION libs/release/static)
 endif()
 install(FILES
     runtime/nz_runtime.c
@@ -111,12 +120,19 @@ install(FILES
   DESTINATION runtime)
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
+install(DIRECTORY third_party/ DESTINATION third_party)
 
 # End-to-end: compile + run examples and compare their output with expected.txt (skipped without clang)
 add_test(NAME exceptions_e2e
          COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
                  finally exception_kinds exceptions_edge_cases exceptions)
 set_tests_properties(exceptions_e2e PROPERTIES SKIP_RETURN_CODE 77)
+if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the packaged-archive step
+    add_test(NAME runtime_behaviour_e2e
+             COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
+                     ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc)
+    set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
 
 # Sanitizers for the C runtime and its tests only (LLVM / nzc stay uninstrumented):
 #   cmake -B build-asan -DNZ_SANITIZE="address,undefined"      cmake -B build-tsan -DNZ_SANITIZE=thread

@@ -59,7 +59,7 @@ interface Gradable {
 abstract class Member {
     protected string name;
     private int age;
-    static const int ADULT_AGE = 18;      // constante statique de classe
+    public static const int ADULT_AGE = 18;      // constante statique de classe
 
     Member(string name, int age) {
         this.name = name;

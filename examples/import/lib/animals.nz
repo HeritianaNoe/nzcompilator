@@ -26,7 +26,7 @@ class Dog extends Animal {
 }
 
 class Cat extends Animal {
-    int lives = 9;
+    public int lives = 9;
 
     Cat(string name) {
         Animal(name);

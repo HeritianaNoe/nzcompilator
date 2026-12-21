@@ -1,0 +1,2 @@
+// EXPECT: Undefined identifier
+write("{y}");

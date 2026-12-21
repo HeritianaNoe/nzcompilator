@@ -70,6 +70,9 @@ struct LiteralExpr : Expr {
     LitKind litKind;
     std::string value;              // raw text
     bool hasInterpolation = false;  // only for strings
+    // One entry per {expression} of a string literal (null: not an expression, kept as text).
+    std::vector<std::unique_ptr<Expr>> interpolated;
+    bool interpolationParsed = false;
 
     LiteralExpr(Token loc, LitKind k, std::string val, bool interp = false)
         : Expr(ExprKind::Literal, std::move(loc)), litKind(k), value(std::move(val)), hasInterpolation(interp) {}

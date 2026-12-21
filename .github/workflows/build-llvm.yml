@@ -193,7 +193,7 @@ jobs:
           cmake --build build -j"$(nproc)" --target nzc
           printf '#!/bin/sh\nexec clang-18 -fsanitize=address,undefined -fno-omit-frame-pointer -g "$@"\n' > "$PWD/clang-asan"
           chmod +x clang-asan
-          NZ_RUNTIME="$PWD/runtime/nz_runtime.c" NZ_CLANG="$PWD/clang-asan" ASAN_OPTIONS=detect_leaks=0 \
+          NZ_NO_GC=1 NZ_CLANG="$PWD/clang-asan" ASAN_OPTIONS=detect_leaks=0 \
             sh tests/e2e_examples.sh "$PWD/build/nzc" "$PWD" finally exception_kinds exceptions_edge_cases exceptions
 
   # ---------------------------------------------------------------------------

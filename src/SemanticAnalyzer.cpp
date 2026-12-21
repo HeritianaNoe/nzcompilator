@@ -165,6 +165,27 @@ void SemanticAnalyzer::markMutated(const Expr* e) {
 }
 
 // Does every path through `s` end with return / throw ?
+// Does `s` contain a 'break' that leaves the loop around it (not one of a nested loop / switch)?
+static bool breaksOut(const Stmt* s) {
+    if (!s) return false;
+    switch (s->kind) {
+        case StmtKind::Break: return true;
+        case StmtKind::Block:
+            for (auto& st : static_cast<const BlockStmt*>(s)->statements)
+                if (breaksOut(st.get())) return true;
+            return false;
+        case StmtKind::If: {
+            auto* i = static_cast<const IfStmt*>(s);
+            return breaksOut(i->thenBranch.get()) || breaksOut(i->elseBranch.get());
+        }
+        case StmtKind::Try: {
+            auto* t = static_cast<const TryStmt*>(s);
+            return breaksOut(t->body.get()) || breaksOut(t->catchBody.get()) || breaksOut(t->finallyBody.get());
+        }
+        default: return false;
+    }
+}
+
 bool SemanticAnalyzer::alwaysReturns(const Stmt* s) const {
     if (!s) return false;
     switch (s->kind) {
@@ -182,11 +203,11 @@ bool SemanticAnalyzer::alwaysReturns(const Stmt* s) const {
         case StmtKind::While: {
             auto* w = static_cast<const WhileStmt*>(s);
             return w->condition && w->condition->kind == ExprKind::Literal &&
-                   static_cast<const LiteralExpr*>(w->condition.get())->value == "true";   // while (true)
+                   static_cast<const LiteralExpr*>(w->condition.get())->value == "true" && !breaksOut(w->body.get());   // while (true)
         }
         case StmtKind::For: {
             auto* f = static_cast<const ForStmt*>(s);
-            return !f->condition;                                                          // for (;;)
+            return !f->condition && !breaksOut(f->body.get());                            // for (;;)
         }
         case StmtKind::DoWhile:
             return alwaysReturns(static_cast<const DoWhileStmt*>(s)->body.get());

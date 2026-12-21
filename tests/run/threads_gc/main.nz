@@ -1,0 +1,31 @@
+// Allocations, exceptions and collections on 4 threads at once: prints only corrupted values, then done.
+import nz.system;
+import nz.exception;
+
+class Node { public string name; public Node() { this.name = ""; } }
+
+void work(int id) {
+    string keep = "thread-{id}";
+    int bad = 0;
+    for (int i = 0; i < 100000; i = i + 1) {
+        Node n = new Node();
+        n.name = "{keep}:{i}";
+        try {
+            string msg = "boom {i}";
+            if (i % 100 == 0) { throw msg; }
+        } catch (e) {
+            string junk = "x{i}y{i}";
+            if (e != "boom {i}") { bad = bad + 1; }
+        }
+        if (n.name != "thread-{id}:{i}") { bad = bad + 1; }
+    }
+    if (bad != 0) { write("{keep} bad={bad}"); }
+}
+
+Thread a = Thread(work, 1);
+Thread b = Thread(work, 2);
+Thread c = Thread(work, 3);
+Thread d = Thread(work, 4);
+a.start(); b.start(); c.start(); d.start();
+a.wait(); b.wait(); c.wait(); d.wait();
+write("done");

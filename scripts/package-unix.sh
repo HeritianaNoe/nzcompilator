@@ -64,6 +64,8 @@ cp "$BUILD/nzc" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_runtime.c" "$ROOT/runtime/nz_runtime.h" "$STAGE/runtime/"
 cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"
 cp -R "$ROOT/lib/." "$STAGE/lib/"
+cp -R "$ROOT/third_party" "$STAGE/"
+GC_FLAGS=(-DNZ_GC -DGC_THREADS -DGC_BUILTIN_ATOMIC -DGC_NOT_DLL -I"$ROOT/third_party/bdwgc/include")
 cp -R "$ROOT/examples/." "$STAGE/examples/"
 cp "$ROOT/README.md" "$ROOT/CHANGELOG_AUDIT.md" "$STAGE/docs/" 2>/dev/null || true
 if [ -d "$ROOT/docs" ]; then cp -R "$ROOT/docs/." "$STAGE/docs/"; fi
@@ -77,8 +79,9 @@ for CFG in release debug; do
     FLAGS="-O0 -g"
   fi
   OBJ="$OBJ_DIR/nz_runtime_${CFG}.o"
-  "$CC" $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" -c "$ROOT/runtime/nz_runtime.c" -o "$OBJ"
-  ar rcs "$STAGE/libs/$CFG/static/libnz_runtime.a" "$OBJ"
+  "$CC" $FLAGS -fPIC -D_GNU_SOURCE "${GC_FLAGS[@]}" -I"$ROOT/runtime" -c "$ROOT/runtime/nz_runtime.c" -o "$OBJ"
+  "$CC" $FLAGS -w -fPIC -D_GNU_SOURCE "${GC_FLAGS[@]}" -c "$ROOT/third_party/bdwgc/extra/gc.c" -o "$OBJ_DIR/gc_${CFG}.o"
+  ar rcs "$STAGE/libs/$CFG/static/libnz_runtime.a" "$OBJ" "$OBJ_DIR/gc_${CFG}.o"
   if [ -n "$PTHREAD_FLAG" ]; then
     "$CC" -shared $FLAGS -fPIC -D_GNU_SOURCE -I"$ROOT/runtime" "$ROOT/runtime/nz_runtime.c" \
       -o "$STAGE/libs/$CFG/shared/libnz_runtime.$SHARED" "$PTHREAD_FLAG"
@@ -91,13 +94,8 @@ done
 # library tests: build and run the runtime test against the release static lib BEFORE packaging
 cp "$ROOT/tests/test_runtime.c" "$STAGE/tests/"
 TEST_BIN="$TMP_ROOT/test_runtime_bin"
-if [ -n "$PTHREAD_FLAG" ]; then
-  "$CC" -O1 -UNDEBUG -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" \
-    "$STAGE/libs/release/static/libnz_runtime.a" "$PTHREAD_FLAG" -lm -o "$TEST_BIN"
-else
-  "$CC" -O1 -UNDEBUG -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" \
-    "$STAGE/libs/release/static/libnz_runtime.a" -lm -o "$TEST_BIN"
-fi
+"$CC" -O1 -UNDEBUG -D_GNU_SOURCE -I"$ROOT/runtime" "$STAGE/tests/test_runtime.c" "$ROOT/runtime/nz_runtime.c" \
+  ${PTHREAD_FLAG:+"$PTHREAD_FLAG"} -lm -o "$TEST_BIN"
 "$TEST_BIN"
 
 cat > "$STAGE/install.sh" <<'EOS'
@@ -158,6 +156,7 @@ echo "Created $OUT/$NAME.zip"
 CNAME="nzc-compiler-$OS-$ARCH"
 CSTAGE="$TMP_ROOT/$CNAME"
 mkdir -p "$CSTAGE"/{bin,runtime,lib,libs}
+cp -R "$STAGE/third_party" "$CSTAGE/"
 cp "$STAGE/bin/nzc" "$CSTAGE/bin/"
 cp "$STAGE/runtime/"* "$CSTAGE/runtime/"
 cp -R "$STAGE/lib/." "$CSTAGE/lib/"

@@ -1,0 +1,3 @@
+// EXPECT: without a 'return'
+int f(int n) { if (n > 0) { return 1; } }
+write("{f(0)}");

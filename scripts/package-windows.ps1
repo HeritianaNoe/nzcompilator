@@ -76,6 +76,8 @@ try {
   Copy-Item "$root\runtime\nz_runtime.c","$root\runtime\nz_runtime.h" "$stage\runtime\"
   Copy-Item "$root\runtime\nz_runtime.h" "$stage\include\"
   Copy-Item -Recurse "$root\lib\*" "$stage\lib\"
+  Copy-Item -Recurse "$root\third_party" "$stage\"
+  $gcFlags = @("-DNZ_GC", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC", "-DGC_NOT_DLL", "-DDONT_USE_USER32_DLL", "-I$root\third_party\bdwgc\include")
   Copy-Item -Recurse "$root\examples\*" "$stage\examples\"
   Copy-Item "$root\README.md","$root\CHANGELOG_AUDIT.md" "$stage\docs\" -ErrorAction SilentlyContinue
   if (Test-Path "$root\docs") { Copy-Item -Recurse "$root\docs\*" "$stage\docs\" }
@@ -89,13 +91,16 @@ try {
   foreach ($cfg in "release","debug") {
     $flags = if ($cfg -eq "release") { @("-O2") } else { @("-O0","-g") }
     $obj = Join-Path $tmp "nz_runtime_$cfg.o"
-    $compileArgs = @("--target=$target") + $flags + @(
+    $compileArgs = @("--target=$target") + $flags + $gcFlags + @(
       "-I$root\runtime", "-c", "$root\runtime\nz_runtime.c", "-o", $obj
     )
+    $gcObj = Join-Path $tmp "gc_$cfg.o"
+    $gcArgs = @("--target=$target", "-w") + $flags + $gcFlags + @("-c", "$root\third_party\bdwgc\extra\gc.c", "-o", $gcObj)
+    Invoke-NativeTool -FilePath $clang -Arguments $gcArgs -Label "compile collector ($cfg)"
     Invoke-NativeTool -FilePath $clang -Arguments $compileArgs -Label "compile runtime ($cfg)"
 
     $staticLibrary = "$stage\libs\$cfg\static\libnz_runtime.a"
-    Invoke-NativeTool -FilePath $ar -Arguments @("rcs", $staticLibrary, $obj) -Label "archive runtime ($cfg)"
+    Invoke-NativeTool -FilePath $ar -Arguments @("rcs", $staticLibrary, $obj, $gcObj) -Label "archive runtime ($cfg)"
 
     $sharedLibrary = "$stage\libs\$cfg\shared\nz_runtime.dll"
     $importLibrary = "$stage\libs\$cfg\shared\libnz_runtime.dll.a"
@@ -111,7 +116,7 @@ try {
   $t = Join-Path $tmp "test_runtime.exe"
   $testArgs = @(
     "--target=$target", "-O1", "-UNDEBUG", "-I$root\runtime",
-    "$stage\tests\test_runtime.c", "$stage\libs\release\static\libnz_runtime.a",
+    "$stage\tests\test_runtime.c", "$root\runtime\nz_runtime.c",
     "-lws2_32",
     "-o", $t
   )
@@ -183,6 +188,7 @@ Write-Host "Removed $Prefix"
   foreach ($d in "bin","runtime","lib","libs") {
     New-Item -ItemType Directory -Force -Path "$cstage\$d" | Out-Null
   }
+  Copy-Item -Recurse "$stage\third_party" "$cstage\"
   Copy-Item "$stage\bin\*" "$cstage\bin\"
   Copy-Item "$stage\runtime\*" "$cstage\runtime\"
   Copy-Item -Recurse "$stage\lib\*" "$cstage\lib\"

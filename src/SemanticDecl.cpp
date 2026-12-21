@@ -409,8 +409,8 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl* fn, bool isMethod) {
         analyzeStmt(fn->body.get());
         if (fn->returnType.kind != TypeKind::Void && fn->returnType.kind != TypeKind::Unknown &&
             !alwaysReturns(fn->body.get()))
-            warn(fn->location, "Function '" + fn->name + "' returns " + typeToString(fn->returnType) +
-                               " but some paths reach the end without a 'return' (the result will be null/0)");
+            error(fn->location, "Function '" + fn->name + "' returns " + typeToString(fn->returnType) +
+                               " but some paths reach the end without a 'return' or 'throw'");
     }
 
     symbols_.popScope();

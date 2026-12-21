@@ -13,7 +13,7 @@ TMP="${TMPDIR:-/tmp}/nz_e2e_$$"; mkdir -p "$TMP"
 fail=0
 for ex in "$@"; do
   dir="$SRC/examples/$ex"
-  out="$TMP/$ex.bin"
+  ex="$(basename "$ex")"; out="$TMP/$ex.bin"
   if ! (cd "$dir" && "$NZC" build main.nz -o "$out" >"$TMP/$ex.build.log" 2>&1); then
     echo "FAIL  $ex: build failed"; cat "$TMP/$ex.build.log"; fail=1; continue
   fi

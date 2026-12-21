@@ -1,0 +1,17 @@
+// Allocates several GB in total: it only finishes in bounded memory if garbage is collected,
+// and only prints the right values if nothing reachable is collected.
+class Node {
+    public int v;
+    public string name;
+}
+Node keep = new Node();
+keep.v = 7;
+keep.name = "kept-{keep.v}";
+int[] list = [1, 2, 3];
+string s = "";
+for (int i = 0; i < 40000; i = i + 1) { s = s + "x"; }
+for (int i = 0; i < 2000000; i = i + 1) {
+    Node t = new Node();
+    t.name = "n{i}";
+}
+write("{s.length} {keep.v} {keep.name} {list[2]}");

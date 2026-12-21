@@ -43,6 +43,29 @@
 
 /* int, double and bool have no null value (there is no T? type): only strings, arrays and objects can be NULL */
 
+/* NZ_GC (the runtime linked into NZ programs): every allocation goes through the Boehm collector.
+ * Without it (unit tests, sanitizers) the C allocator is used.
+ * NZ_CALLOC_ROOT is for memory only reachable from thread-local variables, which the collector may not scan. */
+#ifdef NZ_GC
+#  include <gc.h>
+#  undef strdup
+#  define malloc(n)            GC_MALLOC(n)
+#  define calloc(n, m)         GC_MALLOC((size_t)(n) * (size_t)(m))
+#  define realloc(p, n)        GC_REALLOC((p), (n))
+#  define free(p)              GC_FREE(p)
+#  define strdup(s)            GC_STRDUP(s)
+#  define NZ_CALLOC_ROOT(n, m) GC_MALLOC_UNCOLLECTABLE((size_t)(n) * (size_t)(m))
+static char* nz_rooted(char* s) {   /* move a string that only a thread-local will point to */
+    if (!s) return s;
+    char* r = (char*)GC_MALLOC_UNCOLLECTABLE(strlen(s) + 1);
+    if (r) strcpy(r, s);
+    return r;
+}
+#else
+#  define NZ_CALLOC_ROOT(n, m) calloc((n), (m))
+#  define nz_rooted(s)         (s)
+#endif
+
 #if defined(_MSC_VER) && !defined(strdup)
 #define strdup _strdup
 #endif
@@ -404,13 +427,23 @@ static NZ_TLS int         nz_try_sp = 0;
 static NzTryFrame* nz_try_frame_at(int i) {
     int c = i / NZ_TRY_CHUNK;
     if (!nz_try_chunks[c]) {
-        nz_try_chunks[c] = (NzTryFrame*)calloc(NZ_TRY_CHUNK, sizeof(NzTryFrame));
+        nz_try_chunks[c] = (NzTryFrame*)NZ_CALLOC_ROOT(NZ_TRY_CHUNK, sizeof(NzTryFrame));
         if (!nz_try_chunks[c]) {
             fprintf(stderr, "nz: out of memory (try stack)\n");
             abort();
         }
     }
     return &nz_try_chunks[c][i % NZ_TRY_CHUNK];
+}
+
+/* Memory of objects created by generated code (new, struct, thread argument blocks). */
+void* nz_object_new(int64_t size) {
+    void* p = malloc((size_t)(size > 0 ? size : 1));
+    if (!p) {
+        fprintf(stderr, "nz: out of memory\n");
+        abort();
+    }
+    return p;
 }
 
 /* setjmp() must be called by the function that owns the try block (the generated
@@ -1106,6 +1139,9 @@ static int    nz_saved_argc = 0;
 static char** nz_saved_argv = NULL;
 
 void nz_set_args(int argc, char** argv) {
+#ifdef NZ_GC
+    GC_INIT();                      /* first statement of every program */
+#endif
     nz_saved_argc = argc;
     nz_saved_argv = argv;
 }
@@ -2177,8 +2213,8 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
     int code = (wr > 0 && WIFEXITED(status)) ? WEXITSTATUS(status) : -1;
 #endif
 
-    g_last_stdout = nz_file_read(outPath);
-    g_last_stderr = nz_file_read(errPath);
+    g_last_stdout = nz_rooted(nz_file_read(outPath));
+    g_last_stderr = nz_rooted(nz_file_read(errPath));
     nz_remove_file(outPath);
     nz_remove_file(errPath);
     return (int32_t)code;

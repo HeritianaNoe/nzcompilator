@@ -1,6 +1,9 @@
 #include "SemanticAnalyzer.hpp"
 #include "Diagnostics.hpp"
 #include "IntLiteral.hpp"
+#include "Interpolation.hpp"
+#include "Lexer.hpp"
+#include "Parser.hpp"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -13,9 +16,29 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
     if (!expr) return;
 
     switch (expr->kind) {
-        case ExprKind::Literal:
-            // already typed
+        case ExprKind::Literal: {
+            auto* lit = static_cast<LiteralExpr*>(expr);
+            if (lit->litKind != LiteralExpr::LitKind::String) break;      // already typed
+            if (!lit->interpolationParsed) {
+                lit->interpolationParsed = true;
+                for (auto& [isExpr, text] : splitInterpolation(lit->value)) {
+                    if (!isExpr) continue;
+                    // pad the source so that diagnostics point at the line of the literal
+                    const std::string src = std::string(std::max(lit->location.line, 1) - 1, '\n') +
+                                            std::string(std::max(lit->location.column, 1), ' ') + text;
+                    ExprPtr parsed;
+                    try {
+                        Lexer lx(src, lit->location.file);
+                        Parser ps(lx);
+                        parsed = ps.parseExpression();
+                        if (!ps.atEnd()) parsed = nullptr;
+                    } catch (...) { parsed = nullptr; }
+                    lit->interpolated.push_back(std::move(parsed));
+                }
+            }
+            for (auto& part : lit->interpolated) analyzeExpr(part.get());
             break;
+        }
         case ExprKind::Ident: {
             auto* id = static_cast<IdentExpr*>(expr);
             Symbol* s = symbols_.resolve(id->name);
@@ -135,6 +158,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         bad("bitwise operators work on two ints");
                     break;
                 case TokenType::Shl: case TokenType::Shr:
+                    if (b->right->kind == ExprKind::Literal) {
+                        const auto* count = static_cast<const LiteralExpr*>(b->right.get());
+                        unsigned long long n = 0; int base = 10;
+                        if (count->litKind == LiteralExpr::LitKind::Int && parseIntLiteral(count->value, n, base) && n > 31)
+                            warn(b->right->location, "shift count " + count->value + " is larger than 31: only its low 5 bits are used");
+                    }
                     if ((lk && lt.kind != TypeKind::Int) || (rk && rt.kind != TypeKind::Int))
                         bad("shift operators work on ints");
                     break;
@@ -205,6 +234,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 Type at = typeOf(cm->object.get());
+                // int / double / bool values have no methods: an unknown call would silently yield the value itself
+                const bool isValue = cm->object->kind != ExprKind::Ident ||
+                                     symbols_.resolve(static_cast<IdentExpr*>(cm->object.get())->name);
+                if (isValue && cm->member != "toString" &&
+                    (at.kind == TypeKind::Int || at.kind == TypeKind::Double || at.kind == TypeKind::Bool))
+                    error(c->location, typeToString(at) + " has no method '" + cm->member + "()'");
                 if (at.kind == TypeKind::Array) {
                     const std::string& f = cm->member;
                     const size_t n = c->args.size();

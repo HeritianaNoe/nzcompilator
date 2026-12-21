@@ -392,10 +392,10 @@ static Toolchain findToolchain(const fs::path& binDir, const std::string& reques
 // Prebuilt runtime (package layout first, then the CMake build tree). Empty: compile nz_runtime.c instead,
 // which also happens when NZ_RUNTIME names a source file or when cross-compiling with --target.
 static fs::path findRuntimeLib(const fs::path& binDir) {
-    if (std::getenv("NZ_RUNTIME")) return {};
+    if (std::getenv("NZ_RUNTIME") || std::getenv("NZ_NO_GC")) return {};
     std::error_code ec;
     for (const auto& p : {binDir / ".." / "libs" / "release" / "static" / "libnz_runtime.a",
-                          binDir / "libnz_runtime.a"}) {
+                          binDir / "libs" / "release" / "static" / "libnz_runtime.a"}) {
         if (fs::exists(p, ec)) return p;
     }
     return {};
@@ -666,6 +666,7 @@ int main(int argc, char** argv) {
         }
         if (tc.bundled) std::cout << "[nzc] Using bundled toolchain (no external install needed)\n";
 
+        std::string extraObjects;
         fs::path runtime = targetTriple.empty() ? findRuntimeLib(binDir) : fs::path();
         if (runtime.empty()) {
             const fs::path runtimeSrc = findRuntime(binDir);
@@ -676,10 +677,19 @@ int main(int argc, char** argv) {
             }
             runtime = tmp.path / "nz_runtime.o";
             std::cout << "[nzc] Compiling runtime...\n";
-            if (runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0) {
+            // The collector sources sit next to the runtime: <root>/runtime and <root>/third_party/bdwgc
+            const fs::path gc = runtimeSrc.parent_path() / ".." / "third_party" / "bdwgc";
+            const std::string gcFlags = " -DNZ_GC -DGC_THREADS -DGC_BUILTIN_ATOMIC -DGC_NOT_DLL -DDONT_USE_USER32_DLL -D_GNU_SOURCE -I" +
+                                        quote(gc / "include");
+            const fs::path gcObj = tmp.path / "gc.o";
+            const bool noGc = std::getenv("NZ_NO_GC") != nullptr;   // for ASan / Valgrind runs of NZ programs
+            if (noGc ? runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0 :
+                runCmd(clang + targetFlag + " -O2" + gcFlags + " -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0 ||
+                runCmd(clang + targetFlag + " -O2 -w" + gcFlags + " -c " + quote(gc / "extra" / "gc.c") + " -o " + quote(gcObj)) != 0) {
                 std::cerr << "Failed to compile runtime\n";
                 return 1;
             }
+            if (!noGc) extraObjects = " " + quote(gcObj);
         }
 
         std::cout << "[nzc] Compiling IR to object...\n";
@@ -691,7 +701,7 @@ int main(int argc, char** argv) {
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
         // Windows needs Winsock (ws2_32) for nz.io HttpServer / sockets.
         const char* extraLibs = winTarget ? " -lws2_32" : " -pthread";
-        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(runtime) + " -o " + quote(exePath) + extraLibs) != 0) {
+        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(runtime) + extraObjects + " -o " + quote(exePath) + extraLibs) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }

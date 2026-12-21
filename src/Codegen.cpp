@@ -74,7 +74,7 @@ void Codegen::declareRuntimeHelpers() {
     auto* printfTy = llvm::FunctionType::get(i32, {i8p}, true);
     printfFn_ = llvm::Function::Create(printfTy, llvm::Function::ExternalLinkage, "printf", *module_);
     auto* mallocTy = llvm::FunctionType::get(i8p, {i64}, false);
-    mallocFn_ = llvm::Function::Create(mallocTy, llvm::Function::ExternalLinkage, "malloc", *module_);
+    mallocFn_ = llvm::Function::Create(mallocTy, llvm::Function::ExternalLinkage, "nz_object_new", *module_);
 
     // nz runtime
     auto declare = [&](const char* name, llvm::FunctionType* ty) {

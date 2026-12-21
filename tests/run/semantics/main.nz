@@ -1,0 +1,4 @@
+// shift counts use their low 5 bits (as in Java / C#)
+int one = 1;
+int n = 40;
+write("{one << n}");
