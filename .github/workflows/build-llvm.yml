@@ -126,8 +126,10 @@ jobs:
             if (-not (Test-Path "$($d.FullName)\main.nz")) { continue }
             .\bin\nzc.exe "examples\$($d.Name)" -o t.exe
             if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: $($d.Name)"; exit 1 }
+            $expected = 0
+            if (Test-Path "$($d.FullName)\expected_exit.txt") { $expected = [int](Get-Content "$($d.FullName)\expected_exit.txt") }
             .\t.exe
-            if ($LASTEXITCODE -ne 0) { Write-Error "run failed: $($d.Name)"; exit 1 }
+            if ($LASTEXITCODE -ne $expected) { Write-Error "run failed: $($d.Name)"; exit 1 }
           }
           Pop-Location
 
@@ -219,7 +221,9 @@ jobs:
       - name: Compile and run every example
         run: |
           for f in examples/*/main.nz; do
-            ./build/nzc "$(dirname "$f")" -o t -run
+            d="$(dirname "$f")"
+            ./build/nzc "$d" -o t
+            bash scripts/run-example.sh "$d" ./t
           done
 
       - name: Package nz-linux-x64.zip and nzc-compiler-linux-x64.zip
@@ -233,7 +237,7 @@ jobs:
           for d in "$T"/inst/examples/*/; do
             n="$(basename "$d")"
             "$T/inst/bin/nzc" "$d" -o "$n.bin"
-            "./$n.bin" < /dev/null > /dev/null
+            bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
           "$T/inst/uninstall.sh" "$T/inst"
 
@@ -285,7 +289,9 @@ jobs:
       - name: Compile and run every example
         run: |
           for f in examples/*/main.nz; do
-            ./build/nzc "$(dirname "$f")" -o t -run
+            d="$(dirname "$f")"
+            ./build/nzc "$d" -o t
+            bash scripts/run-example.sh "$d" ./t
           done
 
       - name: Package nz-macos-${{ matrix.arch }}.zip and nzc-compiler-macos-${{ matrix.arch }}.zip
@@ -299,7 +305,7 @@ jobs:
           for d in "$T"/inst/examples/*/; do
             n="$(basename "$d")"
             "$T/inst/bin/nzc" "$d" -o "$n.bin"
-            "./$n.bin" < /dev/null > /dev/null
+            bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
           "$T/inst/uninstall.sh" "$T/inst"
 
@@ -347,7 +353,7 @@ jobs:
           mkdir "$T/w"; cd "$T/w"
           for d in "$T"/nz-macos-universal/examples/*/; do
             "$BIN" "$d" -o app
-            ./app < /dev/null > /dev/null
+            bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" ./app > /dev/null
           done
 
       - uses: actions/upload-artifact@v4

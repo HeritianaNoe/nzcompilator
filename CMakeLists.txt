@@ -139,6 +139,7 @@ else()
     target_link_libraries(nz_runtime PUBLIC ws2_32)
 endif()
 add_test(NAME runtime_unit_test COMMAND test_runtime)
+set_tests_properties(runtime_unit_test PROPERTIES TIMEOUT 120)
 
 # ---------------------------------------------------------------------------
 # ANTLR4 frontend migration (AST builder parity stage)

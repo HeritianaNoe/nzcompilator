@@ -278,7 +278,7 @@ static void writer_thread(void* p) {
     Writer* w = (Writer*)p;
     for (int i = 0; i < w->n; ++i) {
         const char* s = w->parts[i]; size_t len = strlen(s), off = 0;
-        while (off < len) { ssize_t k = write(w->fd, s + off, len - off); if (k <= 0) return; off += (size_t)k; }
+        while (off < len) { ssize_t k = write(w->fd, s + off, len - off); if (k <= 0) { i = w->n - 1; break; } off += (size_t)k; }
         if (w->delay_ms) nz_thread_sleep(w->delay_ms);
     }
     if (w->close_after) close(w->fd);
@@ -297,13 +297,16 @@ static char* recv_case(const char* const* parts, int n, int delay_ms, int close_
     double t0 = now_s();
     char* got = nz_http_recv(sv[0], maxBytes);
     *elapsed = now_s() - t0;
+    /* Close the read end BEFORE joining: recv may stop early (maxBytes) while the writer is still blocked on a
+     * full socket buffer (8 KB on macOS). Closing makes its write() fail with EPIPE instead of hanging. */
+    close(sv[0]);
     nz_thread_wait(t);
     if (!close_after) close(sv[1]);
-    close(sv[0]);
     return got;
 }
 
 static void test_http_recv(void) {
+    signal(SIGPIPE, SIG_IGN);       /* a write to a closed peer must return EPIPE, not kill the test */
     double el;
     char* got;
 
