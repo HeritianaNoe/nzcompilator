@@ -23,6 +23,10 @@ void SemanticAnalyzer::error(const Token& loc, const std::string& msg) {
     // typeOf() can be evaluated several times for the same expression: report each problem once
     if (!diagKeys_.insert(diagKey("E", loc, msg)).second) return;
     errors_.push_back({loc, msg});
+    if (Diagnostics::stopAtFirstError() && msg.find("[note]") == std::string::npos) {
+        std::cerr << errors_.back().format("error") << "\n";
+        Diagnostics::errorReported();
+    }
 }
 
 void SemanticAnalyzer::warn(const Token& loc, const std::string& msg) {

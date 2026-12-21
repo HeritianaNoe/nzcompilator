@@ -1,4 +1,5 @@
 #include "Codegen.hpp"
+#include "Diagnostics.hpp"
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/GlobalVariable.h>
@@ -283,8 +284,9 @@ llvm::Value* Codegen::requireObject(llvm::Value* obj) {
 }
 
 llvm::Value* Codegen::codegenError(const Token& at, const std::string& msg) {
-    std::cerr << "error at line " << at.line << ": " << msg << "\n";
+    std::cerr << Diagnostics::format(at, "error", msg) << "\n";
     failed_ = true;
+    Diagnostics::errorReported();
     return nullptr;
 }
 

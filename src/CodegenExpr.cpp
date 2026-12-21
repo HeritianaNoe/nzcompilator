@@ -1,4 +1,5 @@
 #include "Interpolation.hpp"
+#include "Diagnostics.hpp"
 #include "Codegen.hpp"
 #include "Lexer.hpp"
 #include "Parser.hpp"
@@ -484,6 +485,7 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
             if (isFP || !L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) {
                 std::cerr << "error: bitwise/shift operators require integer operands\n";
                 failed_ = true;
+                Diagnostics::errorReported();
                 return nullptr;
             }
             switch (op) {
@@ -624,6 +626,7 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
             if (!v->getType()->isIntegerTy()) {
                 std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
                 failed_ = true;
+                Diagnostics::errorReported();
                 return nullptr;
             }
             return builder_->CreateNot(v, "bnot");
@@ -781,6 +784,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                     std::cerr << "error at line " << id->location.line
                               << ": toString(value, base) expects (int, Base.Bin|Oct|Dec|Hex)\n";
                     failed_ = true;
+                    Diagnostics::errorReported();
                     return getOrCreateString("");
                 }
                 return builder_->CreateCall(module_->getFunction("nz_int_to_base"), {v, base}, "radix");

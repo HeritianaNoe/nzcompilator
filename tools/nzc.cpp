@@ -563,6 +563,7 @@ int main(int argc, char** argv) {
     }
     const std::string targetFlag = tc.triple.empty() ? "" : " --target=" + tc.triple;
 
+    Diagnostics::stopAtFirstError() = true;
     try {
         UnitLoader loader;
         loader.installDir = binDir;

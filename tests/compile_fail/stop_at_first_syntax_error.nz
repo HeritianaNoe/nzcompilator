@@ -1,0 +1,3 @@
+// EXPECT: 1 error - compilation stopped
+int a = ;
+int b = ;

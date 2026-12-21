@@ -9,6 +9,8 @@
 // once with Diagnostics::registerFile() so that any stage (lexer, parser, semantic analysis)
 // can print the same, uniform message.
 #include "Token.hpp"
+#include <cstdlib>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +19,17 @@ namespace nz {
 
 class Diagnostics {
 public:
+    // nzc turns this on: the first error ends the process. Off by default so that the
+    // library (unit tests, fuzzer) keeps its error recovery and collects every error.
+    static bool& stopAtFirstError() { static bool stop = false; return stop; }
+
+    // Call right after an error has been printed.
+    static void errorReported() {
+        if (!stopAtFirstError()) return;
+        std::cerr << "1 error - compilation stopped" << std::endl;
+        std::exit(1);
+    }
+
     // Registers a source file and returns its id (>= 1). Registering the same path twice
     // returns the same id and refreshes the stored text.
     static int registerFile(const std::string& path, const std::string& source) {

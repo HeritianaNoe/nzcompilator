@@ -192,6 +192,7 @@ void Parser::reportError(const ParseError& e) {
     if (!reported_.insert(key).second) return;           // same error already printed
     ++errorCount_;
     std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
+    Diagnostics::errorReported();
     if (errorCount_ >= 20 && !tooManyErrors_) {
         tooManyErrors_ = true;
         std::cerr << "error: too many syntax errors (20): stopping here, fix the first ones and compile again\n";
