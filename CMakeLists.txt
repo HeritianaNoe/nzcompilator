@@ -140,8 +140,13 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
 endif()
 
 # Sanitizers for the C runtime and its tests only (LLVM / nzc stay uninstrumented):
-#   cmake -B build-asan -DNZ_SANITIZE="address,undefined"      cmake -B build-tsan -DNZ_SANITIZE=thread
+#   cmake -B build-asan -DNZ_SANITIZE="address,undefined"
+#   cmake -B build-tsan -DNZ_SANITIZE=thread
 # Run with ASAN_OPTIONS=detect_leaks=0 (NZ strings are not freed by generated code yet).
+# Recommended stress matrix after runtime changes:
+#   - build-asan  + ctest -R 'runtime|exceptions|threads'
+#   - build-tsan  + ctest -R 'threads_gc|runtime'
+#   - normal GC build + multi-thread allocate/throw examples
 set(NZ_SANITIZE "" CACHE STRING "Comma-separated -fsanitize list applied to nz_runtime and test_runtime")
 if(NZ_SANITIZE AND NOT MSVC)
     target_compile_options(nz_runtime PUBLIC -fsanitize=${NZ_SANITIZE} -fno-omit-frame-pointer -g)

@@ -45,7 +45,20 @@
 
 /* NZ_GC (the runtime linked into NZ programs): every allocation goes through the Boehm collector.
  * Without it (unit tests, sanitizers) the C allocator is used.
- * NZ_CALLOC_ROOT is for memory only reachable from thread-local variables, which the collector may not scan. */
+ * NZ_CALLOC_ROOT is for memory only reachable from thread-local variables, which the collector may not scan.
+ *
+ * Hybrid model decision (2026-12):
+ * - Primary ownership is explicit atomic refcounting. destroy() always runs when the last
+ *   reference is released and calls free/GC_FREE on the object and its buffers.
+ * - Boehm GC is only the underlying allocator (GC_MALLOC / GC_REALLOC / GC_FREE). It is not
+ *   used as a tracing collector for NZ objects; nz_gc_collect() is a no-op.
+ * - TLS / try-frame storage uses GC_MALLOC_UNCOLLECTABLE (or calloc) so the collector never
+ *   reclaims frames or thread-local roots while a thread is alive.
+ * - Consequence: as long as every live NzObject has at least one reachable pointer (stack,
+ *   register scanned by Boehm, or another object), the hybrid is safe. Stress tests under
+ *   threads + high allocation + exceptions are still required (see tests/run/threads_gc and
+ *   the sanitizer builds).
+ */
 #ifdef NZ_GC
 #  include <gc.h>
 #  undef strdup
@@ -69,6 +82,14 @@ static char* nz_rooted(char* s) {   /* move a string that only a thread-local wi
 #if defined(_MSC_VER) && !defined(strdup)
 #define strdup _strdup
 #endif
+
+/* Internal invariant checks. Always on: a broken refcount or capacity is a compiler/runtime bug. */
+#define NZ_ASSERT(cond, msg) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "nz: internal assertion failed: %s (%s:%d)\n", (msg), __FILE__, __LINE__); \
+        abort(); \
+    } \
+} while (0)
 
 /* ================================================================
  * Memory management - atomic reference counting + allocation monitoring
@@ -171,17 +192,17 @@ NzIntArray* nz_int_array_new(void) {
 }
 
 void nz_int_array_push(NzIntArray* a, int32_t value) {
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     if (a->length >= a->capacity) {
         if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
-            nz_throw("OutOfMemoryException: integer array capacity overflow");
+            nz_throw_kind("OutOfMemoryException", "integer array capacity overflow");
         }
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
         if ((size_t)new_cap > SIZE_MAX / sizeof(int32_t)) {
-            nz_throw("OutOfMemoryException: integer array too large");
+            nz_throw_kind("OutOfMemoryException", "integer array too large");
         }
         int32_t* nd = (int32_t*)realloc(a->data, (size_t)new_cap * sizeof(int32_t));
-        if (!nd) return;
+        if (!nd) nz_throw_kind("OutOfMemoryException", "out of memory");
         a->data = nd;
         a->capacity = new_cap;
     }
@@ -189,28 +210,31 @@ void nz_int_array_push(NzIntArray* a, int32_t value) {
 }
 
 int32_t nz_int_array_get(NzIntArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a->data[index];
 }
 
 void nz_int_array_set(NzIntArray* a, int32_t index, int32_t value) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     a->data[index] = value;
 }
 
 void nz_int_array_remove(NzIntArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     for (int32_t i = index; i < a->length - 1; ++i) {
         a->data[i] = a->data[i + 1];
     }
     a->length--;
 }
 void nz_int_array_remove_value(NzIntArray* a, int32_t value) {
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     for (int32_t i = 0; i < a->length; ++i) {
         if (a->data[i] == value) { nz_int_array_remove(a, i); return; }
     }
-    nz_throw("array value not found");
+    nz_throw_kind("NoSuchElementException", "array value not found");
 }
 
 int32_t nz_int_array_length(NzIntArray* a) {
@@ -243,17 +267,17 @@ NzStrArray* nz_str_array_new(void) {
 }
 
 void nz_str_array_push(NzStrArray* a, const char* value) {
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     if (a->length >= a->capacity) {
         if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
-            nz_throw("OutOfMemoryException: string array capacity overflow");
+            nz_throw_kind("OutOfMemoryException", "string array capacity overflow");
         }
         int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
         if ((size_t)new_cap > SIZE_MAX / sizeof(char*)) {
-            nz_throw("OutOfMemoryException: string array too large");
+            nz_throw_kind("OutOfMemoryException", "string array too large");
         }
         char** nd = (char**)realloc(a->data, (size_t)new_cap * sizeof(char*));
-        if (!nd) return;
+        if (!nd) nz_throw_kind("OutOfMemoryException", "out of memory");
         a->data = nd;
         a->capacity = new_cap;
     }
@@ -261,12 +285,14 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
 }
 
 const char* nz_str_array_get(NzStrArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a->data[index] ? nz_str_dup(a->data[index]) : NULL;
 }
 
 void nz_str_array_remove(NzStrArray* a, int32_t index) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     free(a->data[index]);
     for (int32_t i = index; i < a->length - 1; ++i) {
         a->data[i] = a->data[i + 1];
@@ -275,17 +301,21 @@ void nz_str_array_remove(NzStrArray* a, int32_t index) {
     a->length--;
 }
 void nz_str_array_remove_value(NzStrArray* a, const char* value) {
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     for (int32_t i = 0; i < a->length; ++i) {
-        if ((!a->data[i] && !value) || (a->data[i] && value && strcmp(a->data[i], value) == 0)) { nz_str_array_remove(a, i); return; }
+        if ((!a->data[i] && !value) || (a->data[i] && value && strcmp(a->data[i], value) == 0)) {
+            nz_str_array_remove(a, i);
+            return;
+        }
     }
-    nz_throw("array value not found");
+    nz_throw_kind("NoSuchElementException", "array value not found");
 }
 
 void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
-    if (!a || index < 0 || index >= a->length) nz_throw("array index out of bounds");
+    if (!a || index < 0 || index >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     char* copy = value ? nz_str_dup(value) : NULL; /* duplicate first: value may alias the old element */
-    if (value && !copy) nz_throw("OutOfMemoryException: cannot copy string array value");
+    if (value && !copy) nz_throw_kind("OutOfMemoryException", "cannot copy string array value");
     free(a->data[index]);
     a->data[index] = copy;
 }
@@ -296,7 +326,7 @@ bool nz_str_equals(const char* a, const char* b) {
 }
 
 void nz_check_divisor(int32_t d) {
-    if (d == 0) nz_throw("division by zero");
+    if (d == 0) nz_throw_kind("DivisionByZeroException", "division by zero");
 }
 
 int32_t nz_str_array_length(NzStrArray* a) {
@@ -492,9 +522,11 @@ static const char* nz_kind_of_message(const char* msg, char* buf, size_t cap) {
         }
         if (ok) { memcpy(buf, msg, n); buf[n] = '\0'; return buf; }
     }
+    /* Legacy unprefixed messages kept for any remaining call sites / older binaries. */
     if (strcmp(msg, "division by zero") == 0) return "DivisionByZeroException";
     if (strcmp(msg, "array index out of bounds") == 0) return "ArrayOutOfBoundsException";
     if (strcmp(msg, "array value not found") == 0) return "NoSuchElementException";
+    if (strcmp(msg, "out of memory") == 0) return "OutOfMemoryException";
     return "Exception";
 }
 
@@ -930,7 +962,9 @@ int32_t nz_file_size(const char* path) {
 /* ================================================================
  * Object checks, 64-bit arrays
  * ================================================================ */
-void nz_check_object(const void* p) { if (!p) nz_throw("NullPointerException: object is null"); }
+void nz_check_object(const void* p) {
+    if (!p) nz_throw_kind("NullPointerException", "object is null");
+}
 char* nz_str_from_bool8(uint8_t v) { return nz_str_dup(v ? "true" : "false"); }
 const char* nz_str_or_null(const char* s) { return s ? s : "null"; }
 
@@ -960,11 +994,17 @@ void* nz_wide_array_new(void) {
 
 void nz_wide_array_push(void* p, int64_t v) {
     NzWideArray* a = (NzWideArray*)p;
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     if (a->length >= a->capacity) {
+        if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
+            nz_throw_kind("OutOfMemoryException", "wide array capacity overflow");
+        }
         int32_t cap = a->capacity ? a->capacity * 2 : 4;
+        if ((size_t)cap > SIZE_MAX / sizeof(int64_t)) {
+            nz_throw_kind("OutOfMemoryException", "wide array too large");
+        }
         int64_t* d = (int64_t*)realloc(a->data, (size_t)cap * sizeof(int64_t));
-        if (!d) nz_throw("out of memory");
+        if (!d) nz_throw_kind("OutOfMemoryException", "out of memory");
         a->data = d;
         a->capacity = cap;
     }
@@ -973,7 +1013,8 @@ void nz_wide_array_push(void* p, int64_t v) {
 
 static NzWideArray* nz_wide_at(void* p, int32_t i) {
     NzWideArray* a = (NzWideArray*)p;
-    if (!a || i < 0 || i >= a->length) nz_throw("array index out of bounds");
+    if (!a || i < 0 || i >= a->length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a;
 }
 int64_t nz_wide_array_get(void* p, int32_t i) { return nz_wide_at(p, i)->data[i]; }
@@ -985,11 +1026,11 @@ void nz_wide_array_remove(void* p, int32_t i) {
 }
 void nz_wide_array_remove_value(void* p, int64_t value) {
     NzWideArray* a = (NzWideArray*)p;
-    if (!a) nz_throw("NullPointerException: array is null");
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
     for (int32_t i = 0; i < a->length; ++i) {
         if (a->data[i] == value) { nz_wide_array_remove(p, i); return; }
     }
-    nz_throw("array value not found");
+    nz_throw_kind("NoSuchElementException", "array value not found");
 }
 
 /* ================================================================
