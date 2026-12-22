@@ -678,6 +678,7 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
                                    v->name + " = 0;)");
             if (v->initializer) {
+                lowerMapLiteral(v->type, v->initializer);
                 analyzeExpr(v->initializer.get());
                 Type it = typeOf(v->initializer.get());
                 if (v->type.kind == TypeKind::Unknown && it.kind != TypeKind::Array) v->type = it;

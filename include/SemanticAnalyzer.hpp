@@ -144,6 +144,8 @@ private:
     // `Base(...)` statements of constructors: they chain to the parent constructor, they do not
     // instantiate the (possibly abstract) base class.
     std::unordered_set<const Expr*> superCalls_;
+    static bool isMapType(const Type& t) { return t.name == "Map" && t.typeArgs.size() == 2; }
+    void lowerMapLiteral(const Type& declared, ExprPtr& init);
     void checkThisUsage(const Token& loc);
     void checkConstAssignment(const Expr* target, const Token& loc);
     Symbol* resolveOverload(const std::string& name, const std::vector<ExprPtr>& args,

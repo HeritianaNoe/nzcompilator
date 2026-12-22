@@ -1,0 +1,101 @@
+package nz.map;
+// nz.map — Map<K,V>. Loaded automatically when a program uses Map (also part of nz.collections).
+
+// ---------------------------------------------------------------------------
+// Map<K, V>
+// ---------------------------------------------------------------------------
+class Map<K, V> {
+    K[] keys;
+    V[] values;
+
+    Map() {
+        this.keys = [];
+        this.values = [];
+    }
+
+    // used by map literals:  Map<string, int> m = {"a": 1};
+    Map<K, V> putInit(K key, V value) {
+        this.put(key, value);
+        return this;
+    }
+
+    int size() { return this.keys.length; }
+    bool isEmpty() { return this.keys.length == 0; }
+
+    void put(K key, V value) {
+        int idx = this.indexOfKey(key);
+        if (idx >= 0) {
+            this.values[idx] = value;
+        } else {
+            this.keys.add(key);
+            this.values.add(value);
+        }
+    }
+
+    V get(K key) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) throw "Map key not found";
+        return this.values[idx];
+    }
+
+    bool tryRemove(K key) {
+        return this.remove(key);
+    }
+
+    V getOrDefault(K key, V fallbackValue) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) return fallbackValue;
+        return this.values[idx];
+    }
+
+    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
+
+    bool containsValue(V value) {
+        for (int i = 0; i < this.values.length; i = i + 1) {
+            if (this.values[i] == value) return true;
+        }
+        return false;
+    }
+
+    K keyAt(int index) { return this.keys[index]; }
+    V valueAt(int index) { return this.values[index]; }
+
+    void putAll(Map<K, V> other) {
+        for (int i = 0; i < other.size(); i = i + 1) {
+            this.put(other.keyAt(i), other.valueAt(i));
+        }
+    }
+
+    bool remove(K key) {
+        int idx = this.indexOfKey(key);
+        if (idx < 0) return false;
+        this.keys.removeAt(idx);
+        this.values.removeAt(idx);
+        return true;
+    }
+
+    void clear() {
+        while (this.keys.length > 0) {
+            this.keys.removeAt(0);
+            this.values.removeAt(0);
+        }
+    }
+
+    int indexOfKey(K key) {
+        for (int i = 0; i < this.keys.length; i = i + 1) {
+            if (this.keys[i] == key) return i;
+        }
+        return -1;
+    }
+
+    K[] keySet() { return this.keys; }
+
+    string toString() {
+        string s = "{";
+        for (int i = 0; i < this.keys.length; i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.keys[i]}: {this.values[i]}";
+        }
+        return s + "}";
+    }
+}

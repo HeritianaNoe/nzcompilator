@@ -57,7 +57,8 @@ Type Codegen::typeOf(Expr* e) {
                 auto f = ci->fields.find(m->member);
                 if (f != ci->fields.end()) return f->second.type;
             }
-            if (m->member == "length") return Type(TypeKind::Int);
+            if (m->member == "length" || (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")))
+                return Type(TypeKind::Int);
             if (m->member == "isEmpty") return Type(TypeKind::Bool);
             return Type();
         }
@@ -152,6 +153,7 @@ Type Codegen::typeOf(Expr* e) {
         case ExprKind::Index: {
             Type ot = typeOf(static_cast<IndexExpr*>(e)->object.get());
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
+            if (ot.name == "Map" && ot.typeArgs.size() == 2) return ot.typeArgs[1];
             return Type();
         }
         case ExprKind::ArrayLiteral: {
@@ -251,6 +253,8 @@ llvm::Value* Codegen::genExpr(Expr* e) {
             return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
         }
         case ExprKind::Index: {
+            auto* ix = static_cast<IndexExpr*>(e);
+            if (isMapExpr(ix->object.get())) return genMapCall(ix, "get", nullptr);
             LValue lv;
             if (!genLValue(e, lv)) return nullptr;
             return loadLValue(lv);
@@ -262,8 +266,35 @@ llvm::Value* Codegen::genExpr(Expr* e) {
     }
 }
 
+// Element description read by nz_array_to_string (runtime/nz_runtime.c).
+std::string Codegen::arrayDescriptor(const Type& elem) {
+    switch (elem.kind) {
+        case TypeKind::Int:    return "i";
+        case TypeKind::Bool:   return "b";
+        case TypeKind::String: return "s";
+        case TypeKind::Double: return "d";
+        case TypeKind::Enum:   return "e";
+        case TypeKind::Array:
+            return elem.element ? "[" + arrayDescriptor(*elem.element) : "x";
+        default: break;
+    }
+    if (enumVariants_.count(elem.name)) return "e";
+    ClassInfo* ci = classOfType(elem);
+    if (ci && !ci->isStruct) {
+        FunctionDecl* sig = findSig(ci->name, "toString");
+        if (sig && !sig->isStatic && sig->params.empty() && sig->returnType.kind == TypeKind::String)
+            return "o" + std::to_string(slotIndex_["toString"]) + ";";
+    }
+    return elem.kind == TypeKind::Unknown ? "i" : "x";
+}
+
 llvm::Value* Codegen::stringify(Expr* e, llvm::Value* v) {
     if (!v) return nullptr;
+    if (e && v->getType()->isPointerTy()) {
+        Type at = typeOf(e);
+        if (at.kind == TypeKind::Array && at.element)
+            return rt("nz_array_to_string", {v, getOrCreateString(arrayDescriptor(*at.element))});
+    }
     if (e && v->getType()->isPointerTy()) {
         Type t = typeOf(e);
         ClassInfo* ci = classOfType(t);
@@ -635,7 +666,31 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
     }
 }
 
+bool Codegen::isMapExpr(Expr* e) {
+    Type t = typeOf(e);
+    return t.name == "Map" && t.typeArgs.size() == 2;
+}
+
+// m[k] -> m.get(k)   and   m[k] = v -> m.put(k, v). The operands are borrowed, then given back.
+llvm::Value* Codegen::genMapCall(IndexExpr* ix, const char* method, ExprPtr* value) {
+    auto member = std::make_unique<MemberExpr>(ix->location, std::move(ix->object), method);
+    MemberExpr* mp = member.get();
+    std::vector<ExprPtr> args;
+    args.push_back(std::move(ix->index));
+    if (value) args.push_back(std::move(*value));
+    CallExpr call(ix->location, std::move(member), std::move(args));
+    llvm::Value* result = genCall(&call);
+    ix->object = std::move(mp->object);
+    ix->index = std::move(call.args[0]);
+    if (value) *value = std::move(call.args[1]);
+    return result;
+}
+
 llvm::Value* Codegen::genAssign(AssignExpr* a) {
+    if (a->target->kind == ExprKind::Index) {
+        auto* ix = static_cast<IndexExpr*>(a->target.get());
+        if (isMapExpr(ix->object.get())) return genMapCall(ix, "put", &a->value);
+    }
     LValue lv;
     if (!genLValue(a->target.get(), lv)) {
         return genExpr(a->value.get());
@@ -1396,6 +1451,33 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
         requireObject(obj);
         llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
         return builder_->CreateLoad(fty, addr, m->member);
+    }
+    if (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")) {
+        llvm::Function* lenFn = module_->getFunction("nz_int_array_length");
+        llvm::Value* rows = builder_->CreateCall(lenFn, {obj}, "rows");
+        if (m->member == "rows") return rows;
+        // cols = length of the first row, 0 for an empty matrix
+        llvm::Function* fn = builder_->GetInsertBlock()->getParent();
+        auto* from = builder_->GetInsertBlock();
+        auto* some = llvm::BasicBlock::Create(*context_, "cols.some", fn);
+        auto* end = llvm::BasicBlock::Create(*context_, "cols.end", fn);
+        llvm::Value* zero = llvm::ConstantInt::get(rows->getType(), 0);
+        builder_->CreateCondBr(builder_->CreateICmpSGT(rows, zero), some, end);
+        builder_->SetInsertPoint(some);
+        LValue first;
+        first.isIndex = true;
+        first.arr = obj;
+        first.idx = llvm::ConstantInt::get(intTy(), 0);
+        first.elem = *ot.element;
+        first.ty = toLLVMType(first.elem);
+        llvm::Value* len = builder_->CreateCall(lenFn, {loadLValue(first)}, "cols");
+        auto* someEnd = builder_->GetInsertBlock();
+        builder_->CreateBr(end);
+        builder_->SetInsertPoint(end);
+        auto* phi = builder_->CreatePHI(rows->getType(), 2, "cols");
+        phi->addIncoming(zero, from);
+        phi->addIncoming(len, someEnd);
+        return phi;
     }
     if (m->member == "length") {
         if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&

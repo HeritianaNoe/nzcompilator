@@ -83,6 +83,7 @@ void Codegen::declareRuntimeHelpers() {
     };
     declare("nz_write", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_write_int", llvm::FunctionType::get(voidT, {i32}, false));
+    declare("nz_array_to_string", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_write_str", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_read_line", llvm::FunctionType::get(i8p, {}, false));
     declare("nz_int_array_new", llvm::FunctionType::get(ptrTy(), {}, false));

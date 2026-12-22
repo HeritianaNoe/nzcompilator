@@ -85,8 +85,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::Unary: {
             auto* u = static_cast<UnaryExpr*>(expr);
             analyzeExpr(u->operand.get());
-            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus)
+            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
                 checkConstAssignment(u->operand.get(), u->location);
+                if (u->operand->kind == ExprKind::Index &&
+                    isMapType(typeOf(static_cast<IndexExpr*>(u->operand.get())->object.get())))
+                    error(u->location, "++ / -- is not supported on a Map entry: write m[k] = m[k] + 1");
+            }
             {
                 Type ot = typeOf(u->operand.get());
                 const std::string opName = u->location.lexeme;
@@ -184,8 +188,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::Assign: {
             auto* a = static_cast<AssignExpr*>(expr);
             analyzeExpr(a->target.get());
+            lowerMapLiteral(typeOf(a->target.get()), a->value);     // m = {k: v};
             analyzeExpr(a->value.get());
             checkConstAssignment(a->target.get(), a->location);
+            if (a->target->kind == ExprKind::Member) {
+                auto* tm = static_cast<MemberExpr*>(a->target.get());
+                if ((tm->member == "rows" || tm->member == "cols") && typeOf(tm->object.get()).kind == TypeKind::Array)
+                    error(a->location, "'" + tm->member + "' is read-only");
+            }
+            if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
+                isMapType(typeOf(static_cast<IndexExpr*>(a->target.get())->object.get())))
+                error(a->location, "Compound assignment is not supported on a Map entry: write m[k] = m[k] + value");
             markMutated(a->target.get());          // `a = [...]` changes the length of array `a`
             if (a->value->kind == ExprKind::Ident) markMutated(a->value.get());   // alias
 
@@ -225,6 +238,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 }
             }
             if (!calleeDone) analyzeExpr(c->callee.get());
+            if (c->callee->kind == ExprKind::Member) {       // const Map: read only
+                auto* cm = static_cast<MemberExpr*>(c->callee.get());
+                if (cm->object->kind == ExprKind::Ident &&
+                    (cm->member == "put" || cm->member == "remove" || cm->member == "tryRemove" ||
+                     cm->member == "clear" || cm->member == "putAll")) {
+                    const std::string& n = static_cast<IdentExpr*>(cm->object.get())->name;
+                    Symbol* s = symbols_.resolve(n);
+                    if (s && s->isConst && isMapType(s->type))
+                        error(c->location, "Cannot modify const Map '" + n + "' with " + cm->member + "()");
+                }
+            }
             for (auto& arg : c->args) {
                 analyzeExpr(arg.get());
                 markMutated(arg.get());            // an array passed to a function may be resized there
@@ -265,7 +289,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                                       typeToString(*at.element) + ", got " + typeToString(it));
                             }
                         }
-                    } else if (f == "length" || f == "isEmpty") {
+                    } else if (f == "length" || f == "isEmpty" || f == "rows" || f == "cols") {
                         if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
                     }
                 }
@@ -352,14 +376,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             {   // arrays: length, isEmpty, add, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt"};
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt", "rows", "cols"};
                     if (m->member == "push") {
                         error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
                     } else if (m->member == "pop") {
                         error(m->location, "Arrays have no pop(): read the last element with a[a.length - 1], then remove it with removeAt(a.length - 1)");
+                    } else if ((m->member == "rows" || m->member == "cols") &&
+                               !(at.element && at.element->kind == TypeKind::Array)) {
+                        error(m->location, "'" + m->member + "' is only available on 2D arrays (e.g. int[][]): use length");
                     } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt; 2D: rows, cols)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
@@ -386,6 +413,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             analyzeExpr(i->object.get());
             analyzeExpr(i->index.get());
             Type ot = typeOf(i->object.get());
+            if (isMapType(ot)) {
+                Type kt = typeOf(i->index.get());
+                if (!isAssignable(ot.typeArgs[0], kt))
+                    error(i->location, "Map key must be " + typeToString(ot.typeArgs[0]) + ", got " + typeToString(kt));
+                break;
+            }
             if (ot.kind != TypeKind::Array && ot.kind != TypeKind::Map &&
                 ot.kind != TypeKind::Unknown && ot.kind != TypeKind::String) {
                 error(i->location, "Cannot index type " + typeToString(ot) + ": only arrays and strings can be indexed with [...]");
@@ -670,7 +703,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 if (ot.kind == TypeKind::Array) {
                     if (m->member == "append" || m->member == "add" ||
                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
-                    if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                    if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
                     return makeBuiltin(TypeKind::Unknown);
                 }
@@ -717,7 +750,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             }
             Type ot = typeOf(m->object.get());
             if (ot.kind == TypeKind::Array) {
-                if (m->member == "length") return makeBuiltin(TypeKind::Int);
+                if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
                 if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
             }
             if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
@@ -731,6 +764,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             auto* i = static_cast<const IndexExpr*>(expr);
             Type ot = typeOf(i->object.get());
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
+            if (isMapType(ot)) return ot.typeArgs[1];
             return makeBuiltin(TypeKind::Unknown);
         }
         case ExprKind::Construct: {
@@ -790,6 +824,37 @@ void SemanticAnalyzer::checkThisUsage(const Token& loc) {
     if (inStaticContext_) {
         error(loc, "'this' cannot be used in a static context");
     }
+}
+
+// `Map<K,V> m = {k: v, ...};`  becomes  `Map<K,V>().putInit(k, v)...` (class Map of nz.map).
+void SemanticAnalyzer::lowerMapLiteral(const Type& t, ExprPtr& init) {
+    if (!init || init->kind != ExprKind::MapLiteral || !isMapType(t)) return;
+    auto* lit = static_cast<MapLiteralExpr*>(init.get());
+    const Token at = lit->location;
+    auto ctor = std::make_unique<ConstructExpr>(at, "Map", std::vector<ExprPtr>{});
+    ctor->typeArgs = t.typeArgs;
+    ExprPtr chain = std::move(ctor);
+    std::unordered_set<std::string> seen;
+    for (auto& [k, v] : lit->entries) {
+        lowerMapLiteral(t.typeArgs[1], v);                 // nested map literal
+        if (k->kind == ExprKind::Literal) {
+            const std::string& key = static_cast<LiteralExpr*>(k.get())->value;
+            if (!seen.insert(key).second) error(k->location, "Duplicate key " + key + " in map literal");
+        }
+        const Expr* parts[] = {k.get(), v.get()};
+        for (int p = 0; p < 2; ++p) {
+            Type pt = typeOf(parts[p]);
+            if (!isAssignable(t.typeArgs[p], pt))
+                error(parts[p]->location, std::string(p == 0 ? "Map key" : "Map value") + " must be " +
+                                          typeToString(t.typeArgs[p]) + ", got " + typeToString(pt));
+        }
+        std::vector<ExprPtr> args;
+        args.push_back(std::move(k));
+        args.push_back(std::move(v));
+        auto member = std::make_unique<MemberExpr>(at, std::move(chain), "putInit");
+        chain = std::make_unique<CallExpr>(at, std::move(member), std::move(args));
+    }
+    init = std::move(chain);
 }
 
 void SemanticAnalyzer::checkConstAssignment(const Expr* target, const Token& loc) {

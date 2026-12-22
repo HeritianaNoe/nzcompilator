@@ -120,3 +120,21 @@ small.add(1);
 small.add(2);
 write("union = {evens.union(small).toString()}");
 write("subset? {evens.intersection(small).isSubsetOf(evens)}");
+
+
+
+const Map<string, string> renivohitra = {
+  "Madagasikara": "Antananarivo",
+  "Frantsa": "Paris",
+  "Japana": "Tokyo",
+};
+
+const Map<string, string> loko = {
+ "mena": "#FF0000",
+ "manga": "#0000FF",
+ "maintso": "#008000",
+};
+
+write(renivohitra["Madagasikara"]); // Antananarivo
+write(loko["mena"]);                // #FF0000
+

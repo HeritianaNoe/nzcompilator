@@ -923,7 +923,9 @@ StmtPtr Parser::parseFor() {
 
     StmtPtr init = nullptr;
     if (!check(TokenType::Semicolon)) {
-        if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||
+        if (check(TokenType::Ident) && current_.lexeme == "var") {   // for (var x = 0; ...)
+            init = parseStatement();   // consumes ';'
+        } else if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||
             (check(TokenType::Ident) && (lexer_.peekToken().type == TokenType::Ident ||
                                          (lexer_.peekToken().type == TokenType::LBracket &&
                                           lexer_.peekSecondToken().type == TokenType::RBracket)))) {

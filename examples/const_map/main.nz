@@ -1,0 +1,15 @@
+// const Map: literal syntax, read with map[key]. No import needed.
+const Map<string, string> renivohitra = {
+  "Madagasikara": "Antananarivo",
+  "Frantsa": "Paris",
+  "Japana": "Tokyo",
+};
+
+const Map<string, string> loko = {
+  "mena": "#FF0000",
+  "manga": "#0000FF",
+  "maintso": "#008000",
+};
+
+write(renivohitra["Madagasikara"]); // Antananarivo
+write(loko["mena"]);                // #FF0000

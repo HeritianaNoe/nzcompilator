@@ -29,3 +29,15 @@ u.scores = [];
 u.scores.add(15);
 u.scores.add(18);
 write("{u.name} age={u.age} scores={u.scores.length}");
+
+
+const Point[] pts = [
+    Point(1, 2),
+    Point(3, 4),
+    Point(5, 6)
+];
+
+write("Struct: ");
+for(Point pt : pts){
+    write("x: {pt.x}   y: {pt.y}");
+}

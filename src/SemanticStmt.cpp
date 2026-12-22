@@ -82,6 +82,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
                       (prev && prev->location.line > 0 ? " (first declared at line " + std::to_string(prev->location.line) + ")" : ""));
             }
             arrDecls_[v->name]++;
+            lowerMapLiteral(v->type, v->initializer);
 
             if (v->initializer) {
                 analyzeExpr(v->initializer.get());

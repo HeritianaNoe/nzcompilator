@@ -1,0 +1,771 @@
+diff --git a/examples/arrays2d/main.nz b/examples/arrays2d/main.nz
+index e71d65a..1f66ae7 100644
+--- a/examples/arrays2d/main.nz
++++ b/examples/arrays2d/main.nz
+@@ -41,3 +41,11 @@ int[] lastRow = grid[grid.length - 1];
+ grid.removeAt(grid.length - 1);
+ write(lastRow);
+ 
++
++// rows / cols (cols = length of the first row, 0 when the matrix is empty)
++int[][] m = [[1, 2], [3, 4], [5, 6]];
++write("Rows: {m.rows}, cols: {m.cols}"); // Rows: 3, cols: 2
++for (var x = 0; x < m.cols; x++) {
++    for (var y = 0; y < m.rows; y++)
++        write("Value: {m[y][x]}");
++}
+diff --git a/examples/const_map/main.nz b/examples/const_map/main.nz
+new file mode 100644
+index 0000000..4316c3e
+--- /dev/null
++++ b/examples/const_map/main.nz
+@@ -0,0 +1,15 @@
++// const Map: literal syntax, read with map[key]. No import needed.
++const Map<string, string> renivohitra = {
++  "Madagasikara": "Antananarivo",
++  "Frantsa": "Paris",
++  "Japana": "Tokyo",
++};
++
++const Map<string, string> loko = {
++  "mena": "#FF0000",
++  "manga": "#0000FF",
++  "maintso": "#008000",
++};
++
++write(renivohitra["Madagasikara"]); // Antananarivo
++write(loko["mena"]);                // #FF0000
+diff --git a/include/Codegen.hpp b/include/Codegen.hpp
+index 136f912..1f706a0 100644
+--- a/include/Codegen.hpp
++++ b/include/Codegen.hpp
+@@ -168,6 +168,7 @@ private:
+     llvm::Value* emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
+                                  std::vector<Expr*> args);
+     llvm::Value* toStringValue(llvm::Value* v);
++    std::string arrayDescriptor(const Type& elem);
+ 
+     // Default values: int / double / bool have no null; strings default to "", objects and arrays to null
+     llvm::Constant* zeroOf(llvm::Type* t);                     // 0, 0.0, false or a null pointer
+@@ -245,6 +246,8 @@ private:
+     llvm::Value* genBinary(BinaryExpr* b);
+     llvm::Value* genUnary(UnaryExpr* u);
+     llvm::Value* genAssign(AssignExpr* a);
++    bool isMapExpr(Expr* e);
++    llvm::Value* genMapCall(IndexExpr* ix, const char* method, ExprPtr* value);
+     llvm::Value* genCall(CallExpr* c);
+     llvm::Value* genMember(MemberExpr* m);
+     llvm::Value* genConstruct(ConstructExpr* n);
+diff --git a/include/SemanticAnalyzer.hpp b/include/SemanticAnalyzer.hpp
+index 40baf84..e3921fe 100644
+--- a/include/SemanticAnalyzer.hpp
++++ b/include/SemanticAnalyzer.hpp
+@@ -144,6 +144,8 @@ private:
+     // `Base(...)` statements of constructors: they chain to the parent constructor, they do not
+     // instantiate the (possibly abstract) base class.
+     std::unordered_set<const Expr*> superCalls_;
++    static bool isMapType(const Type& t) { return t.name == "Map" && t.typeArgs.size() == 2; }
++    void lowerMapLiteral(const Type& declared, ExprPtr& init);
+     void checkThisUsage(const Token& loc);
+     void checkConstAssignment(const Expr* target, const Token& loc);
+     Symbol* resolveOverload(const std::string& name, const std::vector<ExprPtr>& args,
+diff --git a/lib/nz/collections.nz b/lib/nz/collections.nz
+index 936d990..bad9a21 100644
+--- a/lib/nz/collections.nz
++++ b/lib/nz/collections.nz
+@@ -2,6 +2,8 @@
+ // Requires language support for type parameters (class List<T>, Map<K,V>).
+ package nz.collections;
+ 
++import nz.map;
++
+ // ---------------------------------------------------------------------------
+ // List<T>
+ // ---------------------------------------------------------------------------
+@@ -117,99 +119,6 @@ class List<T> {
+     }
+ }
+ 
+-// ---------------------------------------------------------------------------
+-// Map<K, V>
+-// ---------------------------------------------------------------------------
+-class Map<K, V> {
+-    K[] keys;
+-    V[] values;
+-
+-    Map() {
+-        this.keys = [];
+-        this.values = [];
+-    }
+-
+-    int size() { return this.keys.length; }
+-    bool isEmpty() { return this.keys.length == 0; }
+-
+-    void put(K key, V value) {
+-        int idx = this.indexOfKey(key);
+-        if (idx >= 0) {
+-            this.values[idx] = value;
+-        } else {
+-            this.keys.add(key);
+-            this.values.add(value);
+-        }
+-    }
+-
+-    V get(K key) {
+-        int idx = this.indexOfKey(key);
+-        if (idx < 0) throw "Map key not found";
+-        return this.values[idx];
+-    }
+-
+-    bool tryRemove(K key) {
+-        return this.remove(key);
+-    }
+-
+-    V getOrDefault(K key, V fallbackValue) {
+-        int idx = this.indexOfKey(key);
+-        if (idx < 0) return fallbackValue;
+-        return this.values[idx];
+-    }
+-
+-    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
+-
+-    bool containsValue(V value) {
+-        for (int i = 0; i < this.values.length; i = i + 1) {
+-            if (this.values[i] == value) return true;
+-        }
+-        return false;
+-    }
+-
+-    K keyAt(int index) { return this.keys[index]; }
+-    V valueAt(int index) { return this.values[index]; }
+-
+-    void putAll(Map<K, V> other) {
+-        for (int i = 0; i < other.size(); i = i + 1) {
+-            this.put(other.keyAt(i), other.valueAt(i));
+-        }
+-    }
+-
+-    bool remove(K key) {
+-        int idx = this.indexOfKey(key);
+-        if (idx < 0) return false;
+-        this.keys.removeAt(idx);
+-        this.values.removeAt(idx);
+-        return true;
+-    }
+-
+-    void clear() {
+-        while (this.keys.length > 0) {
+-            this.keys.removeAt(0);
+-            this.values.removeAt(0);
+-        }
+-    }
+-
+-    int indexOfKey(K key) {
+-        for (int i = 0; i < this.keys.length; i = i + 1) {
+-            if (this.keys[i] == key) return i;
+-        }
+-        return -1;
+-    }
+-
+-    K[] keySet() { return this.keys; }
+-
+-    string toString() {
+-        string s = "{";
+-        for (int i = 0; i < this.keys.length; i = i + 1) {
+-            if (i > 0) s = s + ", ";
+-            s = s + "{this.keys[i]}: {this.values[i]}";
+-        }
+-        return s + "}";
+-    }
+-}
+-
+ // ---------------------------------------------------------------------------
+ // Set<T> : unique values, insertion order kept (linear search)
+ // ---------------------------------------------------------------------------
+diff --git a/lib/nz/map.nz b/lib/nz/map.nz
+new file mode 100644
+index 0000000..6052bfd
+--- /dev/null
++++ b/lib/nz/map.nz
+@@ -0,0 +1,101 @@
++package nz.map;
++// nz.map — Map<K,V>. Loaded automatically when a program uses Map (also part of nz.collections).
++
++// ---------------------------------------------------------------------------
++// Map<K, V>
++// ---------------------------------------------------------------------------
++class Map<K, V> {
++    K[] keys;
++    V[] values;
++
++    Map() {
++        this.keys = [];
++        this.values = [];
++    }
++
++    // used by map literals:  Map<string, int> m = {"a": 1};
++    Map<K, V> putInit(K key, V value) {
++        this.put(key, value);
++        return this;
++    }
++
++    int size() { return this.keys.length; }
++    bool isEmpty() { return this.keys.length == 0; }
++
++    void put(K key, V value) {
++        int idx = this.indexOfKey(key);
++        if (idx >= 0) {
++            this.values[idx] = value;
++        } else {
++            this.keys.add(key);
++            this.values.add(value);
++        }
++    }
++
++    V get(K key) {
++        int idx = this.indexOfKey(key);
++        if (idx < 0) throw "Map key not found";
++        return this.values[idx];
++    }
++
++    bool tryRemove(K key) {
++        return this.remove(key);
++    }
++
++    V getOrDefault(K key, V fallbackValue) {
++        int idx = this.indexOfKey(key);
++        if (idx < 0) return fallbackValue;
++        return this.values[idx];
++    }
++
++    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
++
++    bool containsValue(V value) {
++        for (int i = 0; i < this.values.length; i = i + 1) {
++            if (this.values[i] == value) return true;
++        }
++        return false;
++    }
++
++    K keyAt(int index) { return this.keys[index]; }
++    V valueAt(int index) { return this.values[index]; }
++
++    void putAll(Map<K, V> other) {
++        for (int i = 0; i < other.size(); i = i + 1) {
++            this.put(other.keyAt(i), other.valueAt(i));
++        }
++    }
++
++    bool remove(K key) {
++        int idx = this.indexOfKey(key);
++        if (idx < 0) return false;
++        this.keys.removeAt(idx);
++        this.values.removeAt(idx);
++        return true;
++    }
++
++    void clear() {
++        while (this.keys.length > 0) {
++            this.keys.removeAt(0);
++            this.values.removeAt(0);
++        }
++    }
++
++    int indexOfKey(K key) {
++        for (int i = 0; i < this.keys.length; i = i + 1) {
++            if (this.keys[i] == key) return i;
++        }
++        return -1;
++    }
++
++    K[] keySet() { return this.keys; }
++
++    string toString() {
++        string s = "{";
++        for (int i = 0; i < this.keys.length; i = i + 1) {
++            if (i > 0) s = s + ", ";
++            s = s + "{this.keys[i]}: {this.values[i]}";
++        }
++        return s + "}";
++    }
++}
+diff --git a/runtime/nz_runtime.c b/runtime/nz_runtime.c
+index 2c6a994..555aefe 100644
+--- a/runtime/nz_runtime.c
++++ b/runtime/nz_runtime.c
+@@ -977,6 +977,70 @@ const char* nz_obj_to_string(void* obj, int32_t slot) {
+     return ((const char* (*)(void*))vtable[slot])(obj);
+ }
+ 
++int64_t nz_wide_array_get(void* p, int32_t i);
++
++/* Growable text buffer for nz_array_to_string. */
++typedef struct { char* p; size_t len, cap; } NzText;
++
++static void nz_text_add(NzText* t, const char* s) {
++    size_t n = strlen(s);
++    if (t->len + n + 1 > t->cap) {
++        size_t cap = t->cap ? t->cap : 64;
++        while (cap < t->len + n + 1) cap *= 2;
++        char* p = (char*)realloc(t->p, cap);
++        if (!p) nz_throw_kind("OutOfMemoryException", "out of memory");
++        t->p = p;
++        t->cap = cap;
++    }
++    memcpy(t->p + t->len, s, n + 1);
++    t->len += n;
++}
++
++static void nz_text_add_array(NzText* t, void* arr, const char* desc) {
++    if (!arr) { nz_text_add(t, "null"); return; }
++    int32_t n = nz_int_array_length((NzIntArray*)arr);
++    nz_text_add(t, "[");
++    for (int32_t i = 0; i < n; i++) {
++        if (i) nz_text_add(t, ", ");
++        if (*desc == 'i' || *desc == 'b') {
++            int32_t v = nz_int_array_get((NzIntArray*)arr, i);
++            if (*desc == 'b') nz_text_add(t, v ? "true" : "false");
++            else { char* s = nz_str_from_int(v); nz_text_add(t, s); free(s); }
++        } else if (*desc == 's') {
++            const char* s = nz_str_array_get((NzStrArray*)arr, i);
++            nz_text_add(t, s ? s : "null");
++            free((void*)s);
++        } else {
++            int64_t w = nz_wide_array_get(arr, i);
++            if (*desc == 'd') {
++                double d;
++                memcpy(&d, &w, sizeof d);
++                char* s = nz_str_from_double(d);
++                nz_text_add(t, s);
++                free(s);
++            } else if (*desc == 'e') {
++                char* s = nz_str_from_int((int32_t)w);
++                nz_text_add(t, s);
++                free(s);
++            } else if (*desc == '[') {
++                nz_text_add_array(t, (void*)(intptr_t)w, desc + 1);
++            } else if (*desc == 'o') {
++                const char* s = nz_obj_to_string((void*)(intptr_t)w, (int32_t)atoi(desc + 1));
++                nz_text_add(t, s ? s : "null");
++            } else {
++                nz_text_add(t, w ? "<object>" : "null");
++            }
++        }
++    }
++    nz_text_add(t, "]");
++}
++
++char* nz_array_to_string(void* arr, const char* desc) {
++    NzText t = {0, 0, 0};
++    nz_text_add_array(&t, arr, desc);
++    return t.p;
++}
++
+ /* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
+ typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacity; } NzWideArray;
+ 
+diff --git a/runtime/nz_runtime.h b/runtime/nz_runtime.h
+index 5f17c84..18c7e89 100644
+--- a/runtime/nz_runtime.h
++++ b/runtime/nz_runtime.h
+@@ -69,6 +69,8 @@ int32_t     nz_str_array_length(NzStrArray* a);
+ bool        nz_str_array_is_empty(NzStrArray* a);
+ 
+ char* nz_str_concat(const char* a, const char* b);
++/* "[10, 25, 30]": desc describes one element (i b s d e, "o<slot>;" toString, "[..." nested, x). */
++char* nz_array_to_string(void* arr, const char* desc);
+ char* nz_str_from_int(int32_t v);
+ char* nz_str_from_double(double v);
+ char* nz_str_from_bool(bool v);
+diff --git a/src/Codegen.cpp b/src/Codegen.cpp
+index 5142689..f12a397 100644
+--- a/src/Codegen.cpp
++++ b/src/Codegen.cpp
+@@ -83,6 +83,7 @@ void Codegen::declareRuntimeHelpers() {
+     };
+     declare("nz_write", llvm::FunctionType::get(voidT, {i8p}, false));
+     declare("nz_write_int", llvm::FunctionType::get(voidT, {i32}, false));
++    declare("nz_array_to_string", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
+     declare("nz_write_str", llvm::FunctionType::get(voidT, {i8p}, false));
+     declare("nz_read_line", llvm::FunctionType::get(i8p, {}, false));
+     declare("nz_int_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
+diff --git a/src/CodegenExpr.cpp b/src/CodegenExpr.cpp
+index 33c2bfe..9296b8d 100644
+--- a/src/CodegenExpr.cpp
++++ b/src/CodegenExpr.cpp
+@@ -57,7 +57,8 @@ Type Codegen::typeOf(Expr* e) {
+                 auto f = ci->fields.find(m->member);
+                 if (f != ci->fields.end()) return f->second.type;
+             }
+-            if (m->member == "length") return Type(TypeKind::Int);
++            if (m->member == "length" || (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")))
++                return Type(TypeKind::Int);
+             if (m->member == "isEmpty") return Type(TypeKind::Bool);
+             return Type();
+         }
+@@ -152,6 +153,7 @@ Type Codegen::typeOf(Expr* e) {
+         case ExprKind::Index: {
+             Type ot = typeOf(static_cast<IndexExpr*>(e)->object.get());
+             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
++            if (ot.name == "Map" && ot.typeArgs.size() == 2) return ot.typeArgs[1];
+             return Type();
+         }
+         case ExprKind::ArrayLiteral: {
+@@ -251,6 +253,8 @@ llvm::Value* Codegen::genExpr(Expr* e) {
+             return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy()));
+         }
+         case ExprKind::Index: {
++            auto* ix = static_cast<IndexExpr*>(e);
++            if (isMapExpr(ix->object.get())) return genMapCall(ix, "get", nullptr);
+             LValue lv;
+             if (!genLValue(e, lv)) return nullptr;
+             return loadLValue(lv);
+@@ -262,8 +266,35 @@ llvm::Value* Codegen::genExpr(Expr* e) {
+     }
+ }
+ 
++// Element description read by nz_array_to_string (runtime/nz_runtime.c).
++std::string Codegen::arrayDescriptor(const Type& elem) {
++    switch (elem.kind) {
++        case TypeKind::Int:    return "i";
++        case TypeKind::Bool:   return "b";
++        case TypeKind::String: return "s";
++        case TypeKind::Double: return "d";
++        case TypeKind::Enum:   return "e";
++        case TypeKind::Array:
++            return elem.element ? "[" + arrayDescriptor(*elem.element) : "x";
++        default: break;
++    }
++    if (enumVariants_.count(elem.name)) return "e";
++    ClassInfo* ci = classOfType(elem);
++    if (ci && !ci->isStruct) {
++        FunctionDecl* sig = findSig(ci->name, "toString");
++        if (sig && !sig->isStatic && sig->params.empty() && sig->returnType.kind == TypeKind::String)
++            return "o" + std::to_string(slotIndex_["toString"]) + ";";
++    }
++    return elem.kind == TypeKind::Unknown ? "i" : "x";
++}
++
+ llvm::Value* Codegen::stringify(Expr* e, llvm::Value* v) {
+     if (!v) return nullptr;
++    if (e && v->getType()->isPointerTy()) {
++        Type at = typeOf(e);
++        if (at.kind == TypeKind::Array && at.element)
++            return rt("nz_array_to_string", {v, getOrCreateString(arrayDescriptor(*at.element))});
++    }
+     if (e && v->getType()->isPointerTy()) {
+         Type t = typeOf(e);
+         ClassInfo* ci = classOfType(t);
+@@ -635,7 +666,31 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
+     }
+ }
+ 
++bool Codegen::isMapExpr(Expr* e) {
++    Type t = typeOf(e);
++    return t.name == "Map" && t.typeArgs.size() == 2;
++}
++
++// m[k] -> m.get(k)   and   m[k] = v -> m.put(k, v). The operands are borrowed, then given back.
++llvm::Value* Codegen::genMapCall(IndexExpr* ix, const char* method, ExprPtr* value) {
++    auto member = std::make_unique<MemberExpr>(ix->location, std::move(ix->object), method);
++    MemberExpr* mp = member.get();
++    std::vector<ExprPtr> args;
++    args.push_back(std::move(ix->index));
++    if (value) args.push_back(std::move(*value));
++    CallExpr call(ix->location, std::move(member), std::move(args));
++    llvm::Value* result = genCall(&call);
++    ix->object = std::move(mp->object);
++    ix->index = std::move(call.args[0]);
++    if (value) *value = std::move(call.args[1]);
++    return result;
++}
++
+ llvm::Value* Codegen::genAssign(AssignExpr* a) {
++    if (a->target->kind == ExprKind::Index) {
++        auto* ix = static_cast<IndexExpr*>(a->target.get());
++        if (isMapExpr(ix->object.get())) return genMapCall(ix, "put", &a->value);
++    }
+     LValue lv;
+     if (!genLValue(a->target.get(), lv)) {
+         return genExpr(a->value.get());
+@@ -1397,6 +1452,33 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
+         llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
+         return builder_->CreateLoad(fty, addr, m->member);
+     }
++    if (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")) {
++        llvm::Function* lenFn = module_->getFunction("nz_int_array_length");
++        llvm::Value* rows = builder_->CreateCall(lenFn, {obj}, "rows");
++        if (m->member == "rows") return rows;
++        // cols = length of the first row, 0 for an empty matrix
++        llvm::Function* fn = builder_->GetInsertBlock()->getParent();
++        auto* from = builder_->GetInsertBlock();
++        auto* some = llvm::BasicBlock::Create(*context_, "cols.some", fn);
++        auto* end = llvm::BasicBlock::Create(*context_, "cols.end", fn);
++        llvm::Value* zero = llvm::ConstantInt::get(rows->getType(), 0);
++        builder_->CreateCondBr(builder_->CreateICmpSGT(rows, zero), some, end);
++        builder_->SetInsertPoint(some);
++        LValue first;
++        first.isIndex = true;
++        first.arr = obj;
++        first.idx = llvm::ConstantInt::get(intTy(), 0);
++        first.elem = *ot.element;
++        first.ty = toLLVMType(first.elem);
++        llvm::Value* len = builder_->CreateCall(lenFn, {loadLValue(first)}, "cols");
++        auto* someEnd = builder_->GetInsertBlock();
++        builder_->CreateBr(end);
++        builder_->SetInsertPoint(end);
++        auto* phi = builder_->CreatePHI(rows->getType(), 2, "cols");
++        phi->addIncoming(zero, from);
++        phi->addIncoming(len, someEnd);
++        return phi;
++    }
+     if (m->member == "length") {
+         if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&
+             ot.kind != TypeKind::Class && ot.kind != TypeKind::Struct))
+diff --git a/src/Parser.cpp b/src/Parser.cpp
+index 2ce49b6..3b39b45 100644
+--- a/src/Parser.cpp
++++ b/src/Parser.cpp
+@@ -923,7 +923,9 @@ StmtPtr Parser::parseFor() {
+ 
+     StmtPtr init = nullptr;
+     if (!check(TokenType::Semicolon)) {
+-        if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||
++        if (check(TokenType::Ident) && current_.lexeme == "var") {   // for (var x = 0; ...)
++            init = parseStatement();   // consumes ';'
++        } else if (check(TokenType::KwConst) || isTypeKeyword(current_.type) ||
+             (check(TokenType::Ident) && (lexer_.peekToken().type == TokenType::Ident ||
+                                          (lexer_.peekToken().type == TokenType::LBracket &&
+                                           lexer_.peekSecondToken().type == TokenType::RBracket)))) {
+diff --git a/src/SemanticAnalyzer.cpp b/src/SemanticAnalyzer.cpp
+index 5094ba1..88ccf03 100644
+--- a/src/SemanticAnalyzer.cpp
++++ b/src/SemanticAnalyzer.cpp
+@@ -678,6 +678,7 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
+                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
+                                    v->name + " = 0;)");
+             if (v->initializer) {
++                lowerMapLiteral(v->type, v->initializer);
+                 analyzeExpr(v->initializer.get());
+                 Type it = typeOf(v->initializer.get());
+                 if (v->type.kind == TypeKind::Unknown && it.kind != TypeKind::Array) v->type = it;
+diff --git a/src/SemanticExpr.cpp b/src/SemanticExpr.cpp
+index 3be645f..8936480 100644
+--- a/src/SemanticExpr.cpp
++++ b/src/SemanticExpr.cpp
+@@ -85,8 +85,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+         case ExprKind::Unary: {
+             auto* u = static_cast<UnaryExpr*>(expr);
+             analyzeExpr(u->operand.get());
+-            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus)
++            if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
+                 checkConstAssignment(u->operand.get(), u->location);
++                if (u->operand->kind == ExprKind::Index &&
++                    isMapType(typeOf(static_cast<IndexExpr*>(u->operand.get())->object.get())))
++                    error(u->location, "++ / -- is not supported on a Map entry: write m[k] = m[k] + 1");
++            }
+             {
+                 Type ot = typeOf(u->operand.get());
+                 const std::string opName = u->location.lexeme;
+@@ -184,8 +188,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+         case ExprKind::Assign: {
+             auto* a = static_cast<AssignExpr*>(expr);
+             analyzeExpr(a->target.get());
++            lowerMapLiteral(typeOf(a->target.get()), a->value);     // m = {k: v};
+             analyzeExpr(a->value.get());
+             checkConstAssignment(a->target.get(), a->location);
++            if (a->target->kind == ExprKind::Member) {
++                auto* tm = static_cast<MemberExpr*>(a->target.get());
++                if ((tm->member == "rows" || tm->member == "cols") && typeOf(tm->object.get()).kind == TypeKind::Array)
++                    error(a->location, "'" + tm->member + "' is read-only");
++            }
++            if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
++                isMapType(typeOf(static_cast<IndexExpr*>(a->target.get())->object.get())))
++                error(a->location, "Compound assignment is not supported on a Map entry: write m[k] = m[k] + value");
+             markMutated(a->target.get());          // `a = [...]` changes the length of array `a`
+             if (a->value->kind == ExprKind::Ident) markMutated(a->value.get());   // alias
+ 
+@@ -225,6 +238,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+                 }
+             }
+             if (!calleeDone) analyzeExpr(c->callee.get());
++            if (c->callee->kind == ExprKind::Member) {       // const Map: read only
++                auto* cm = static_cast<MemberExpr*>(c->callee.get());
++                if (cm->object->kind == ExprKind::Ident &&
++                    (cm->member == "put" || cm->member == "remove" || cm->member == "tryRemove" ||
++                     cm->member == "clear" || cm->member == "putAll")) {
++                    const std::string& n = static_cast<IdentExpr*>(cm->object.get())->name;
++                    Symbol* s = symbols_.resolve(n);
++                    if (s && s->isConst && isMapType(s->type))
++                        error(c->location, "Cannot modify const Map '" + n + "' with " + cm->member + "()");
++                }
++            }
+             for (auto& arg : c->args) {
+                 analyzeExpr(arg.get());
+                 markMutated(arg.get());            // an array passed to a function may be resized there
+@@ -265,7 +289,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+                                       typeToString(*at.element) + ", got " + typeToString(it));
+                             }
+                         }
+-                    } else if (f == "length" || f == "isEmpty") {
++                    } else if (f == "length" || f == "isEmpty" || f == "rows" || f == "cols") {
+                         if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
+                     }
+                 }
+@@ -352,14 +376,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+             {   // arrays: length, isEmpty, add, remove
+                 Type at = typeOf(m->object.get());
+                 if (at.kind == TypeKind::Array) {
+-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt"};
++                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt", "rows", "cols"};
+                     if (m->member == "push") {
+                         error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
+                     } else if (m->member == "pop") {
+                         error(m->location, "Arrays have no pop(): read the last element with a[a.length - 1], then remove it with removeAt(a.length - 1)");
++                    } else if ((m->member == "rows" || m->member == "cols") &&
++                               !(at.element && at.element->kind == TypeKind::Array)) {
++                        error(m->location, "'" + m->member + "' is only available on 2D arrays (e.g. int[][]): use length");
+                     } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
+                         std::string s = closest(m->member, arrayMembers);
+-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt)" +
++                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt; 2D: rows, cols)" +
+                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
+                     }
+                 }
+@@ -386,6 +413,12 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
+             analyzeExpr(i->object.get());
+             analyzeExpr(i->index.get());
+             Type ot = typeOf(i->object.get());
++            if (isMapType(ot)) {
++                Type kt = typeOf(i->index.get());
++                if (!isAssignable(ot.typeArgs[0], kt))
++                    error(i->location, "Map key must be " + typeToString(ot.typeArgs[0]) + ", got " + typeToString(kt));
++                break;
++            }
+             if (ot.kind != TypeKind::Array && ot.kind != TypeKind::Map &&
+                 ot.kind != TypeKind::Unknown && ot.kind != TypeKind::String) {
+                 error(i->location, "Cannot index type " + typeToString(ot) + ": only arrays and strings can be indexed with [...]");
+@@ -670,7 +703,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
+                 if (ot.kind == TypeKind::Array) {
+                     if (m->member == "append" || m->member == "add" ||
+                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
+-                    if (m->member == "length") return makeBuiltin(TypeKind::Int);
++                    if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
+                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+                     return makeBuiltin(TypeKind::Unknown);
+                 }
+@@ -717,7 +750,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
+             }
+             Type ot = typeOf(m->object.get());
+             if (ot.kind == TypeKind::Array) {
+-                if (m->member == "length") return makeBuiltin(TypeKind::Int);
++                if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
+                 if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+             }
+             if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+@@ -731,6 +764,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
+             auto* i = static_cast<const IndexExpr*>(expr);
+             Type ot = typeOf(i->object.get());
+             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
++            if (isMapType(ot)) return ot.typeArgs[1];
+             return makeBuiltin(TypeKind::Unknown);
+         }
+         case ExprKind::Construct: {
+@@ -792,6 +826,37 @@ void SemanticAnalyzer::checkThisUsage(const Token& loc) {
+     }
+ }
+ 
++// `Map<K,V> m = {k: v, ...};`  becomes  `Map<K,V>().putInit(k, v)...` (class Map of nz.map).
++void SemanticAnalyzer::lowerMapLiteral(const Type& t, ExprPtr& init) {
++    if (!init || init->kind != ExprKind::MapLiteral || !isMapType(t)) return;
++    auto* lit = static_cast<MapLiteralExpr*>(init.get());
++    const Token at = lit->location;
++    auto ctor = std::make_unique<ConstructExpr>(at, "Map", std::vector<ExprPtr>{});
++    ctor->typeArgs = t.typeArgs;
++    ExprPtr chain = std::move(ctor);
++    std::unordered_set<std::string> seen;
++    for (auto& [k, v] : lit->entries) {
++        lowerMapLiteral(t.typeArgs[1], v);                 // nested map literal
++        if (k->kind == ExprKind::Literal) {
++            const std::string& key = static_cast<LiteralExpr*>(k.get())->value;
++            if (!seen.insert(key).second) error(k->location, "Duplicate key " + key + " in map literal");
++        }
++        const Expr* parts[] = {k.get(), v.get()};
++        for (int p = 0; p < 2; ++p) {
++            Type pt = typeOf(parts[p]);
++            if (!isAssignable(t.typeArgs[p], pt))
++                error(parts[p]->location, std::string(p == 0 ? "Map key" : "Map value") + " must be " +
++                                          typeToString(t.typeArgs[p]) + ", got " + typeToString(pt));
++        }
++        std::vector<ExprPtr> args;
++        args.push_back(std::move(k));
++        args.push_back(std::move(v));
++        auto member = std::make_unique<MemberExpr>(at, std::move(chain), "putInit");
++        chain = std::make_unique<CallExpr>(at, std::move(member), std::move(args));
++    }
++    init = std::move(chain);
++}
++
+ void SemanticAnalyzer::checkConstAssignment(const Expr* target, const Token& loc) {
+     if (!target) return;
+     if (target->kind == ExprKind::Ident) {
+diff --git a/src/SemanticStmt.cpp b/src/SemanticStmt.cpp
+index 914539f..4e061ff 100644
+--- a/src/SemanticStmt.cpp
++++ b/src/SemanticStmt.cpp
+@@ -82,6 +82,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
+                       (prev && prev->location.line > 0 ? " (first declared at line " + std::to_string(prev->location.line) + ")" : ""));
+             }
+             arrDecls_[v->name]++;
++            lowerMapLiteral(v->type, v->initializer);
+ 
+             if (v->initializer) {
+                 analyzeExpr(v->initializer.get());
+diff --git a/tools/nzc.cpp b/tools/nzc.cpp
+index 1ca3c2c..928eff6 100644
+--- a/tools/nzc.cpp
++++ b/tools/nzc.cpp
+@@ -126,6 +126,7 @@ struct UnitLoader {
+ 
+     bool systemImported = false;                     // `import nz.system;` seen: Thread / Lock / Future allowed
+     bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
++    bool usesMap = false;
+ 
+     bool loadDateTime() {
+         if (!usesDateTime) return true;
+@@ -139,6 +140,17 @@ struct UnitLoader {
+         return false;
+     }
+ 
++    // `Map<K,V>` is built in: load lib/nz/map.nz when it is used without `import nz.collections;`.
++    bool loadMap() {
++        if (!usesMap || declaredIn.count("Map")) return true;     // user-defined Map wins
++        std::error_code ec;
++        for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
++            if (fs::exists(root / "lib" / "nz" / "map.nz", ec))
++                return load(root / "lib" / "nz" / "map.nz", false, true);
++        std::cerr << "[nzc] error: lib/nz/map.nz not found next to nzc\n";
++        return false;
++    }
++
+     bool load(const fs::path& file, bool entry, bool imported) {
+         std::error_code ec;
+         const std::string key = fs::weakly_canonical(file, ec).string();
+@@ -161,6 +173,8 @@ struct UnitLoader {
+             for (Token t = scan.nextToken(); t.type != TokenType::Eof && t.type != TokenType::Error; t = scan.nextToken())
+                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
+                     usesDateTime = true;
++                else if (t.type == TokenType::Ident && t.lexeme == "Map")
++                    usesMap = true;
+         }
+         std::unique_ptr<CompilationUnit> unit;
+         int syntaxErrors = 0;
+@@ -567,7 +581,7 @@ int main(int argc, char** argv) {
+     try {
+         UnitLoader loader;
+         loader.installDir = binDir;
+-        if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
++        if (!loader.load(inputPath, true, false) || !loader.loadDateTime() || !loader.loadMap()) return 1;
+         auto unit = std::make_unique<CompilationUnit>();
+         unit->filename = inputPath;
+         unit->declarations = std::move(loader.decls);

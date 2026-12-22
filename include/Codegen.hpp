@@ -168,6 +168,7 @@ private:
     llvm::Value* emitVirtualCall(llvm::Value* obj, FunctionDecl* sig, const std::string& method,
                                  std::vector<Expr*> args);
     llvm::Value* toStringValue(llvm::Value* v);
+    std::string arrayDescriptor(const Type& elem);
 
     // Default values: int / double / bool have no null; strings default to "", objects and arrays to null
     llvm::Constant* zeroOf(llvm::Type* t);                     // 0, 0.0, false or a null pointer
@@ -245,6 +246,8 @@ private:
     llvm::Value* genBinary(BinaryExpr* b);
     llvm::Value* genUnary(UnaryExpr* u);
     llvm::Value* genAssign(AssignExpr* a);
+    bool isMapExpr(Expr* e);
+    llvm::Value* genMapCall(IndexExpr* ix, const char* method, ExprPtr* value);
     llvm::Value* genCall(CallExpr* c);
     llvm::Value* genMember(MemberExpr* m);
     llvm::Value* genConstruct(ConstructExpr* n);

@@ -977,6 +977,70 @@ const char* nz_obj_to_string(void* obj, int32_t slot) {
     return ((const char* (*)(void*))vtable[slot])(obj);
 }
 
+int64_t nz_wide_array_get(void* p, int32_t i);
+
+/* Growable text buffer for nz_array_to_string. */
+typedef struct { char* p; size_t len, cap; } NzText;
+
+static void nz_text_add(NzText* t, const char* s) {
+    size_t n = strlen(s);
+    if (t->len + n + 1 > t->cap) {
+        size_t cap = t->cap ? t->cap : 64;
+        while (cap < t->len + n + 1) cap *= 2;
+        char* p = (char*)realloc(t->p, cap);
+        if (!p) nz_throw_kind("OutOfMemoryException", "out of memory");
+        t->p = p;
+        t->cap = cap;
+    }
+    memcpy(t->p + t->len, s, n + 1);
+    t->len += n;
+}
+
+static void nz_text_add_array(NzText* t, void* arr, const char* desc) {
+    if (!arr) { nz_text_add(t, "null"); return; }
+    int32_t n = nz_int_array_length((NzIntArray*)arr);
+    nz_text_add(t, "[");
+    for (int32_t i = 0; i < n; i++) {
+        if (i) nz_text_add(t, ", ");
+        if (*desc == 'i' || *desc == 'b') {
+            int32_t v = nz_int_array_get((NzIntArray*)arr, i);
+            if (*desc == 'b') nz_text_add(t, v ? "true" : "false");
+            else { char* s = nz_str_from_int(v); nz_text_add(t, s); free(s); }
+        } else if (*desc == 's') {
+            const char* s = nz_str_array_get((NzStrArray*)arr, i);
+            nz_text_add(t, s ? s : "null");
+            free((void*)s);
+        } else {
+            int64_t w = nz_wide_array_get(arr, i);
+            if (*desc == 'd') {
+                double d;
+                memcpy(&d, &w, sizeof d);
+                char* s = nz_str_from_double(d);
+                nz_text_add(t, s);
+                free(s);
+            } else if (*desc == 'e') {
+                char* s = nz_str_from_int((int32_t)w);
+                nz_text_add(t, s);
+                free(s);
+            } else if (*desc == '[') {
+                nz_text_add_array(t, (void*)(intptr_t)w, desc + 1);
+            } else if (*desc == 'o') {
+                const char* s = nz_obj_to_string((void*)(intptr_t)w, (int32_t)atoi(desc + 1));
+                nz_text_add(t, s ? s : "null");
+            } else {
+                nz_text_add(t, w ? "<object>" : "null");
+            }
+        }
+    }
+    nz_text_add(t, "]");
+}
+
+char* nz_array_to_string(void* arr, const char* desc) {
+    NzText t = {0, 0, 0};
+    nz_text_add_array(&t, arr, desc);
+    return t.p;
+}
+
 /* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
 typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacity; } NzWideArray;
 

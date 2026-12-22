@@ -99,7 +99,9 @@ void printPerson(Person person) {
 
 write("========== NZ / EXAMPLE 02 ==========");
 
-Student student = Student("Soa", 19, "Lycée");
+Student student = null;
+if(student == null)
+   student = Student("Soa", 19, "Lycée");
 student.addMark(15);
 student.addMark(17);
 student.addMark(13);

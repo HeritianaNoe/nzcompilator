@@ -69,6 +69,8 @@ int32_t     nz_str_array_length(NzStrArray* a);
 bool        nz_str_array_is_empty(NzStrArray* a);
 
 char* nz_str_concat(const char* a, const char* b);
+/* "[10, 25, 30]": desc describes one element (i b s d e, "o<slot>;" toString, "[..." nested, x). */
+char* nz_array_to_string(void* arr, const char* desc);
 char* nz_str_from_int(int32_t v);
 char* nz_str_from_double(double v);
 char* nz_str_from_bool(bool v);
