@@ -16,11 +16,13 @@ index e71d65a..1f66ae7 100644
 +}
 diff --git a/examples/const_map/main.nz b/examples/const_map/main.nz
 new file mode 100644
-index 0000000..4316c3e
+index 0000000..b91c1b2
 --- /dev/null
 +++ b/examples/const_map/main.nz
-@@ -0,0 +1,15 @@
-+// const Map: literal syntax, read with map[key]. No import needed.
+@@ -0,0 +1,17 @@
++// const Map: literal syntax, read with map[key].
++import nz.collections;
++
 +const Map<string, string> renivohitra = {
 +  "Madagasikara": "Antananarivo",
 +  "Frantsa": "Paris",
@@ -57,10 +59,19 @@ index 136f912..1f706a0 100644
      llvm::Value* genMember(MemberExpr* m);
      llvm::Value* genConstruct(ConstructExpr* n);
 diff --git a/include/SemanticAnalyzer.hpp b/include/SemanticAnalyzer.hpp
-index 40baf84..e3921fe 100644
+index 40baf84..0729228 100644
 --- a/include/SemanticAnalyzer.hpp
 +++ b/include/SemanticAnalyzer.hpp
-@@ -144,6 +144,8 @@ private:
+@@ -72,6 +72,8 @@ private:
+     bool systemImported_ = true;        // `import nz.system;` seen (Thread / Lock / Future)
+     static bool isSystemType(const std::string& n) { return n == "Thread" || n == "Lock" || n == "Future"; }
+     std::string systemHint(const std::string& n) const {
++        if (n == "List" || n == "Map" || n == "Set" || n == "Queue" || n == "Stack")
++            return " (" + n + " is part of the package nz.collections: add 'import nz.collections;' at the top of the file)";
+         return (!systemImported_ && isSystemType(n))
+             ? " (" + n + " is part of the package nz.system: add 'import nz.system;' at the top of the file)" : "";
+     }
+@@ -144,6 +146,8 @@ private:
      // `Base(...)` statements of constructors: they chain to the parent constructor, they do not
      // instantiate the (possibly abstract) base class.
      std::unordered_set<const Expr*> superCalls_;
@@ -70,225 +81,22 @@ index 40baf84..e3921fe 100644
      void checkConstAssignment(const Expr* target, const Token& loc);
      Symbol* resolveOverload(const std::string& name, const std::vector<ExprPtr>& args,
 diff --git a/lib/nz/collections.nz b/lib/nz/collections.nz
-index 936d990..bad9a21 100644
+index 936d990..fdef3d3 100644
 --- a/lib/nz/collections.nz
 +++ b/lib/nz/collections.nz
-@@ -2,6 +2,8 @@
- // Requires language support for type parameters (class List<T>, Map<K,V>).
- package nz.collections;
- 
-+import nz.map;
-+
- // ---------------------------------------------------------------------------
- // List<T>
- // ---------------------------------------------------------------------------
-@@ -117,99 +119,6 @@ class List<T> {
+@@ -129,6 +129,12 @@ class Map<K, V> {
+         this.values = [];
      }
- }
  
--// ---------------------------------------------------------------------------
--// Map<K, V>
--// ---------------------------------------------------------------------------
--class Map<K, V> {
--    K[] keys;
--    V[] values;
--
--    Map() {
--        this.keys = [];
--        this.values = [];
--    }
--
--    int size() { return this.keys.length; }
--    bool isEmpty() { return this.keys.length == 0; }
--
--    void put(K key, V value) {
--        int idx = this.indexOfKey(key);
--        if (idx >= 0) {
--            this.values[idx] = value;
--        } else {
--            this.keys.add(key);
--            this.values.add(value);
--        }
--    }
--
--    V get(K key) {
--        int idx = this.indexOfKey(key);
--        if (idx < 0) throw "Map key not found";
--        return this.values[idx];
--    }
--
--    bool tryRemove(K key) {
--        return this.remove(key);
--    }
--
--    V getOrDefault(K key, V fallbackValue) {
--        int idx = this.indexOfKey(key);
--        if (idx < 0) return fallbackValue;
--        return this.values[idx];
--    }
--
--    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
--
--    bool containsValue(V value) {
--        for (int i = 0; i < this.values.length; i = i + 1) {
--            if (this.values[i] == value) return true;
--        }
--        return false;
--    }
--
--    K keyAt(int index) { return this.keys[index]; }
--    V valueAt(int index) { return this.values[index]; }
--
--    void putAll(Map<K, V> other) {
--        for (int i = 0; i < other.size(); i = i + 1) {
--            this.put(other.keyAt(i), other.valueAt(i));
--        }
--    }
--
--    bool remove(K key) {
--        int idx = this.indexOfKey(key);
--        if (idx < 0) return false;
--        this.keys.removeAt(idx);
--        this.values.removeAt(idx);
--        return true;
--    }
--
--    void clear() {
--        while (this.keys.length > 0) {
--            this.keys.removeAt(0);
--            this.values.removeAt(0);
--        }
--    }
--
--    int indexOfKey(K key) {
--        for (int i = 0; i < this.keys.length; i = i + 1) {
--            if (this.keys[i] == key) return i;
--        }
--        return -1;
--    }
--
--    K[] keySet() { return this.keys; }
--
--    string toString() {
--        string s = "{";
--        for (int i = 0; i < this.keys.length; i = i + 1) {
--            if (i > 0) s = s + ", ";
--            s = s + "{this.keys[i]}: {this.values[i]}";
--        }
--        return s + "}";
--    }
--}
--
- // ---------------------------------------------------------------------------
- // Set<T> : unique values, insertion order kept (linear search)
- // ---------------------------------------------------------------------------
-diff --git a/lib/nz/map.nz b/lib/nz/map.nz
-new file mode 100644
-index 0000000..6052bfd
---- /dev/null
-+++ b/lib/nz/map.nz
-@@ -0,0 +1,101 @@
-+package nz.map;
-+// nz.map — Map<K,V>. Loaded automatically when a program uses Map (also part of nz.collections).
-+
-+// ---------------------------------------------------------------------------
-+// Map<K, V>
-+// ---------------------------------------------------------------------------
-+class Map<K, V> {
-+    K[] keys;
-+    V[] values;
-+
-+    Map() {
-+        this.keys = [];
-+        this.values = [];
-+    }
-+
 +    // used by map literals:  Map<string, int> m = {"a": 1};
 +    Map<K, V> putInit(K key, V value) {
 +        this.put(key, value);
 +        return this;
 +    }
 +
-+    int size() { return this.keys.length; }
-+    bool isEmpty() { return this.keys.length == 0; }
-+
-+    void put(K key, V value) {
-+        int idx = this.indexOfKey(key);
-+        if (idx >= 0) {
-+            this.values[idx] = value;
-+        } else {
-+            this.keys.add(key);
-+            this.values.add(value);
-+        }
-+    }
-+
-+    V get(K key) {
-+        int idx = this.indexOfKey(key);
-+        if (idx < 0) throw "Map key not found";
-+        return this.values[idx];
-+    }
-+
-+    bool tryRemove(K key) {
-+        return this.remove(key);
-+    }
-+
-+    V getOrDefault(K key, V fallbackValue) {
-+        int idx = this.indexOfKey(key);
-+        if (idx < 0) return fallbackValue;
-+        return this.values[idx];
-+    }
-+
-+    bool containsKey(K key) { return this.indexOfKey(key) >= 0; }
-+
-+    bool containsValue(V value) {
-+        for (int i = 0; i < this.values.length; i = i + 1) {
-+            if (this.values[i] == value) return true;
-+        }
-+        return false;
-+    }
-+
-+    K keyAt(int index) { return this.keys[index]; }
-+    V valueAt(int index) { return this.values[index]; }
-+
-+    void putAll(Map<K, V> other) {
-+        for (int i = 0; i < other.size(); i = i + 1) {
-+            this.put(other.keyAt(i), other.valueAt(i));
-+        }
-+    }
-+
-+    bool remove(K key) {
-+        int idx = this.indexOfKey(key);
-+        if (idx < 0) return false;
-+        this.keys.removeAt(idx);
-+        this.values.removeAt(idx);
-+        return true;
-+    }
-+
-+    void clear() {
-+        while (this.keys.length > 0) {
-+            this.keys.removeAt(0);
-+            this.values.removeAt(0);
-+        }
-+    }
-+
-+    int indexOfKey(K key) {
-+        for (int i = 0; i < this.keys.length; i = i + 1) {
-+            if (this.keys[i] == key) return i;
-+        }
-+        return -1;
-+    }
-+
-+    K[] keySet() { return this.keys; }
-+
-+    string toString() {
-+        string s = "{";
-+        for (int i = 0; i < this.keys.length; i = i + 1) {
-+            if (i > 0) s = s + ", ";
-+            s = s + "{this.keys[i]}: {this.values[i]}";
-+        }
-+        return s + "}";
-+    }
-+}
+     int size() { return this.keys.length; }
+     bool isEmpty() { return this.keys.length == 0; }
+ 
 diff --git a/runtime/nz_runtime.c b/runtime/nz_runtime.c
 index 2c6a994..555aefe 100644
 --- a/runtime/nz_runtime.c
@@ -721,51 +529,3 @@ index 914539f..4e061ff 100644
  
              if (v->initializer) {
                  analyzeExpr(v->initializer.get());
-diff --git a/tools/nzc.cpp b/tools/nzc.cpp
-index 1ca3c2c..928eff6 100644
---- a/tools/nzc.cpp
-+++ b/tools/nzc.cpp
-@@ -126,6 +126,7 @@ struct UnitLoader {
- 
-     bool systemImported = false;                     // `import nz.system;` seen: Thread / Lock / Future allowed
-     bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
-+    bool usesMap = false;
- 
-     bool loadDateTime() {
-         if (!usesDateTime) return true;
-@@ -139,6 +140,17 @@ struct UnitLoader {
-         return false;
-     }
- 
-+    // `Map<K,V>` is built in: load lib/nz/map.nz when it is used without `import nz.collections;`.
-+    bool loadMap() {
-+        if (!usesMap || declaredIn.count("Map")) return true;     // user-defined Map wins
-+        std::error_code ec;
-+        for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
-+            if (fs::exists(root / "lib" / "nz" / "map.nz", ec))
-+                return load(root / "lib" / "nz" / "map.nz", false, true);
-+        std::cerr << "[nzc] error: lib/nz/map.nz not found next to nzc\n";
-+        return false;
-+    }
-+
-     bool load(const fs::path& file, bool entry, bool imported) {
-         std::error_code ec;
-         const std::string key = fs::weakly_canonical(file, ec).string();
-@@ -161,6 +173,8 @@ struct UnitLoader {
-             for (Token t = scan.nextToken(); t.type != TokenType::Eof && t.type != TokenType::Error; t = scan.nextToken())
-                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
-                     usesDateTime = true;
-+                else if (t.type == TokenType::Ident && t.lexeme == "Map")
-+                    usesMap = true;
-         }
-         std::unique_ptr<CompilationUnit> unit;
-         int syntaxErrors = 0;
-@@ -567,7 +581,7 @@ int main(int argc, char** argv) {
-     try {
-         UnitLoader loader;
-         loader.installDir = binDir;
--        if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
-+        if (!loader.load(inputPath, true, false) || !loader.loadDateTime() || !loader.loadMap()) return 1;
-         auto unit = std::make_unique<CompilationUnit>();
-         unit->filename = inputPath;
-         unit->declarations = std::move(loader.decls);

@@ -72,6 +72,8 @@ private:
     bool systemImported_ = true;        // `import nz.system;` seen (Thread / Lock / Future)
     static bool isSystemType(const std::string& n) { return n == "Thread" || n == "Lock" || n == "Future"; }
     std::string systemHint(const std::string& n) const {
+        if (n == "List" || n == "Map" || n == "Set" || n == "Queue" || n == "Stack")
+            return " (" + n + " is part of the package nz.collections: add 'import nz.collections;' at the top of the file)";
         return (!systemImported_ && isSystemType(n))
             ? " (" + n + " is part of the package nz.system: add 'import nz.system;' at the top of the file)" : "";
     }

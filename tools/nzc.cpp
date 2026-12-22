@@ -126,7 +126,6 @@ struct UnitLoader {
 
     bool systemImported = false;                     // `import nz.system;` seen: Thread / Lock / Future allowed
     bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
-    bool usesMap = false;
 
     bool loadDateTime() {
         if (!usesDateTime) return true;
@@ -137,17 +136,6 @@ struct UnitLoader {
             if (fs::exists(root / "lib" / "system.nz", ec))
                 return load(root / "lib" / "system.nz", false, true);
         std::cerr << "[nzc] error: lib/system.nz (package nz.system) not found next to nzc\n";
-        return false;
-    }
-
-    // `Map<K,V>` is built in: load lib/nz/map.nz when it is used without `import nz.collections;`.
-    bool loadMap() {
-        if (!usesMap || declaredIn.count("Map")) return true;     // user-defined Map wins
-        std::error_code ec;
-        for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
-            if (fs::exists(root / "lib" / "nz" / "map.nz", ec))
-                return load(root / "lib" / "nz" / "map.nz", false, true);
-        std::cerr << "[nzc] error: lib/nz/map.nz not found next to nzc\n";
         return false;
     }
 
@@ -173,8 +161,6 @@ struct UnitLoader {
             for (Token t = scan.nextToken(); t.type != TokenType::Eof && t.type != TokenType::Error; t = scan.nextToken())
                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
                     usesDateTime = true;
-                else if (t.type == TokenType::Ident && t.lexeme == "Map")
-                    usesMap = true;
         }
         std::unique_ptr<CompilationUnit> unit;
         int syntaxErrors = 0;
@@ -581,7 +567,7 @@ int main(int argc, char** argv) {
     try {
         UnitLoader loader;
         loader.installDir = binDir;
-        if (!loader.load(inputPath, true, false) || !loader.loadDateTime() || !loader.loadMap()) return 1;
+        if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;
         unit->declarations = std::move(loader.decls);

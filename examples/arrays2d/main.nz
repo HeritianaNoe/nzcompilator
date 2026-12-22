@@ -7,6 +7,7 @@ matrix.append([1, 2]);
 matrix.append([3, 4]);
 matrix.append([5, 6]);
 write("Rows: {matrix.length}"); // 3 rows
+write(matrix); 
 
 for(var x = 0; x < 2; x++){  //matrix.cols
     for(var y = 0; y < 3; y++)  //matrix.rows
