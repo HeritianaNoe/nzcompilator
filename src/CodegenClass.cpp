@@ -439,8 +439,8 @@ void Codegen::genGlobalInit(VarDeclStmt* g) {
 // `mainFn` is the entry function the parser builds from the top-level statements of main.nz
 // (a .nz program has no main()). It becomes the C entry point: int main(int argc, char** argv).
 void Codegen::genMain(FunctionDecl* mainFn) {
-    std::vector<llvm::Type*> mainParamTys = { intTy(), ptrTy() };  // argc, argv
-    auto* fty = llvm::FunctionType::get(intTy(), mainParamTys, false);
+    std::vector<llvm::Type*> mainParamTys = { llvm::Type::getInt32Ty(*context_), ptrTy() };  // C ABI: int argc, char** argv
+    auto* fty = llvm::FunctionType::get(llvm::Type::getInt32Ty(*context_), mainParamTys, false);
     auto* llvmFn = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, "main", *module_);
     functions_["main"] = llvmFn;
     currentInfo_ = nullptr;
@@ -476,7 +476,7 @@ void Codegen::genMain(FunctionDecl* mainFn) {
     // Fall-through: wait for the threads, exit code 0
     if (!builder_->GetInsertBlock()->getTerminator()) {
         rt("nz_threads_wait_all", {});
-        builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+        builder_->CreateRet(llvm::ConstantInt::get(llvm::Type::getInt32Ty(*context_), 0));
     }
     currentFn_ = nullptr;
 }

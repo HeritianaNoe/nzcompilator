@@ -1,1 +1,2 @@
+// EXPECT: is out of range for int
 int x = 9223372036854775808;

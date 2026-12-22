@@ -158,7 +158,7 @@ void Codegen::genSwitch(SwitchStmt* sw) {
         llvm::Value* v = genExpr(sw->cases[i].value.get());
         llvm::Value* eq = nullptr;
         if (cond && v && typeOf(sw->condition.get()).kind == TypeKind::String)
-            eq = builder_->CreateCall(module_->getFunction("nz_str_equals"), {cond, v});
+            eq = callRuntime(module_->getFunction("nz_str_equals"), {cond, v});
         else if (cond && v)
             eq = toConditionI1(emitBinaryOp(TokenType::EqEq, cond, v));
         if (!eq) eq = llvm::ConstantInt::getFalse(*context_);
@@ -278,7 +278,7 @@ void Codegen::genFor(ForStmt* f) {
 // back to the statement that owns it, so a return / break inside a finally does not run it twice.
 void Codegen::unwindTryTo(int targetDepth) {
     for (int i = tryDepth() - 1; i >= targetDepth; --i) {
-        builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+        callRuntime(module_->getFunction("nz_try_end"), {});
         Stmt* fin = tryStack_[static_cast<size_t>(i)];
         if (!fin) continue;
         std::vector<Stmt*> saved(tryStack_.begin() + i, tryStack_.end());
@@ -300,7 +300,7 @@ void Codegen::genReturn(ReturnStmt* r) {
         // C main always returns i32: `return;` at the top level of main.nz ends the program with code 0
         // (another code: exit(code)). Running threads are waited for first.
         rt("nz_threads_wait_all", {});
-        builder_->CreateRet(llvm::ConstantInt::get(intTy(), 0));
+        builder_->CreateRet(llvm::ConstantInt::get(llvm::Type::getInt32Ty(*context_), 0));
         return;
     }
     if (retTy->isVoidTy()) {
@@ -331,16 +331,16 @@ void Codegen::emitTryEnter(llvm::BasicBlock* bodyBB, llvm::BasicBlock* catchBB) 
     if (windows) params.push_back(ptrTy());
     const char* setjmpName = llvm::Triple(triple).isWindowsGNUEnvironment() ? "__intrinsic_setjmpex" : "_setjmp";
     llvm::FunctionCallee setjmpFn = module_->getOrInsertFunction(
-        setjmpName, llvm::FunctionType::get(intTy(), params, false));
+        setjmpName, llvm::FunctionType::get(llvm::Type::getInt32Ty(*context_), params, false));
     llvm::cast<llvm::Function>(setjmpFn.getCallee())->addFnAttr(llvm::Attribute::ReturnsTwice);
     currentFn_->addFnAttr(llvm::Attribute::NoInline);
     currentFn_->addFnAttr(llvm::Attribute::OptimizeNone);
 
-    std::vector<llvm::Value*> args{builder_->CreateCall(module_->getFunction("nz_try_push"), {}, "jmpbuf")};
+    std::vector<llvm::Value*> args{callRuntime(module_->getFunction("nz_try_push"), {}, "jmpbuf")};
     if (windows) args.push_back(llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ptrTy())));
     llvm::CallInst* code = builder_->CreateCall(setjmpFn, args, "trycode");
     code->addFnAttr(llvm::Attribute::ReturnsTwice);
-    llvm::Value* isTry = builder_->CreateICmpEQ(code, llvm::ConstantInt::get(intTy(), 0), "istry");
+    llvm::Value* isTry = builder_->CreateICmpEQ(code, llvm::ConstantInt::get(code->getType(), 0), "istry");
     builder_->CreateCondBr(isTry, bodyBB, catchBB);
 }
 
@@ -356,28 +356,28 @@ void Codegen::genTryCatch(TryStmt* t, llvm::BasicBlock* coreAfterBB) {
     genStmt(t->body.get());
     tryStack_.pop_back();
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+        callRuntime(module_->getFunction("nz_try_end"), {});
         builder_->CreateBr(coreAfterBB);
     }
 
     builder_->SetInsertPoint(catchBB);
-    llvm::Value* msg  = builder_->CreateCall(module_->getFunction("nz_caught_message"), {}, "exmsg");
-    llvm::Value* kind = builder_->CreateCall(module_->getFunction("nz_caught_kind"), {}, "exkind");
+    llvm::Value* msg  = callRuntime(module_->getFunction("nz_caught_message"), {}, "exmsg");
+    llvm::Value* kind = callRuntime(module_->getFunction("nz_caught_kind"), {}, "exkind");
     llvm::AllocaInst* slot     = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName);
     llvm::AllocaInst* kindSlot = createEntryBlockAlloca(currentFn_, i8PtrTy(), t->catchName + "$kind");
     builder_->CreateStore(msg, slot);
     builder_->CreateStore(kind, kindSlot);
     // the frame is popped before the handler runs: an exception thrown inside the handler goes outward
-    builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+    callRuntime(module_->getFunction("nz_try_end"), {});
     if (!t->catchKind.empty()) {
         // catch (SomeException e): any other kind keeps travelling to the next enclosing try
-        llvm::Value* matches = builder_->CreateCall(module_->getFunction("nz_exception_matches"),
+        llvm::Value* matches = callRuntime(module_->getFunction("nz_exception_matches"),
                                                     {kind, getOrCreateString(t->catchKind)}, "exmatch");
         auto* handleBB  = llvm::BasicBlock::Create(*context_, "catch.handle", currentFn_);
         auto* rethrowBB = llvm::BasicBlock::Create(*context_, "catch.rethrow", currentFn_);
         builder_->CreateCondBr(matches, handleBB, rethrowBB);
         builder_->SetInsertPoint(rethrowBB);
-        builder_->CreateCall(module_->getFunction("nz_throw_kind"), {kind, msg});
+        callRuntime(module_->getFunction("nz_throw_kind"), {kind, msg});
         builder_->CreateUnreachable();
         builder_->SetInsertPoint(handleBB);
     }
@@ -424,7 +424,7 @@ void Codegen::genTry(TryStmt* t) {
 
     tryStack_.pop_back();
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        builder_->CreateCall(module_->getFunction("nz_try_end"), {});     // normal end: pop the finally frame
+        callRuntime(module_->getFunction("nz_try_end"), {});     // normal end: pop the finally frame
         genStmt(fin);
         if (!builder_->GetInsertBlock()->getTerminator()) builder_->CreateBr(afterBB);
     }
@@ -433,14 +433,14 @@ void Codegen::genTry(TryStmt* t) {
     builder_->SetInsertPoint(finCatchBB);
     llvm::AllocaInst* msgSlot  = createEntryBlockAlloca(currentFn_, i8PtrTy(), "finally.msg");
     llvm::AllocaInst* kindSlot = createEntryBlockAlloca(currentFn_, i8PtrTy(), "finally.kind");
-    builder_->CreateStore(builder_->CreateCall(module_->getFunction("nz_caught_message"), {}, "pendmsg"), msgSlot);
-    builder_->CreateStore(builder_->CreateCall(module_->getFunction("nz_caught_kind"), {}, "pendkind"), kindSlot);
-    builder_->CreateCall(module_->getFunction("nz_try_end"), {});
+    builder_->CreateStore(callRuntime(module_->getFunction("nz_caught_message"), {}, "pendmsg"), msgSlot);
+    builder_->CreateStore(callRuntime(module_->getFunction("nz_caught_kind"), {}, "pendkind"), kindSlot);
+    callRuntime(module_->getFunction("nz_try_end"), {});
     genStmt(fin);
     if (!builder_->GetInsertBlock()->getTerminator()) {
         llvm::Value* m = builder_->CreateLoad(i8PtrTy(), msgSlot);
         llvm::Value* k = builder_->CreateLoad(i8PtrTy(), kindSlot);
-        builder_->CreateCall(module_->getFunction("nz_throw_kind"), {k, m});
+        callRuntime(module_->getFunction("nz_throw_kind"), {k, m});
         builder_->CreateUnreachable();
     }
     builder_->SetInsertPoint(afterBB);
@@ -457,10 +457,10 @@ void Codegen::genThrow(ThrowStmt* t) {
             } else if (isBoolTy(ty)) {
                 msg = toStringValue(v);
             } else if (ty->isIntegerTy()) {
-                msg = builder_->CreateCall(module_->getFunction("nz_str_from_int"),
+                msg = callRuntime(module_->getFunction("nz_str_from_int"),
                                            {coerceValue(v, intTy())});
             } else if (ty->isFloatingPointTy()) {
-                msg = builder_->CreateCall(module_->getFunction("nz_str_from_double"),
+                msg = callRuntime(module_->getFunction("nz_str_from_double"),
                                            {coerceValue(v, doubleTy())});
             } else {
                 msg = getOrCreateString("(exception)");
@@ -468,7 +468,7 @@ void Codegen::genThrow(ThrowStmt* t) {
         }
     }
     if (!msg) msg = getOrCreateString("(exception)");
-    builder_->CreateCall(module_->getFunction("nz_throw"), {msg});
+    callRuntime(module_->getFunction("nz_throw"), {msg});
     builder_->CreateUnreachable();
 }
 

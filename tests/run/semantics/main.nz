@@ -1,4 +1,4 @@
-// shift counts use their low 5 bits (as in Java / C#)
+// shift counts use their low 6 bits (int is 64-bit, as Java long)
 int one = 1;
-int n = 40;
+int n = 72;
 write("{one << n}");

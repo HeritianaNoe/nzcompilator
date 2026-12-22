@@ -30,6 +30,7 @@
 #include <netdb.h>
 #include <poll.h>
 #endif
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -352,7 +353,7 @@ char* nz_str_concat(const char* a, const char* b) {
 
 char* nz_str_from_int(int64_t v) {
     char buf[32];
-    snprintf(buf, sizeof(buf), "%d", v);
+    snprintf(buf, sizeof(buf), "%" PRId64, v);
     return nz_str_dup(buf);
 }
 
@@ -388,7 +389,7 @@ void nz_write_str(const char* s) {
 }
 
 void nz_write_int(int64_t v) {
-    printf("%d\n", v);
+    printf("%" PRId64 "\n", v);
     fflush(stdout);
 }
 

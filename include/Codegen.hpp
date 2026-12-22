@@ -176,6 +176,7 @@ private:
     llvm::Value* requireObject(llvm::Value* obj);
     llvm::Value* stringify(Expr* e, llvm::Value* v);           // uses toString() of objects
     llvm::Value* rt(const char* name, std::vector<llvm::Value*> args);
+    llvm::Value* callRuntime(llvm::Function* fn, std::vector<llvm::Value*> args, const char* name = "");
 
     // Arrays: int/bool -> 32-bit slots, string -> string array, others -> 64-bit slots
     llvm::Value* toWide(llvm::Value* v);

@@ -37,13 +37,13 @@ static void expect(bool cond, const char* name) {
 
 int main() {
     std::cout << "=== audit regression tests ===\n";
-    // A1: out-of-range decimal literals must be rejected (used to wrap silently)
-    expect(errorsMatching("int a = 99999999999;", "out of range") == 1, "A1 decimal literal > int32 rejected");
-    expect(errorsMatching("int a = 2147483648;", "out of range") == 1, "A1 2147483648 rejected");
-    expect(errorsMatching("int a = 2147483647;", "out of range") == 0, "A1 INT32_MAX accepted");
-    // hex keeps the full 32-bit pattern for bitwise code
-    expect(errorsMatching("int a = 0xFFFFFFFF;", "out of range") == 0, "A1 0xFFFFFFFF accepted");
-    expect(errorsMatching("int a = 0xFFFFFFFFF;", "out of range") == 1, "A1 0xFFFFFFFFF rejected");
+    // A1: int is 64-bit; out-of-range literals must be rejected (used to wrap silently)
+    expect(errorsMatching("int a = 99999999999999999999;", "out of range") == 1, "A1 decimal literal > int64 rejected");
+    expect(errorsMatching("int a = 9223372036854775808;", "out of range") == 1, "A1 INT64_MAX + 1 rejected");
+    expect(errorsMatching("int a = 9223372036854775807;", "out of range") == 0, "A1 INT64_MAX accepted");
+    // hex keeps the full 64-bit pattern for bitwise code
+    expect(errorsMatching("int a = 0xFFFFFFFFFFFFFFFF;", "out of range") == 0, "A1 64-bit hex accepted");
+    expect(errorsMatching("int a = 0x1FFFFFFFFFFFFFFFF;", "out of range") == 1, "A1 65-bit hex rejected");
     // A2: assignment to const stays an error
     expect(errorsMatching("const int x = 5; x = 6;", "const") == 1, "A2 const assignment rejected");
 

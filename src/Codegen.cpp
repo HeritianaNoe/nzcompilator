@@ -218,7 +218,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_starts_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
     declare("nz_str_ends_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
     declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
-    declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, i32, i32}, false));
+    declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, nzInt, nzInt}, false));
     declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, i32}, false));
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
@@ -240,12 +240,12 @@ void Codegen::declareRuntimeHelpers() {
         module_->getFunction(n)->addRetAttr(llvm::Attribute::ZExt);
     module_->getFunction("nz_str_from_bool")->addParamAttr(0, llvm::Attribute::ZExt);
     // parse / format
-    declare("nz_parse_int", llvm::FunctionType::get(i32, {i8p}, false));
-    declare("nz_parse_int_base", llvm::FunctionType::get(i32, {i8p, i32}, false));
+    declare("nz_parse_int", llvm::FunctionType::get(nzInt, {i8p}, false));
+    declare("nz_parse_int_base", llvm::FunctionType::get(nzInt, {i8p, nzInt}, false));
     declare("nz_parse_double", llvm::FunctionType::get(doubleTy(), {i8p}, false));
-    declare("nz_to_binary_string", llvm::FunctionType::get(i8p, {i32}, false));
-    declare("nz_to_hex_string", llvm::FunctionType::get(i8p, {i32}, false));
-    declare("nz_to_octal_string", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_to_binary_string", llvm::FunctionType::get(i8p, {nzInt}, false));
+    declare("nz_to_hex_string", llvm::FunctionType::get(i8p, {nzInt}, false));
+    declare("nz_to_octal_string", llvm::FunctionType::get(i8p, {nzInt}, false));
 }
 
 llvm::Value* Codegen::getOrCreateString(const std::string& s) {
@@ -260,7 +260,23 @@ llvm::AllocaInst* Codegen::createEntryBlockAlloca(llvm::Function* fn, llvm::Type
 //static bool isBoolTy(llvm::Type* t) { return t->isIntegerTy(1) || t->isIntegerTy(8); }
 
 llvm::Value* Codegen::rt(const char* name, std::vector<llvm::Value*> args) {
-    return builder_->CreateCall(module_->getFunction(name), args);
+    return callRuntime(module_->getFunction(name), std::move(args));
+}
+
+// NZ int is i64 while parts of the C runtime take/return int32_t. All runtime calls go through
+// here: int arguments are converted to the parameter width, int32 results are sign-extended back.
+llvm::Value* Codegen::callRuntime(llvm::Function* fn, std::vector<llvm::Value*> args, const char* name) {
+    llvm::FunctionType* ft = fn->getFunctionType();
+    for (size_t i = 0; i < args.size() && i < ft->getNumParams(); ++i) {
+        llvm::Type* want = ft->getParamType(i);
+        llvm::Type* have = args[i] ? args[i]->getType() : nullptr;
+        if (!have || have == want || !have->isIntegerTy() || !want->isIntegerTy()) continue;
+        args[i] = have->getIntegerBitWidth() <= 8 ? builder_->CreateZExt(args[i], want)
+                                                  : builder_->CreateSExtOrTrunc(args[i], want);
+    }
+    llvm::Value* r = builder_->CreateCall(fn, args, ft->getReturnType()->isVoidTy() ? "" : name);
+    if (r->getType()->isIntegerTy(32)) r = builder_->CreateSExt(r, intTy());
+    return r;
 }
 
 // Zero value of a type: 0, 0.0, false (0) or a null pointer. int, double and bool have no "null" value.
@@ -328,7 +344,8 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
     }
     if (targetTy->isPointerTy()) return val;
 
-    if (srcTy->isIntegerTy() && targetTy->isIntegerTy()) return builder_->CreateZExtOrTrunc(val, targetTy);
+    if (srcTy->isIntegerTy() && targetTy->isIntegerTy()) return srcTy->getIntegerBitWidth() <= 8 ? builder_->CreateZExtOrTrunc(val, targetTy)
+                                               : builder_->CreateSExtOrTrunc(val, targetTy);
     if (srcTy->isIntegerTy()) return builder_->CreateSIToFP(val, targetTy);
     return builder_->CreateFPToSI(val, targetTy);
 }
