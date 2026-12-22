@@ -184,17 +184,17 @@ NzIntArray* nz_int_array_new(void) {
     return a;
 }
 
-void nz_int_array_push(NzIntArray* a, int32_t value) {
+void nz_int_array_push(NzIntArray* a, int64_t value) {
     if (!a) nz_throw_kind("NullPointerException", "array is null");
     if (a->length >= a->capacity) {
-        if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
+        if (a->capacity > INT64_MAX / 2 || a->capacity < 0) {
             nz_throw_kind("OutOfMemoryException", "integer array capacity overflow");
         }
-        int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
-        if ((size_t)new_cap > SIZE_MAX / sizeof(int32_t)) {
+        int64_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
+        if ((size_t)new_cap > SIZE_MAX / sizeof(int64_t)) {
             nz_throw_kind("OutOfMemoryException", "integer array too large");
         }
-        int32_t* nd = (int32_t*)realloc(a->data, (size_t)new_cap * sizeof(int32_t));
+        int64_t* nd = (int64_t*)realloc(a->data, (size_t)new_cap * sizeof(int64_t));
         if (!nd) nz_throw_kind("OutOfMemoryException", "out of memory");
         a->data = nd;
         a->capacity = new_cap;
@@ -202,19 +202,19 @@ void nz_int_array_push(NzIntArray* a, int32_t value) {
     a->data[a->length++] = value;
 }
 
-int32_t nz_int_array_get(NzIntArray* a, int32_t index) {
+int64_t nz_int_array_get(NzIntArray* a, int64_t index) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a->data[index];
 }
 
-void nz_int_array_set(NzIntArray* a, int32_t index, int32_t value) {
+void nz_int_array_set(NzIntArray* a, int64_t index, int64_t value) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     a->data[index] = value;
 }
 
-void nz_int_array_remove(NzIntArray* a, int32_t index) {
+void nz_int_array_remove(NzIntArray* a, int64_t index) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     for (int32_t i = index; i < a->length - 1; ++i) {
@@ -222,7 +222,7 @@ void nz_int_array_remove(NzIntArray* a, int32_t index) {
     }
     a->length--;
 }
-void nz_int_array_remove_value(NzIntArray* a, int32_t value) {
+void nz_int_array_remove_value(NzIntArray* a, int64_t value) {
     if (!a) nz_throw_kind("NullPointerException", "array is null");
     for (int32_t i = 0; i < a->length; ++i) {
         if (a->data[i] == value) { nz_int_array_remove(a, i); return; }
@@ -230,7 +230,7 @@ void nz_int_array_remove_value(NzIntArray* a, int32_t value) {
     nz_throw_kind("NoSuchElementException", "array value not found");
 }
 
-int32_t nz_int_array_length(NzIntArray* a) {
+int64_t nz_int_array_length(NzIntArray* a) {
     return a ? a->length : 0;
 }
 
@@ -277,13 +277,13 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
     a->data[a->length++] = value ? strdup(value) : NULL;
 }
 
-const char* nz_str_array_get(NzStrArray* a, int32_t index) {
+const char* nz_str_array_get(NzStrArray* a, int64_t index) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a->data[index] ? nz_str_dup(a->data[index]) : NULL;
 }
 
-void nz_str_array_remove(NzStrArray* a, int32_t index) {
+void nz_str_array_remove(NzStrArray* a, int64_t index) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     free(a->data[index]);
@@ -304,7 +304,7 @@ void nz_str_array_remove_value(NzStrArray* a, const char* value) {
     nz_throw_kind("NoSuchElementException", "array value not found");
 }
 
-void nz_str_array_set(NzStrArray* a, int32_t index, const char* value) {
+void nz_str_array_set(NzStrArray* a, int64_t index, const char* value) {
     if (!a || index < 0 || index >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     char* copy = value ? nz_str_dup(value) : NULL; /* duplicate first: value may alias the old element */
@@ -318,11 +318,11 @@ bool nz_str_equals(const char* a, const char* b) {
     return strcmp(a, b) == 0;
 }
 
-void nz_check_divisor(int32_t d) {
+void nz_check_divisor(int64_t d) {
     if (d == 0) nz_throw_kind("DivisionByZeroException", "division by zero");
 }
 
-int32_t nz_str_array_length(NzStrArray* a) {
+int64_t nz_str_array_length(NzStrArray* a) {
     return a ? a->length : 0;
 }
 
@@ -350,7 +350,7 @@ char* nz_str_concat(const char* a, const char* b) {
     return r;
 }
 
-char* nz_str_from_int(int32_t v) {
+char* nz_str_from_int(int64_t v) {
     char buf[32];
     snprintf(buf, sizeof(buf), "%d", v);
     return nz_str_dup(buf);
@@ -387,7 +387,7 @@ void nz_write_str(const char* s) {
     fflush(stdout);
 }
 
-void nz_write_int(int32_t v) {
+void nz_write_int(int64_t v) {
     printf("%d\n", v);
     fflush(stdout);
 }
@@ -625,7 +625,7 @@ int32_t nz_rand_range(int32_t lo, int32_t hi) {
 #include <errno.h>
 #include <math.h>
 
-int32_t nz_str_length(const char* s) {
+int64_t nz_str_length(const char* s) {
     return s ? (int32_t)strlen(s) : 0;
 }
 
@@ -645,7 +645,7 @@ bool nz_str_ends_with(const char* s, const char* suffix) {
     return strcmp(s + (ls - lf), suffix) == 0;
 }
 
-char* nz_str_substring(const char* s, int32_t beginIndex) {
+char* nz_str_substring(const char* s, int64_t beginIndex) {
     if (!s) s = "";
     int32_t len = (int32_t)strlen(s);
     if (beginIndex < 0) beginIndex = 0;
@@ -653,7 +653,7 @@ char* nz_str_substring(const char* s, int32_t beginIndex) {
     return nz_str_dup(s + beginIndex);
 }
 
-char* nz_str_substring2(const char* s, int32_t beginIndex, int32_t endIndex) {
+char* nz_str_substring2(const char* s, int64_t beginIndex, int64_t endIndex) {
     if (!s) s = "";
     int32_t len = (int32_t)strlen(s);
     if (beginIndex < 0) beginIndex = 0;
@@ -723,7 +723,7 @@ char* nz_str_to_upper(const char* s) {
 /* ================================================================
  * parseInt / parseDouble / radix strings
  * ================================================================ */
-int32_t nz_parse_int_base(const char* s, int32_t base) {
+int64_t nz_parse_int_base(const char* s, int64_t base) {
     if (base != 2 && base != 8 && base != 10 && base != 16)
         nz_throw("NumberFormatException: unsupported base (use Base.Bin, Oct, Dec or Hex)");
     if (!s) nz_throw("NumberFormatException: null string");
@@ -739,7 +739,7 @@ int32_t nz_parse_int_base(const char* s, int32_t base) {
     return (int32_t)value;
 }
 
-int32_t nz_parse_int(const char* s) {
+int64_t nz_parse_int(const char* s) {
     return nz_parse_int_base(s, 10);
 }
 
@@ -770,7 +770,7 @@ double nz_parse_double(const char* s) {
     return v;
 }
 
-char* nz_to_binary_string(int32_t v) {
+char* nz_to_binary_string(int64_t v) {
     uint32_t u = (uint32_t)v;
     char buf[33];
     int i = 0;
@@ -789,21 +789,21 @@ char* nz_to_binary_string(int32_t v) {
     return nz_str_dup(buf);
 }
 
-char* nz_to_hex_string(int32_t v) {
+char* nz_to_hex_string(int64_t v) {
     char buf[16];
     /* lowercase hex, no 0x prefix (Java Integer.toHexString style) */
     snprintf(buf, sizeof(buf), "%x", (unsigned)v);
     return nz_str_dup(buf);
 }
 
-char* nz_to_octal_string(int32_t v) {
+char* nz_to_octal_string(int64_t v) {
     char buf[16];
     snprintf(buf, sizeof(buf), "%o", (unsigned)v);
     return nz_str_dup(buf);
 }
 
 /* toString(int, base): signed ("-1010"), upper-case hexadecimal, no prefix. */
-char* nz_int_to_base(int32_t v, int32_t base) {
+char* nz_int_to_base(int64_t v, int64_t base) {
     if (base != 2 && base != 8 && base != 10 && base != 16)
         nz_throw("toString: base must be Base.Bin, Base.Oct, Base.Dec or Base.Hex");
     char buf[34]; /* sign + 32 binary digits + NUL */
@@ -944,7 +944,7 @@ NzIntArray* nz_file_read_bytes(const char* path) {
     return arr;
 }
 
-int32_t nz_file_size(const char* path) {
+int64_t nz_file_size(const char* path) {
     if (!path) return -1;
 #ifdef _WIN32
     wchar_t* wp = nz_wide(path);
@@ -1408,14 +1408,14 @@ NzIntArray* nz_now(void) {
     return a;
 }
 
-int32_t nz_char_code(const char* s, int32_t index) {
+int64_t nz_char_code(const char* s, int64_t index) {
     if (!s || index < 0) return 0;
     size_t n = strlen(s);
     if ((size_t)index >= n) return 0;
     return (int32_t)(unsigned char)s[index];
 }
 
-char* nz_from_char_code(int32_t code) {
+char* nz_from_char_code(int64_t code) {
     if (code < 0) code = 0;
     char* s = (char*)malloc(5);
     if (!s) return NULL;

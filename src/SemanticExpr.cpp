@@ -620,15 +620,19 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             auto* l = static_cast<const LiteralExpr*>(expr);
             switch (l->litKind) {
                 case LiteralExpr::LitKind::Int: {
-                    // Audit fix: out-of-range integer literals used to wrap silently
-                    // (99999999999 -> 1215752191). Decimal literals must fit in int32;
-                    // hex/binary/octal literals may use the full 32-bit pattern.
+                    // int: one type only. Values fit the signed 32-bit range by default and
+                    // may use the full signed 64-bit range; anything larger is an error
+                    // (no silent wrap).
                     const std::string& v = l->value;
                     unsigned long long n = 0;
                     int base = 10;
-                    bool tooBig = !parseIntLiteral(v, n, base) || n > (base == 10 ? 2147483647ULL : 4294967295ULL);
+                    // Decimal → signed int64 max. Hex/bin/oct → full unsigned 64-bit pattern.
+                    const unsigned long long maxDec = 9223372036854775807ULL; // INT64_MAX
+                    const unsigned long long maxHex = 18446744073709551615ULL; // UINT64_MAX
+                    bool tooBig = !parseIntLiteral(v, n, base) ||
+                                  n > (base == 10 ? maxDec : maxHex);
                     if (tooBig) error(l->location, "Integer literal '" + v + "' is out of range for int (max " +
-                                      (base == 10 ? "2147483647" : "0xFFFFFFFF") + ")");
+                                      (base == 10 ? "9223372036854775807" : "0xFFFFFFFFFFFFFFFF") + ")");
                     return makeBuiltin(TypeKind::Int);
                 }
                 case LiteralExpr::LitKind::Double: return makeBuiltin(TypeKind::Double);

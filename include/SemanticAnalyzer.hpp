@@ -154,7 +154,10 @@ private:
                             const std::vector<Symbol*>& candidates);
 
     // Diagnostics helpers
-    static bool isNumeric(const Type& t) { return t.kind == TypeKind::Int || t.kind == TypeKind::Double; }
+    static bool isIntType(const Type& t) { return t.kind == TypeKind::Int; }
+    static bool isNumeric(const Type& t) {
+        return t.kind == TypeKind::Int || t.kind == TypeKind::Double;
+    }
     static bool isKnownPrimitive(const Type& t) {
         return t.kind == TypeKind::Int || t.kind == TypeKind::Double ||
                t.kind == TypeKind::Bool || t.kind == TypeKind::String;

@@ -85,14 +85,14 @@ std::string SemanticAnalyzer::mismatchHint(const Type& target, const Type& value
                "a number or bool always has a value, 0 / 0.0 / false by default)";
     if (target.kind == TypeKind::Int && value.kind == TypeKind::Double)
         return " (a double would lose its decimals: declare the variable as double)";
-    if ((target.kind == TypeKind::Int || target.kind == TypeKind::Double) && value.kind == TypeKind::String)
+    if (isNumeric(target) && value.kind == TypeKind::String)
         return " (a string is not a number: use parseInt(...) or parseDouble(...) to convert it)";
     if (target.kind == TypeKind::String && (value.kind == TypeKind::Int || value.kind == TypeKind::Double ||
                                             value.kind == TypeKind::Bool))
         return " (use toString(x) to convert a value to a string)";
-    if (target.kind == TypeKind::Bool && (value.kind == TypeKind::Int || value.kind == TypeKind::Double))
+    if (target.kind == TypeKind::Bool && isNumeric(value))
         return " (a number is not a bool: use a comparison such as x != 0)";
-    if ((target.kind == TypeKind::Int || target.kind == TypeKind::Double) && value.kind == TypeKind::Bool)
+    if (isNumeric(target) && value.kind == TypeKind::Bool)
         return " (a bool is not a number)";
     if (target.kind == TypeKind::Array && value.kind != TypeKind::Array && value.kind != TypeKind::Unknown)
         return " (arrays are written with brackets: [1, 2, 3])";
@@ -119,7 +119,9 @@ void SemanticAnalyzer::checkTypeExists(const Type& t, const Token& loc) {
     std::string hint;
     if (n == "String" || n == "str" || n == "char" || n == "Char" || n == "Character") hint = " (the string type is 'string', in lowercase)";
     else if (n == "boolean" || n == "Boolean" || n == "Bool") hint = " (the boolean type is 'bool')";
-    else if (n == "Int" || n == "Integer" || n == "long" || n == "Long" || n == "short" || n == "byte") hint = " (the integer type is 'int')";
+    else if (n == "Int" || n == "Integer" || n == "long" || n == "Long" || n == "short" || n == "byte" ||
+             n == "int32" || n == "int64" || n == "int8" || n == "int16" || n == "int128")
+        hint = " (the only integer type is 'int'; its value may be 32- or 64-bit wide)";
     else if (n == "float" || n == "Float" || n == "Double" || n == "Number" || n == "num") hint = " (the decimal type is 'double')";
     else if (n == "object" || n == "Object" || n == "any" || n == "Any")
         hint = " (there is no universal type: declare an interface or a base class)";
@@ -135,7 +137,7 @@ void SemanticAnalyzer::checkCondition(Expr* cond, const char* what, const Token&
     Type ct = typeOf(cond);
     if (ct.kind != TypeKind::Bool && ct.kind != TypeKind::Unknown && ct.kind != TypeKind::Null) {
         std::string hint;
-        if (ct.kind == TypeKind::Int || ct.kind == TypeKind::Double) hint = " (a number is not a condition: compare it, e.g. x != 0)";
+        if (isNumeric(ct)) hint = " (a number is not a condition: compare it, e.g. x != 0)";
         else if (ct.kind == TypeKind::String) hint = " (compare the string, e.g. s != null or s == \"abc\")";
         error(loc, std::string("Condition of '") + what + "' must be bool, got " + typeToString(ct) + hint);
     }
@@ -401,8 +403,7 @@ bool SemanticAnalyzer::typesCompatible(const Type& a, const Type& b) const {
 
     if (a.kind != b.kind) {
         // numeric promotions (very simple)
-        if ((a.kind == TypeKind::Int && b.kind == TypeKind::Double) ||
-            (a.kind == TypeKind::Double && b.kind == TypeKind::Int))
+        if (isNumeric(a) && isNumeric(b))
             return true;
         return false;
     }

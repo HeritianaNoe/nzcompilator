@@ -1,0 +1,7 @@
+// int is one type; values may be 32- or 64-bit wide.
+int a = 2147483647;           // max int32
+int b = 2147483648;           // needs 64-bit, still type int
+int c = 9223372036854775807;  // max int64
+write(a);
+write(b);
+write(c);

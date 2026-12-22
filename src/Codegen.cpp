@@ -29,7 +29,8 @@ Codegen::Codegen(const std::string& moduleName) {
     declareRuntimeHelpers();
 }
 
-llvm::Type* Codegen::intTy()    { return llvm::Type::getInt32Ty(*context_); }
+// int is one type: i64 so values in the 32-bit range and up to signed 64-bit fit.
+llvm::Type* Codegen::intTy()    { return llvm::Type::getInt64Ty(*context_); }
 llvm::Type* Codegen::boolTy()   { return llvm::Type::getInt1Ty(*context_); }
 llvm::Type* Codegen::doubleTy() { return llvm::Type::getDoubleTy(*context_); }
 llvm::Type* Codegen::voidTy()   { return llvm::Type::getVoidTy(*context_); }
@@ -67,7 +68,8 @@ llvm::Type* Codegen::toLLVMType(const Type& t) {
 
 void Codegen::declareRuntimeHelpers() {
     auto* i8p = i8PtrTy();
-    auto* i32 = intTy();
+    auto* nzInt = intTy();                                    // NZ int = i64
+    auto* i32 = llvm::Type::getInt32Ty(*context_);            // C ABI / indices still 32-bit
     auto* i64 = llvm::Type::getInt64Ty(*context_);
     auto* voidT = voidTy();
 
@@ -82,29 +84,29 @@ void Codegen::declareRuntimeHelpers() {
         return llvm::Function::Create(ty, llvm::Function::ExternalLinkage, name, *module_);
     };
     declare("nz_write", llvm::FunctionType::get(voidT, {i8p}, false));
-    declare("nz_write_int", llvm::FunctionType::get(voidT, {i32}, false));
+    declare("nz_write_int", llvm::FunctionType::get(voidT, {nzInt}, false));
     declare("nz_array_to_string", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_write_str", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_read_line", llvm::FunctionType::get(i8p, {}, false));
     declare("nz_int_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
-    declare("nz_int_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
-    declare("nz_int_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
+    declare("nz_int_array_push", llvm::FunctionType::get(voidT, {ptrTy(), nzInt}, false));
+    declare("nz_int_array_length", llvm::FunctionType::get(nzInt, {ptrTy()}, false));
     declare("nz_int_array_is_empty", llvm::FunctionType::get(boolTy(), {ptrTy()}, false));
-    declare("nz_int_array_get", llvm::FunctionType::get(i32, {ptrTy(), i32}, false));
-    declare("nz_int_array_set", llvm::FunctionType::get(voidT, {ptrTy(), i32, i32}, false));
-    declare("nz_int_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
-    declare("nz_int_array_remove_value", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
+    declare("nz_int_array_get", llvm::FunctionType::get(nzInt, {ptrTy(), nzInt}, false));
+    declare("nz_int_array_set", llvm::FunctionType::get(voidT, {ptrTy(), nzInt, nzInt}, false));
+    declare("nz_int_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), nzInt}, false));
+    declare("nz_int_array_remove_value", llvm::FunctionType::get(voidT, {ptrTy(), nzInt}, false));
     declare("nz_str_array_remove_value", llvm::FunctionType::get(voidT, {ptrTy(), ptrTy()}, false));
-    declare("nz_str_array_get", llvm::FunctionType::get(i8p, {ptrTy(), i32}, false));
+    declare("nz_str_array_get", llvm::FunctionType::get(i8p, {ptrTy(), nzInt}, false));
     declare("nz_str_concat", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
-    declare("nz_str_from_int", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_str_from_int", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_str_from_double", llvm::FunctionType::get(i8p, {doubleTy()}, false));
     declare("nz_str_from_bool", llvm::FunctionType::get(i8p, {boolTy()}, false));
     declare("nz_str_dup", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_str_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i8p}, false));
-    declare("nz_str_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), i32}, false));
-    declare("nz_str_array_length", llvm::FunctionType::get(i32, {ptrTy()}, false));
+    declare("nz_str_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), nzInt}, false));
+    declare("nz_str_array_length", llvm::FunctionType::get(nzInt, {ptrTy()}, false));
     declare("nz_retain", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     declare("nz_release", llvm::FunctionType::get(voidT, {ptrTy()}, false));
     {
@@ -143,16 +145,16 @@ void Codegen::declareRuntimeHelpers() {
     }
     // exceptions
     declare("nz_try_push", llvm::FunctionType::get(ptrTy(), {}, false));
-    declare("nz_str_array_set", llvm::FunctionType::get(voidT, {ptrTy(), i32, i8p}, false));
+    declare("nz_str_array_set", llvm::FunctionType::get(voidT, {ptrTy(), nzInt, i8p}, false));
     declare("nz_str_equals", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
-    declare("nz_check_divisor", llvm::FunctionType::get(voidT, {i32}, false));
-    declare("nz_int_to_base", llvm::FunctionType::get(i8p, {i32, i32}, false));
+    declare("nz_check_divisor", llvm::FunctionType::get(voidT, {nzInt}, false));
+    declare("nz_int_to_base", llvm::FunctionType::get(i8p, {nzInt, nzInt}, false));
     declare("nz_file_write", llvm::FunctionType::get(voidT, {i8p, i8p, i32}, false));
     declare("nz_file_write_bytes", llvm::FunctionType::get(voidT, {i8p, ptrTy(), i32}, false));
     declare("nz_file_read_bytes", llvm::FunctionType::get(ptrTy(), {i8p}, false));
-    declare("nz_file_size", llvm::FunctionType::get(i32, {i8p}, false));
-    declare("nz_char_code", llvm::FunctionType::get(i32, {i8p, i32}, false));
-    declare("nz_from_char_code", llvm::FunctionType::get(i8p, {i32}, false));
+    declare("nz_file_size", llvm::FunctionType::get(nzInt, {i8p}, false));
+    declare("nz_char_code", llvm::FunctionType::get(nzInt, {i8p, nzInt}, false));
+    declare("nz_from_char_code", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_file_exists", llvm::FunctionType::get(boolTy(), {i8p}, false));
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
@@ -210,12 +212,12 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_rand_double", llvm::FunctionType::get(doubleTy(), {}, false));
     declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
     // string methods
-    declare("nz_str_length", llvm::FunctionType::get(i32, {i8p}, false));
+    declare("nz_str_length", llvm::FunctionType::get(nzInt, {i8p}, false));
     declare("nz_str_trim", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_is_empty", llvm::FunctionType::get(boolTy(), {i8p}, false));
     declare("nz_str_starts_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
     declare("nz_str_ends_with", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
-    declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, i32}, false));
+    declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
     declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, i32, i32}, false));
     declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, i32}, false));

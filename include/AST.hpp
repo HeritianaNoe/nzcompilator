@@ -21,6 +21,8 @@ using DeclPtr  = std::unique_ptr<Decl>;
 // Types (simple for now – will be refined in semantic analysis)
 // ------------------------------------------------------------
 enum class TypeKind {
+    // int: only integer type. Holds values in the signed 32-bit range by default
+    // and up to signed 64-bit; literals outside that range are an error.
     Int, Bool, Double, String, Void, Null,
     Array,          // e.g. int[]
     Class, Struct, Interface, Enum,
