@@ -71,6 +71,12 @@ static void test_basics(void) {
     CHECK_STR(nz_to_octal_string(-1), "1777777777777777777777");
     CHECK_STR(nz_to_binary_string(INT64_C(1) << 32), "100000000000000000000000000000000");
     CHECK_STR(nz_int_to_base(INT64_MIN, 16), "-8000000000000000");
+    for (int i = 0; i < 200; ++i) {
+        int64_t wide = nz_rand_range(-4000000000LL, 4000000000LL);
+        CHECK(wide >= -4000000000LL && wide <= 4000000000LL);
+        CHECK(nz_rand_range(INT64_MAX - 1, INT64_MAX) >= INT64_MAX - 1);
+    }
+    (void)nz_rand_range(INT64_MIN, INT64_MAX);
 
     NzIntArray* nums = nz_int_array_new();           /* Python-style remove(value): only the first match */
     nz_int_array_push(nums, 10); nz_int_array_push(nums, 20); nz_int_array_push(nums, 20);

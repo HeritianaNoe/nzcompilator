@@ -1,0 +1,275 @@
+diff -ru prev/lib/nz/math.nz src/lib/nz/math.nz
+--- prev/lib/nz/math.nz	2026-12-22 10:50:34.665240293 +0000
++++ src/lib/nz/math.nz	2026-12-22 10:54:50.136674775 +0000
+@@ -414,7 +414,7 @@
+ 
+     static int lcm(int a, int b) {
+         if (a == 0 || b == 0) return 0;
+-        return Math.abs(a * b) / Math.gcd(a, b);
++        return Math.abs(a / Math.gcd(a, b) * b);   // divide first: a * b may overflow
+     }
+ 
+     // ==========================================================
+diff -ru prev/runtime/nz_runtime.c src/runtime/nz_runtime.c
+--- prev/runtime/nz_runtime.c	2026-12-22 10:50:34.854471562 +0000
++++ src/runtime/nz_runtime.c	2026-12-22 10:54:50.096428506 +0000
+@@ -610,14 +610,19 @@
+     return (double)nz_rand() / 2147483647.0;
+ }
+ 
+-int32_t nz_rand_range(int32_t lo, int32_t hi) {
++int64_t nz_rand_range(int64_t lo, int64_t hi) {
+     if (hi < lo) {
+-        int32_t t = lo; lo = hi; hi = t;
++        int64_t t = lo; lo = hi; hi = t;
+     }
+     if (lo == hi) return lo;
+-    int32_t span = hi - lo + 1;
+-    if (span <= 0) return lo;
+-    return lo + (nz_rand() % span);
++    uint64_t span = (uint64_t)hi - (uint64_t)lo + 1u;   /* 0 means the whole 64-bit range */
++    uint64_t r = (uint64_t)nz_rand();                   /* 31 random bits per draw */
++    if (span == 0 || span > (UINT64_C(1) << 31)) {
++        r = (r << 31) | (uint64_t)nz_rand();
++        r = (r << 2) | ((uint64_t)nz_rand() & 3u);
++    }
++    if (span != 0) r %= span;
++    return (int64_t)((uint64_t)lo + r);
+ }
+ 
+ /* ================================================================
+@@ -677,12 +682,12 @@
+     return (int32_t)(p - s);
+ }
+ 
+-int32_t nz_str_index_of_from(const char* s, const char* needle, int32_t from) {
++int32_t nz_str_index_of_from(const char* s, const char* needle, int64_t from) {
+     if (!s) s = "";
+-    int32_t len = (int32_t)strlen(s);
++    int64_t len = (int64_t)strlen(s);
+     if (from < 0) from = 0;
+     if (from > len) from = len;
+-    if (!needle || !needle[0]) return from;
++    if (!needle || !needle[0]) return (int32_t)from;
+     const char* p = strstr(s + from, needle);
+     if (!p) return -1;
+     return (int32_t)(p - s);
+@@ -947,13 +952,11 @@
+     int rc = wp ? _wstat64(wp, &st) : -1;
+     free(wp);
+     if (rc != 0 || (st.st_mode & _S_IFMT) != _S_IFREG) return -1;
+-    if (st.st_size > 0x7fffffff) return -1;
+-    return (int32_t)st.st_size;
++    return (int64_t)st.st_size;
+ #else
+     struct stat st;
+     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+-    if (st.st_size > 0x7fffffff) return -1;
+-    return (int32_t)st.st_size;
++    return (int64_t)st.st_size;
+ #endif
+ }
+ 
+@@ -993,12 +996,12 @@
+ 
+ static void nz_text_add_array(NzText* t, void* arr, const char* desc) {
+     if (!arr) { nz_text_add(t, "null"); return; }
+-    int32_t n = nz_int_array_length((NzIntArray*)arr);
++    int64_t n = nz_int_array_length((NzIntArray*)arr);
+     nz_text_add(t, "[");
+-    for (int32_t i = 0; i < n; i++) {
++    for (int64_t i = 0; i < n; i++) {
+         if (i) nz_text_add(t, ", ");
+         if (*desc == 'i' || *desc == 'b') {
+-            int32_t v = nz_int_array_get((NzIntArray*)arr, i);
++            int64_t v = nz_int_array_get((NzIntArray*)arr, i);
+             if (*desc == 'b') nz_text_add(t, v ? "true" : "false");
+             else { char* s = nz_str_from_int(v); nz_text_add(t, s); free(s); }
+         } else if (*desc == 's') {
+@@ -1014,7 +1017,7 @@
+                 nz_text_add(t, s);
+                 free(s);
+             } else if (*desc == 'e') {
+-                char* s = nz_str_from_int((int32_t)w);
++                char* s = nz_str_from_int(w);
+                 nz_text_add(t, s);
+                 free(s);
+             } else if (*desc == '[') {
+@@ -1568,11 +1571,12 @@
+     return w;
+ }
+ 
+-char* nz_str_pad_left(const char* s, int32_t width, const char* pad) {
++char* nz_str_pad_left(const char* s, int64_t width, const char* pad) {
+     if (!s) s = "";
+     if (!pad || !pad[0]) pad = " ";
+     int32_t len = (int32_t)strlen(s);
+     if (width <= len) return nz_str_dup(s);
++    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
+     size_t need = (size_t)(width - len);
+     char* out = (char*)malloc((size_t)width + 1);
+     if (!out) return nz_str_dup(s);
+@@ -1581,11 +1585,12 @@
+     out[w + (size_t)len] = '\0';
+     return out;
+ }
+-char* nz_str_pad_right(const char* s, int32_t width, const char* pad) {
++char* nz_str_pad_right(const char* s, int64_t width, const char* pad) {
+     if (!s) s = "";
+     if (!pad || !pad[0]) pad = " ";
+     int32_t len = (int32_t)strlen(s);
+     if (width <= len) return nz_str_dup(s);
++    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
+     size_t need = (size_t)(width - len);
+     char* out = (char*)malloc((size_t)width + 1);
+     if (!out) return nz_str_dup(s);
+@@ -1594,13 +1599,15 @@
+     out[(size_t)len + w] = '\0';
+     return out;
+ }
+-char* nz_str_repeat(const char* s, int32_t times) {
++char* nz_str_repeat(const char* s, int64_t times) {
+     if (!s || times <= 0) return nz_str_dup("");
+     size_t n = strlen(s);
++    if (n == 0) return nz_str_dup("");
++    if ((uint64_t)times > (uint64_t)INT32_MAX / n) nz_throw("OutOfMemoryException: repeated string would be too long");
+     char* out = (char*)malloc(n * (size_t)times + 1);
+     if (!out) return nz_str_dup("");
+     char* dest = out;
+-    for (int32_t i = 0; i < times; ++i) {
++    for (int64_t i = 0; i < times; ++i) {
+         memcpy(dest, s, n);
+         dest += n;
+     }
+diff -ru prev/runtime/nz_runtime.h src/runtime/nz_runtime.h
+--- prev/runtime/nz_runtime.h	2026-12-22 10:50:34.856175487 +0000
++++ src/runtime/nz_runtime.h	2026-12-22 10:54:50.094284365 +0000
+@@ -91,7 +91,7 @@
+ char*       nz_str_substring(const char* s, int64_t beginIndex);
+ char*       nz_str_substring2(const char* s, int64_t beginIndex, int64_t endIndex);
+ int32_t     nz_str_index_of(const char* s, const char* needle);
+-int32_t     nz_str_index_of_from(const char* s, const char* needle, int32_t from);
++int32_t     nz_str_index_of_from(const char* s, const char* needle, int64_t from);
+ int32_t     nz_str_last_index_of(const char* s, const char* needle);
+ char*       nz_str_to_lower(const char* s);
+ char*       nz_str_to_upper(const char* s);
+@@ -185,7 +185,7 @@
+ void     nz_rand_seed(int32_t seed);
+ int32_t  nz_rand(void);
+ double   nz_rand_double(void);
+-int32_t  nz_rand_range(int32_t lo, int32_t hi);
++int64_t  nz_rand_range(int64_t lo, int64_t hi);
+ 
+ typedef void* (*NzMethodPtr)(void*, ...);
+ typedef struct {
+@@ -200,9 +200,9 @@
+ char*       nz_str_replace_all(const char* s, const char* from, const char* to);
+ NzStrArray* nz_str_split(const char* s, const char* delim);
+ char*       nz_str_join(NzStrArray* parts, const char* delim);
+-char*       nz_str_pad_left(const char* s, int32_t width, const char* pad);
+-char*       nz_str_pad_right(const char* s, int32_t width, const char* pad);
+-char*       nz_str_repeat(const char* s, int32_t times);
++char*       nz_str_pad_left(const char* s, int64_t width, const char* pad);
++char*       nz_str_pad_right(const char* s, int64_t width, const char* pad);
++char*       nz_str_repeat(const char* s, int64_t times);
+ 
+ /* ---- Simple Regex (POSIX-like basic) ---- */
+ typedef struct NzRegex NzRegex;
+diff -ru prev/src/Codegen.cpp src/src/Codegen.cpp
+--- prev/src/Codegen.cpp	2026-12-22 10:50:34.122471519 +0000
++++ src/src/Codegen.cpp	2026-12-22 10:54:50.081703275 +0000
+@@ -210,7 +210,7 @@
+     declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));
+     declare("nz_rand", llvm::FunctionType::get(i32, {}, false));
+     declare("nz_rand_double", llvm::FunctionType::get(doubleTy(), {}, false));
+-    declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
++    declare("nz_rand_range", llvm::FunctionType::get(nzInt, {nzInt, nzInt}, false));
+     // string methods
+     declare("nz_str_length", llvm::FunctionType::get(nzInt, {i8p}, false));
+     declare("nz_str_trim", llvm::FunctionType::get(i8p, {i8p}, false));
+@@ -220,7 +220,7 @@
+     declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
+     declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, nzInt, nzInt}, false));
+     declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
+-    declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, i32}, false));
++    declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, nzInt}, false));
+     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
+     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
+     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
+@@ -228,9 +228,9 @@
+     declare("nz_str_replace", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
+     declare("nz_str_replace_all", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
+     declare("nz_str_split", llvm::FunctionType::get(ptrTy(), {i8p, i8p}, false));
+-    declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
+-    declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
+-    declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, i32}, false));
++    declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
++    declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
++    declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
+     declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
+     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
+                           "nz_str_ends_with", "nz_int_array_is_empty", "nz_str_contains",
+diff -ru prev/src/SemanticExpr.cpp src/src/SemanticExpr.cpp
+--- prev/src/SemanticExpr.cpp	2026-12-22 10:50:34.469949737 +0000
++++ src/src/SemanticExpr.cpp	2026-12-22 10:54:50.075806289 +0000
+@@ -84,6 +84,11 @@
+         }
+         case ExprKind::Unary: {
+             auto* u = static_cast<UnaryExpr*>(expr);
++            // -9223372036854775808 (INT64_MIN): the positive part alone is out of range, the negation is not
++            if (u->op == TokenType::Minus && u->operand->kind == ExprKind::Literal) {
++                auto* lit = static_cast<LiteralExpr*>(u->operand.get());
++                if (lit->litKind == LiteralExpr::LitKind::Int && lit->value == "9223372036854775808") break;
++            }
+             analyzeExpr(u->operand.get());
+             if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
+                 checkConstAssignment(u->operand.get(), u->location);
+diff -ru prev/tests/run/semantics/expected.txt src/tests/run/semantics/expected.txt
+--- prev/tests/run/semantics/expected.txt	2026-12-22 10:50:34.472368689 +0000
++++ src/tests/run/semantics/expected.txt	2026-12-22 10:54:50.121283381 +0000
+@@ -6,3 +6,8 @@
+ 5000000000
+ 12a05f200
+ 12A05F200
++[5000000000, -5000000000]
++-9223372036854775808
++-1
++too long
++12000000000
+diff -ru prev/tests/run/semantics/main.nz src/tests/run/semantics/main.nz
+--- prev/tests/run/semantics/main.nz	2026-12-22 10:50:34.472820741 +0000
++++ src/tests/run/semantics/main.nz	2026-12-22 10:54:50.123273176 +0000
+@@ -1,4 +1,5 @@
+ // shift counts use their low 6 bits (int is 64-bit, as Java long)
++import nz.math;
+ int one = 1;
+ int n = 72;
+ write("{one << n}");
+@@ -17,3 +18,11 @@
+ write(big);
+ write(Int.toHexString(big));
+ write(toString(big, Base.Hex));
++
++// 64-bit values through arrays, string helpers and literals
++int[] wide = [5000000000, -5000000000];
++write(wide);
++write(-9223372036854775808);
++write("abc".indexOf("a", 4294967296));
++try { write("ab".repeat(4294967297)); } catch (Exception e) { write("too long"); }
++write(Math.lcm(4000000000, 6000000000));
+diff -ru prev/tests/test_runtime.c src/tests/test_runtime.c
+--- prev/tests/test_runtime.c	2026-12-22 10:50:34.473798606 +0000
++++ src/tests/test_runtime.c	2026-12-22 10:54:50.114990243 +0000
+@@ -71,6 +71,12 @@
+     CHECK_STR(nz_to_octal_string(-1), "1777777777777777777777");
+     CHECK_STR(nz_to_binary_string(INT64_C(1) << 32), "100000000000000000000000000000000");
+     CHECK_STR(nz_int_to_base(INT64_MIN, 16), "-8000000000000000");
++    for (int i = 0; i < 200; ++i) {
++        int64_t wide = nz_rand_range(-4000000000LL, 4000000000LL);
++        CHECK(wide >= -4000000000LL && wide <= 4000000000LL);
++        CHECK(nz_rand_range(INT64_MAX - 1, INT64_MAX) >= INT64_MAX - 1);
++    }
++    (void)nz_rand_range(INT64_MIN, INT64_MAX);
+ 
+     NzIntArray* nums = nz_int_array_new();           /* Python-style remove(value): only the first match */
+     nz_int_array_push(nums, 10); nz_int_array_push(nums, 20); nz_int_array_push(nums, 20);

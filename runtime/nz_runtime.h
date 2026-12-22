@@ -91,7 +91,7 @@ bool        nz_str_ends_with(const char* s, const char* suffix);
 char*       nz_str_substring(const char* s, int64_t beginIndex);
 char*       nz_str_substring2(const char* s, int64_t beginIndex, int64_t endIndex);
 int32_t     nz_str_index_of(const char* s, const char* needle);
-int32_t     nz_str_index_of_from(const char* s, const char* needle, int32_t from);
+int32_t     nz_str_index_of_from(const char* s, const char* needle, int64_t from);
 int32_t     nz_str_last_index_of(const char* s, const char* needle);
 char*       nz_str_to_lower(const char* s);
 char*       nz_str_to_upper(const char* s);
@@ -185,7 +185,7 @@ bool        nz_exception_matches(const char* kind, const char* catchKind);
 void     nz_rand_seed(int32_t seed);
 int32_t  nz_rand(void);
 double   nz_rand_double(void);
-int32_t  nz_rand_range(int32_t lo, int32_t hi);
+int64_t  nz_rand_range(int64_t lo, int64_t hi);
 
 typedef void* (*NzMethodPtr)(void*, ...);
 typedef struct {
@@ -200,9 +200,9 @@ char*       nz_str_replace(const char* s, const char* from, const char* to);
 char*       nz_str_replace_all(const char* s, const char* from, const char* to);
 NzStrArray* nz_str_split(const char* s, const char* delim);
 char*       nz_str_join(NzStrArray* parts, const char* delim);
-char*       nz_str_pad_left(const char* s, int32_t width, const char* pad);
-char*       nz_str_pad_right(const char* s, int32_t width, const char* pad);
-char*       nz_str_repeat(const char* s, int32_t times);
+char*       nz_str_pad_left(const char* s, int64_t width, const char* pad);
+char*       nz_str_pad_right(const char* s, int64_t width, const char* pad);
+char*       nz_str_repeat(const char* s, int64_t times);
 
 /* ---- Simple Regex (POSIX-like basic) ---- */
 typedef struct NzRegex NzRegex;

@@ -1,4 +1,5 @@
 // shift counts use their low 6 bits (int is 64-bit, as Java long)
+import nz.math;
 int one = 1;
 int n = 72;
 write("{one << n}");
@@ -17,3 +18,11 @@ int big = parseInt("5000000000");
 write(big);
 write(Int.toHexString(big));
 write(toString(big, Base.Hex));
+
+// 64-bit values through arrays, string helpers and literals
+int[] wide = [5000000000, -5000000000];
+write(wide);
+write(-9223372036854775808);
+write("abc".indexOf("a", 4294967296));
+try { write("ab".repeat(4294967297)); } catch (Exception e) { write("too long"); }
+write(Math.lcm(4000000000, 6000000000));

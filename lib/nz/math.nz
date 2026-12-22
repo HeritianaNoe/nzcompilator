@@ -414,7 +414,7 @@ class Math {
 
     static int lcm(int a, int b) {
         if (a == 0 || b == 0) return 0;
-        return Math.abs(a * b) / Math.gcd(a, b);
+        return Math.abs(a / Math.gcd(a, b) * b);   // divide first: a * b may overflow
     }
 
     // ==========================================================

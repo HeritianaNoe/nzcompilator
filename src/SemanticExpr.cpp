@@ -84,6 +84,11 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         }
         case ExprKind::Unary: {
             auto* u = static_cast<UnaryExpr*>(expr);
+            // -9223372036854775808 (INT64_MIN): the positive part alone is out of range, the negation is not
+            if (u->op == TokenType::Minus && u->operand->kind == ExprKind::Literal) {
+                auto* lit = static_cast<LiteralExpr*>(u->operand.get());
+                if (lit->litKind == LiteralExpr::LitKind::Int && lit->value == "9223372036854775808") break;
+            }
             analyzeExpr(u->operand.get());
             if (u->op == TokenType::PlusPlus || u->op == TokenType::MinusMinus) {
                 checkConstAssignment(u->operand.get(), u->location);

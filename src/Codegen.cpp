@@ -210,7 +210,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_rand_seed", llvm::FunctionType::get(voidT, {i32}, false));
     declare("nz_rand", llvm::FunctionType::get(i32, {}, false));
     declare("nz_rand_double", llvm::FunctionType::get(doubleTy(), {}, false));
-    declare("nz_rand_range", llvm::FunctionType::get(i32, {i32, i32}, false));
+    declare("nz_rand_range", llvm::FunctionType::get(nzInt, {nzInt, nzInt}, false));
     // string methods
     declare("nz_str_length", llvm::FunctionType::get(nzInt, {i8p}, false));
     declare("nz_str_trim", llvm::FunctionType::get(i8p, {i8p}, false));
@@ -220,7 +220,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_substring", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
     declare("nz_str_substring2", llvm::FunctionType::get(i8p, {i8p, nzInt, nzInt}, false));
     declare("nz_str_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
-    declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, i32}, false));
+    declare("nz_str_index_of_from", llvm::FunctionType::get(i32, {i8p, i8p, nzInt}, false));
     declare("nz_str_last_index_of", llvm::FunctionType::get(i32, {i8p, i8p}, false));
     declare("nz_str_to_lower", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_str_to_upper", llvm::FunctionType::get(i8p, {i8p}, false));
@@ -228,9 +228,9 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_replace", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
     declare("nz_str_replace_all", llvm::FunctionType::get(i8p, {i8p, i8p, i8p}, false));
     declare("nz_str_split", llvm::FunctionType::get(ptrTy(), {i8p, i8p}, false));
-    declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
-    declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, i32, i8p}, false));
-    declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, i32}, false));
+    declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
+    declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
+    declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
     declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",
                           "nz_str_ends_with", "nz_int_array_is_empty", "nz_str_contains",

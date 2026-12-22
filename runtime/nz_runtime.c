@@ -610,14 +610,19 @@ double nz_rand_double(void) {
     return (double)nz_rand() / 2147483647.0;
 }
 
-int32_t nz_rand_range(int32_t lo, int32_t hi) {
+int64_t nz_rand_range(int64_t lo, int64_t hi) {
     if (hi < lo) {
-        int32_t t = lo; lo = hi; hi = t;
+        int64_t t = lo; lo = hi; hi = t;
     }
     if (lo == hi) return lo;
-    int32_t span = hi - lo + 1;
-    if (span <= 0) return lo;
-    return lo + (nz_rand() % span);
+    uint64_t span = (uint64_t)hi - (uint64_t)lo + 1u;   /* 0 means the whole 64-bit range */
+    uint64_t r = (uint64_t)nz_rand();                   /* 31 random bits per draw */
+    if (span == 0 || span > (UINT64_C(1) << 31)) {
+        r = (r << 31) | (uint64_t)nz_rand();
+        r = (r << 2) | ((uint64_t)nz_rand() & 3u);
+    }
+    if (span != 0) r %= span;
+    return (int64_t)((uint64_t)lo + r);
 }
 
 /* ================================================================
@@ -677,12 +682,12 @@ int32_t nz_str_index_of(const char* s, const char* needle) {
     return (int32_t)(p - s);
 }
 
-int32_t nz_str_index_of_from(const char* s, const char* needle, int32_t from) {
+int32_t nz_str_index_of_from(const char* s, const char* needle, int64_t from) {
     if (!s) s = "";
-    int32_t len = (int32_t)strlen(s);
+    int64_t len = (int64_t)strlen(s);
     if (from < 0) from = 0;
     if (from > len) from = len;
-    if (!needle || !needle[0]) return from;
+    if (!needle || !needle[0]) return (int32_t)from;
     const char* p = strstr(s + from, needle);
     if (!p) return -1;
     return (int32_t)(p - s);
@@ -947,13 +952,11 @@ int64_t nz_file_size(const char* path) {
     int rc = wp ? _wstat64(wp, &st) : -1;
     free(wp);
     if (rc != 0 || (st.st_mode & _S_IFMT) != _S_IFREG) return -1;
-    if (st.st_size > 0x7fffffff) return -1;
-    return (int32_t)st.st_size;
+    return (int64_t)st.st_size;
 #else
     struct stat st;
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
-    if (st.st_size > 0x7fffffff) return -1;
-    return (int32_t)st.st_size;
+    return (int64_t)st.st_size;
 #endif
 }
 
@@ -993,12 +996,12 @@ static void nz_text_add(NzText* t, const char* s) {
 
 static void nz_text_add_array(NzText* t, void* arr, const char* desc) {
     if (!arr) { nz_text_add(t, "null"); return; }
-    int32_t n = nz_int_array_length((NzIntArray*)arr);
+    int64_t n = nz_int_array_length((NzIntArray*)arr);
     nz_text_add(t, "[");
-    for (int32_t i = 0; i < n; i++) {
+    for (int64_t i = 0; i < n; i++) {
         if (i) nz_text_add(t, ", ");
         if (*desc == 'i' || *desc == 'b') {
-            int32_t v = nz_int_array_get((NzIntArray*)arr, i);
+            int64_t v = nz_int_array_get((NzIntArray*)arr, i);
             if (*desc == 'b') nz_text_add(t, v ? "true" : "false");
             else { char* s = nz_str_from_int(v); nz_text_add(t, s); free(s); }
         } else if (*desc == 's') {
@@ -1014,7 +1017,7 @@ static void nz_text_add_array(NzText* t, void* arr, const char* desc) {
                 nz_text_add(t, s);
                 free(s);
             } else if (*desc == 'e') {
-                char* s = nz_str_from_int((int32_t)w);
+                char* s = nz_str_from_int(w);
                 nz_text_add(t, s);
                 free(s);
             } else if (*desc == '[') {
@@ -1568,11 +1571,12 @@ static size_t nz_pad_fill(char* dest, size_t need, const char* pad) {
     return w;
 }
 
-char* nz_str_pad_left(const char* s, int32_t width, const char* pad) {
+char* nz_str_pad_left(const char* s, int64_t width, const char* pad) {
     if (!s) s = "";
     if (!pad || !pad[0]) pad = " ";
     int32_t len = (int32_t)strlen(s);
     if (width <= len) return nz_str_dup(s);
+    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
     size_t need = (size_t)(width - len);
     char* out = (char*)malloc((size_t)width + 1);
     if (!out) return nz_str_dup(s);
@@ -1581,11 +1585,12 @@ char* nz_str_pad_left(const char* s, int32_t width, const char* pad) {
     out[w + (size_t)len] = '\0';
     return out;
 }
-char* nz_str_pad_right(const char* s, int32_t width, const char* pad) {
+char* nz_str_pad_right(const char* s, int64_t width, const char* pad) {
     if (!s) s = "";
     if (!pad || !pad[0]) pad = " ";
     int32_t len = (int32_t)strlen(s);
     if (width <= len) return nz_str_dup(s);
+    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
     size_t need = (size_t)(width - len);
     char* out = (char*)malloc((size_t)width + 1);
     if (!out) return nz_str_dup(s);
@@ -1594,13 +1599,15 @@ char* nz_str_pad_right(const char* s, int32_t width, const char* pad) {
     out[(size_t)len + w] = '\0';
     return out;
 }
-char* nz_str_repeat(const char* s, int32_t times) {
+char* nz_str_repeat(const char* s, int64_t times) {
     if (!s || times <= 0) return nz_str_dup("");
     size_t n = strlen(s);
+    if (n == 0) return nz_str_dup("");
+    if ((uint64_t)times > (uint64_t)INT32_MAX / n) nz_throw("OutOfMemoryException: repeated string would be too long");
     char* out = (char*)malloc(n * (size_t)times + 1);
     if (!out) return nz_str_dup("");
     char* dest = out;
-    for (int32_t i = 0; i < times; ++i) {
+    for (int64_t i = 0; i < times; ++i) {
         memcpy(dest, s, n);
         dest += n;
     }
