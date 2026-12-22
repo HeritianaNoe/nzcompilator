@@ -1,4 +1,7 @@
 // const Map: literal syntax, read with map[key]. No import needed.
+
+import nz.collections;
+
 const Map<string, string> renivohitra = {
   "Madagasikara": "Antananarivo",
   "Frantsa": "Paris",
