@@ -37,6 +37,19 @@ static int expect_number_format(void) {
     return ok;
 }
 
+static int expect_overflow(const char* text) {
+    jmp_buf* env = (jmp_buf*)nz_try_push();
+    if (NZ_SETJMP(*env) == 0) {
+        (void)nz_parse_int(text);
+        nz_try_end();
+        return 0;
+    }
+    const char* message = nz_caught_message();
+    int ok = message && strstr(message, "NumberFormatException") != NULL;
+    nz_try_end();
+    return ok;
+}
+
 static void test_basics(void) {
     CHECK(nz_parse_int("42") == 42);
     CHECK(nz_parse_int_base("1010", 2) == 10);
@@ -46,6 +59,18 @@ static void test_basics(void) {
     CHECK_STR(nz_str_trim("  NZ compiler  "), "NZ compiler");
     char* t = nz_str_trim(" \t\r\n"); CHECK(nz_str_is_empty(t)); free(t);
     CHECK(expect_number_format());
+
+    /* int is 64-bit */
+    CHECK(nz_parse_int("2147483648") == INT64_C(2147483648));
+    CHECK(nz_parse_int("9223372036854775807") == INT64_MAX);
+    CHECK(nz_parse_int("-9223372036854775808") == INT64_MIN);
+    CHECK(expect_overflow("9223372036854775808"));
+    CHECK(expect_overflow("-9223372036854775809"));
+    CHECK_STR(nz_to_hex_string(INT64_C(0x100000000)), "100000000");
+    CHECK_STR(nz_to_hex_string(-1), "ffffffffffffffff");
+    CHECK_STR(nz_to_octal_string(-1), "1777777777777777777777");
+    CHECK_STR(nz_to_binary_string(INT64_C(1) << 32), "100000000000000000000000000000000");
+    CHECK_STR(nz_int_to_base(INT64_MIN, 16), "-8000000000000000");
 
     NzIntArray* nums = nz_int_array_new();           /* Python-style remove(value): only the first match */
     nz_int_array_push(nums, 10); nz_int_array_push(nums, 20); nz_int_array_push(nums, 20);

@@ -165,8 +165,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     if (b->right->kind == ExprKind::Literal) {
                         const auto* count = static_cast<const LiteralExpr*>(b->right.get());
                         unsigned long long n = 0; int base = 10;
-                        if (count->litKind == LiteralExpr::LitKind::Int && parseIntLiteral(count->value, n, base) && n > 31)
-                            warn(b->right->location, "shift count " + count->value + " is larger than 31: only its low 5 bits are used");
+                        if (count->litKind == LiteralExpr::LitKind::Int && parseIntLiteral(count->value, n, base) && n > 63)
+                            warn(b->right->location, "shift count " + count->value + " is larger than 63: only its low 6 bits are used");
                     }
                     if ((lk && lt.kind != TypeKind::Int) || (rk && rt.kind != TypeKind::Int))
                         bad("shift operators work on ints");
@@ -620,9 +620,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             auto* l = static_cast<const LiteralExpr*>(expr);
             switch (l->litKind) {
                 case LiteralExpr::LitKind::Int: {
-                    // int: one type only. Values fit the signed 32-bit range by default and
-                    // may use the full signed 64-bit range; anything larger is an error
-                    // (no silent wrap).
+                    // int: one type only, signed 64-bit; anything larger is an error (no silent wrap).
                     const std::string& v = l->value;
                     unsigned long long n = 0;
                     int base = 10;

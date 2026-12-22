@@ -1,0 +1,176 @@
+diff -ru prev/runtime/nz_runtime.c src/runtime/nz_runtime.c
+--- prev/runtime/nz_runtime.c	2026-12-22 10:12:26.493586915 +0000
++++ src/runtime/nz_runtime.c	2026-12-22 10:12:26.533868961 +0000
+@@ -734,11 +734,11 @@
+     errno = 0;
+     char* end = NULL;
+     long long value = strtoll(s, &end, base);
+-    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
+-        nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
++    if (end == s || errno == ERANGE || value > INT64_MAX || value < INT64_MIN)
++        nz_throw("NumberFormatException: invalid integer or 64-bit overflow");
+     while (isspace((unsigned char)*end)) ++end;
+     if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");
+-    return (int32_t)value;
++    return (int64_t)value;
+ }
+ 
+ int64_t nz_parse_int(const char* s) {
+@@ -772,35 +772,28 @@
+     return v;
+ }
+ 
++/* Two's complement over 64 bits, no prefix (Java Long.toBinaryString / toHexString style). */
+ char* nz_to_binary_string(int64_t v) {
+-    uint32_t u = (uint32_t)v;
+-    char buf[33];
+-    int i = 0;
+-    if (u == 0) {
+-        buf[i++] = '0';
+-    } else {
+-        char tmp[33];
+-        int n = 0;
+-        while (u) {
+-            tmp[n++] = (char)('0' + (u & 1u));
+-            u >>= 1;
+-        }
+-        while (n > 0) buf[i++] = tmp[--n];
+-    }
+-    buf[i] = '\0';
+-    return nz_str_dup(buf);
++    uint64_t u = (uint64_t)v;
++    char buf[65];
++    char* p = buf + sizeof(buf) - 1;
++    *p = '\0';
++    do {
++        *--p = (char)('0' + (u & 1u));
++        u >>= 1;
++    } while (u);
++    return nz_str_dup(p);
+ }
+ 
+ char* nz_to_hex_string(int64_t v) {
+-    char buf[16];
+-    /* lowercase hex, no 0x prefix (Java Integer.toHexString style) */
+-    snprintf(buf, sizeof(buf), "%x", (unsigned)v);
++    char buf[17];
++    snprintf(buf, sizeof(buf), "%" PRIx64, (uint64_t)v);
+     return nz_str_dup(buf);
+ }
+ 
+ char* nz_to_octal_string(int64_t v) {
+-    char buf[16];
+-    snprintf(buf, sizeof(buf), "%o", (unsigned)v);
++    char buf[23];
++    snprintf(buf, sizeof(buf), "%" PRIo64, (uint64_t)v);
+     return nz_str_dup(buf);
+ }
+ 
+@@ -808,13 +801,13 @@
+ char* nz_int_to_base(int64_t v, int64_t base) {
+     if (base != 2 && base != 8 && base != 10 && base != 16)
+         nz_throw("toString: base must be Base.Bin, Base.Oct, Base.Dec or Base.Hex");
+-    char buf[34]; /* sign + 32 binary digits + NUL */
++    char buf[66]; /* sign + 64 binary digits + NUL */
+     char* p = buf + sizeof(buf) - 1;
+-    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v; /* safe for INT32_MIN */
++    uint64_t u = v < 0 ? 0u - (uint64_t)v : (uint64_t)v; /* safe for INT64_MIN */
+     *p = '\0';
+     do {
+-        *--p = "0123456789ABCDEF"[u % (uint32_t)base];
+-        u /= (uint32_t)base;
++        *--p = "0123456789ABCDEF"[u % (uint64_t)base];
++        u /= (uint64_t)base;
+     } while (u);
+     if (v < 0) *--p = '-';
+     return nz_str_dup(p);
+diff -ru prev/src/SemanticExpr.cpp src/src/SemanticExpr.cpp
+--- prev/src/SemanticExpr.cpp	2026-12-22 10:12:26.478853678 +0000
++++ src/src/SemanticExpr.cpp	2026-12-22 10:12:26.534633187 +0000
+@@ -165,8 +165,8 @@
+                     if (b->right->kind == ExprKind::Literal) {
+                         const auto* count = static_cast<const LiteralExpr*>(b->right.get());
+                         unsigned long long n = 0; int base = 10;
+-                        if (count->litKind == LiteralExpr::LitKind::Int && parseIntLiteral(count->value, n, base) && n > 31)
+-                            warn(b->right->location, "shift count " + count->value + " is larger than 31: only its low 5 bits are used");
++                        if (count->litKind == LiteralExpr::LitKind::Int && parseIntLiteral(count->value, n, base) && n > 63)
++                            warn(b->right->location, "shift count " + count->value + " is larger than 63: only its low 6 bits are used");
+                     }
+                     if ((lk && lt.kind != TypeKind::Int) || (rk && rt.kind != TypeKind::Int))
+                         bad("shift operators work on ints");
+@@ -620,9 +620,7 @@
+             auto* l = static_cast<const LiteralExpr*>(expr);
+             switch (l->litKind) {
+                 case LiteralExpr::LitKind::Int: {
+-                    // int: one type only. Values fit the signed 32-bit range by default and
+-                    // may use the full signed 64-bit range; anything larger is an error
+-                    // (no silent wrap).
++                    // int: one type only, signed 64-bit; anything larger is an error (no silent wrap).
+                     const std::string& v = l->value;
+                     unsigned long long n = 0;
+                     int base = 10;
+diff -ru prev/tests/run/semantics/expected.txt src/tests/run/semantics/expected.txt
+--- prev/tests/run/semantics/expected.txt	2026-12-22 10:12:26.479155943 +0000
++++ src/tests/run/semantics/expected.txt	2026-12-22 10:12:26.534909357 +0000
+@@ -3,3 +3,6 @@
+ b
+ 1.5
+ 3
++5000000000
++12a05f200
++12A05F200
+diff -ru prev/tests/run/semantics/main.nz src/tests/run/semantics/main.nz
+--- prev/tests/run/semantics/main.nz	2026-12-22 10:12:26.479163815 +0000
++++ src/tests/run/semantics/main.nz	2026-12-22 10:13:21.663164161 +0000
+@@ -11,3 +11,9 @@
+ double[] ds = [1.5];
+ for (double d : ds) { write(d); }
+ write(names.length + ds.length);
++
++// int is 64-bit in parsing and radix conversions too
++int big = parseInt("5000000000");
++write(big);
++write(Int.toHexString(big));
++write(toString(big, Base.Hex));
+diff -ru prev/tests/test_runtime.c src/tests/test_runtime.c
+--- prev/tests/test_runtime.c	2026-12-22 10:12:26.479278334 +0000
++++ src/tests/test_runtime.c	2026-12-22 10:12:26.534909357 +0000
+@@ -37,6 +37,19 @@
+     return ok;
+ }
+ 
++static int expect_overflow(const char* text) {
++    jmp_buf* env = (jmp_buf*)nz_try_push();
++    if (NZ_SETJMP(*env) == 0) {
++        (void)nz_parse_int(text);
++        nz_try_end();
++        return 0;
++    }
++    const char* message = nz_caught_message();
++    int ok = message && strstr(message, "NumberFormatException") != NULL;
++    nz_try_end();
++    return ok;
++}
++
+ static void test_basics(void) {
+     CHECK(nz_parse_int("42") == 42);
+     CHECK(nz_parse_int_base("1010", 2) == 10);
+@@ -47,6 +60,18 @@
+     char* t = nz_str_trim(" \t\r\n"); CHECK(nz_str_is_empty(t)); free(t);
+     CHECK(expect_number_format());
+ 
++    /* int is 64-bit */
++    CHECK(nz_parse_int("2147483648") == INT64_C(2147483648));
++    CHECK(nz_parse_int("9223372036854775807") == INT64_MAX);
++    CHECK(nz_parse_int("-9223372036854775808") == INT64_MIN);
++    CHECK(expect_overflow("9223372036854775808"));
++    CHECK(expect_overflow("-9223372036854775809"));
++    CHECK_STR(nz_to_hex_string(INT64_C(0x100000000)), "100000000");
++    CHECK_STR(nz_to_hex_string(-1), "ffffffffffffffff");
++    CHECK_STR(nz_to_octal_string(-1), "1777777777777777777777");
++    CHECK_STR(nz_to_binary_string(INT64_C(1) << 32), "100000000000000000000000000000000");
++    CHECK_STR(nz_int_to_base(INT64_MIN, 16), "-8000000000000000");
++
+     NzIntArray* nums = nz_int_array_new();           /* Python-style remove(value): only the first match */
+     nz_int_array_push(nums, 10); nz_int_array_push(nums, 20); nz_int_array_push(nums, 20);
+     nz_int_array_remove_value(nums, 20);

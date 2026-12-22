@@ -11,3 +11,9 @@ for (string n : names) { write(n); }
 double[] ds = [1.5];
 for (double d : ds) { write(d); }
 write(names.length + ds.length);
+
+// int is 64-bit in parsing and radix conversions too
+int big = parseInt("5000000000");
+write(big);
+write(Int.toHexString(big));
+write(toString(big, Base.Hex));

@@ -734,11 +734,11 @@ int64_t nz_parse_int_base(const char* s, int64_t base) {
     errno = 0;
     char* end = NULL;
     long long value = strtoll(s, &end, base);
-    if (end == s || errno == ERANGE || value > INT32_MAX || value < INT32_MIN)
-        nz_throw("NumberFormatException: invalid integer or 32-bit overflow");
+    if (end == s || errno == ERANGE || value > INT64_MAX || value < INT64_MIN)
+        nz_throw("NumberFormatException: invalid integer or 64-bit overflow");
     while (isspace((unsigned char)*end)) ++end;
     if (*end != '\0') nz_throw("NumberFormatException: invalid character in integer");
-    return (int32_t)value;
+    return (int64_t)value;
 }
 
 int64_t nz_parse_int(const char* s) {
@@ -772,35 +772,28 @@ double nz_parse_double(const char* s) {
     return v;
 }
 
+/* Two's complement over 64 bits, no prefix (Java Long.toBinaryString / toHexString style). */
 char* nz_to_binary_string(int64_t v) {
-    uint32_t u = (uint32_t)v;
-    char buf[33];
-    int i = 0;
-    if (u == 0) {
-        buf[i++] = '0';
-    } else {
-        char tmp[33];
-        int n = 0;
-        while (u) {
-            tmp[n++] = (char)('0' + (u & 1u));
-            u >>= 1;
-        }
-        while (n > 0) buf[i++] = tmp[--n];
-    }
-    buf[i] = '\0';
-    return nz_str_dup(buf);
+    uint64_t u = (uint64_t)v;
+    char buf[65];
+    char* p = buf + sizeof(buf) - 1;
+    *p = '\0';
+    do {
+        *--p = (char)('0' + (u & 1u));
+        u >>= 1;
+    } while (u);
+    return nz_str_dup(p);
 }
 
 char* nz_to_hex_string(int64_t v) {
-    char buf[16];
-    /* lowercase hex, no 0x prefix (Java Integer.toHexString style) */
-    snprintf(buf, sizeof(buf), "%x", (unsigned)v);
+    char buf[17];
+    snprintf(buf, sizeof(buf), "%" PRIx64, (uint64_t)v);
     return nz_str_dup(buf);
 }
 
 char* nz_to_octal_string(int64_t v) {
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%o", (unsigned)v);
+    char buf[23];
+    snprintf(buf, sizeof(buf), "%" PRIo64, (uint64_t)v);
     return nz_str_dup(buf);
 }
 
@@ -808,13 +801,13 @@ char* nz_to_octal_string(int64_t v) {
 char* nz_int_to_base(int64_t v, int64_t base) {
     if (base != 2 && base != 8 && base != 10 && base != 16)
         nz_throw("toString: base must be Base.Bin, Base.Oct, Base.Dec or Base.Hex");
-    char buf[34]; /* sign + 32 binary digits + NUL */
+    char buf[66]; /* sign + 64 binary digits + NUL */
     char* p = buf + sizeof(buf) - 1;
-    uint32_t u = v < 0 ? 0u - (uint32_t)v : (uint32_t)v; /* safe for INT32_MIN */
+    uint64_t u = v < 0 ? 0u - (uint64_t)v : (uint64_t)v; /* safe for INT64_MIN */
     *p = '\0';
     do {
-        *--p = "0123456789ABCDEF"[u % (uint32_t)base];
-        u /= (uint32_t)base;
+        *--p = "0123456789ABCDEF"[u % (uint64_t)base];
+        u /= (uint64_t)base;
     } while (u);
     if (v < 0) *--p = '-';
     return nz_str_dup(p);
