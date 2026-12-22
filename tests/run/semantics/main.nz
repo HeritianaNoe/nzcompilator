@@ -2,3 +2,12 @@
 int one = 1;
 int n = 72;
 write("{one << n}");
+
+// for-each / length on arrays that are not int[]
+string[] names = [];
+names.add("a");
+names.add("b");
+for (string n : names) { write(n); }
+double[] ds = [1.5];
+for (double d : ds) { write(d); }
+write(names.length + ds.length);

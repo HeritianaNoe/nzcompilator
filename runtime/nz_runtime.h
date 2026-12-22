@@ -56,8 +56,8 @@ void        nz_int_array_free(NzIntArray* a);
 typedef struct {
     NzObject  header;
     char**    data;
-    int32_t   length;
-    int32_t   capacity;
+    int64_t   length;    /* same offset and width as NzIntArray::length: the generated code */
+    int64_t   capacity;  /* calls nz_int_array_length() on every kind of array */
 } NzStrArray;
 
 NzStrArray* nz_str_array_new(void);

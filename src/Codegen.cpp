@@ -119,9 +119,9 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_obj_to_string", fty(p, {p, i32}));
         declare("nz_wide_array_new", fty(p, {}));
         declare("nz_wide_array_push", fty(voidT, {p, i64}));
-        declare("nz_wide_array_get", fty(i64, {p, i32}));
-        declare("nz_wide_array_set", fty(voidT, {p, i32, i64}));
-        declare("nz_wide_array_remove", fty(voidT, {p, i32}));
+        declare("nz_wide_array_get", fty(i64, {p, i64}));
+        declare("nz_wide_array_set", fty(voidT, {p, i64, i64}));
+        declare("nz_wide_array_remove", fty(voidT, {p, i64}));
         declare("nz_wide_array_remove_value", fty(voidT, {p, i64}));
         declare("nz_thread_new", fty(p, {p, p}));
         declare("nz_thread_start", fty(voidT, {p}));

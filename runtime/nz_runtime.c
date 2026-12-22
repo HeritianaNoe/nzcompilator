@@ -31,6 +31,7 @@
 #include <poll.h>
 #endif
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -266,7 +267,7 @@ void nz_str_array_push(NzStrArray* a, const char* value) {
         if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
             nz_throw_kind("OutOfMemoryException", "string array capacity overflow");
         }
-        int32_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
+        int64_t new_cap = a->capacity == 0 ? 4 : a->capacity * 2;
         if ((size_t)new_cap > SIZE_MAX / sizeof(char*)) {
             nz_throw_kind("OutOfMemoryException", "string array too large");
         }
@@ -978,7 +979,7 @@ const char* nz_obj_to_string(void* obj, int32_t slot) {
     return ((const char* (*)(void*))vtable[slot])(obj);
 }
 
-int64_t nz_wide_array_get(void* p, int32_t i);
+int64_t nz_wide_array_get(void* p, int64_t i);
 
 /* Growable text buffer for nz_array_to_string. */
 typedef struct { char* p; size_t len, cap; } NzText;
@@ -1043,7 +1044,12 @@ char* nz_array_to_string(void* arr, const char* desc) {
 }
 
 /* Same layout as NzIntArray (length / isEmpty work on every array), 64-bit slots. */
-typedef struct { NzObject header; int64_t* data; int32_t length; int32_t capacity; } NzWideArray;
+typedef struct { NzObject header; int64_t* data; int64_t length; int64_t capacity; } NzWideArray;
+_Static_assert(offsetof(NzWideArray, length) == offsetof(NzIntArray, length) &&
+               offsetof(NzStrArray, length) == offsetof(NzIntArray, length) &&
+               sizeof(((NzStrArray*)0)->length) == sizeof(((NzIntArray*)0)->length) &&
+               sizeof(((NzWideArray*)0)->length) == sizeof(((NzIntArray*)0)->length),
+               "all array kinds must share the length layout");
 
 static void nz_wide_array_destroy(NzObject* obj) {
     NzWideArray* a = (NzWideArray*)obj;
@@ -1067,7 +1073,7 @@ void nz_wide_array_push(void* p, int64_t v) {
         if (a->capacity > INT32_MAX / 2 || a->capacity < 0) {
             nz_throw_kind("OutOfMemoryException", "wide array capacity overflow");
         }
-        int32_t cap = a->capacity ? a->capacity * 2 : 4;
+        int64_t cap = a->capacity ? a->capacity * 2 : 4;
         if ((size_t)cap > SIZE_MAX / sizeof(int64_t)) {
             nz_throw_kind("OutOfMemoryException", "wide array too large");
         }
@@ -1079,15 +1085,15 @@ void nz_wide_array_push(void* p, int64_t v) {
     a->data[a->length++] = v;
 }
 
-static NzWideArray* nz_wide_at(void* p, int32_t i) {
+static NzWideArray* nz_wide_at(void* p, int64_t i) {
     NzWideArray* a = (NzWideArray*)p;
     if (!a || i < 0 || i >= a->length)
         nz_throw_kind("ArrayOutOfBoundsException", "array index out of bounds");
     return a;
 }
-int64_t nz_wide_array_get(void* p, int32_t i) { return nz_wide_at(p, i)->data[i]; }
-void nz_wide_array_set(void* p, int32_t i, int64_t v) { nz_wide_at(p, i)->data[i] = v; }
-void nz_wide_array_remove(void* p, int32_t i) {
+int64_t nz_wide_array_get(void* p, int64_t i) { return nz_wide_at(p, i)->data[i]; }
+void nz_wide_array_set(void* p, int64_t i, int64_t v) { nz_wide_at(p, i)->data[i] = v; }
+void nz_wide_array_remove(void* p, int64_t i) {
     NzWideArray* a = nz_wide_at(p, i);
     memmove(a->data + i, a->data + i + 1, (size_t)(a->length - i - 1) * sizeof(int64_t));
     a->length--;
