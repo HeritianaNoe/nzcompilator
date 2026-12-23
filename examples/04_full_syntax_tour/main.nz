@@ -6,7 +6,7 @@
 //
 //  1. Commentaires, imports, const, globals, littéraux (déc/hex/bin/oct), null
 //  2. Opérateurs : arithmétique, composés, ++/--, bit à bit, logiques, ternaire
-//  3. Chaînes : '' et "", interpolation {}, méthodes, toString(int, Base), parse
+//  3. Chaînes : '' et "", interpolation {}, méthodes, str.parse*, value.toString, double.toInteger
 //  4. Fonctions à corps en blocs, récursion, paramètres par défaut, génériques
 //  5. Contrôle : if/else, switch, for, while, do-while, for-each, break/continue
 //  6. Tableaux : 1D, 2D, add/remove/isEmpty, tableaux d'objets
@@ -272,8 +272,9 @@ void section03() {
     write("split -> {parts.length} morceaux, dernier = {parts[2]}");
     write("padLeft=[{'7'.padLeft(3, '0')}] padRight=[{'ab'.padRight(5, '.')}] repeat={'=-'.repeat(4)}");
 
-    write("toString : {toString(255)} {toString(255, Base.Hex)} {toString(10, Base.Bin)} {toString(64, Base.Oct)}");
-    write("parse : {parseInt('123') + 1} {parseDouble('2.5') * 2.0} {parseInt('FF', Base.Hex)}");
+    write("toString : {255.toString()} {255.toString(Base.Hex)} {10.toString(Base.Bin)} {64.toString(Base.Oct)}");
+    write("parse : {'123'.parseInt() + 1} {'2.5'.parseDouble() * 2.0} {'FF'.parseInt(Base.Hex)} {'true'.parseBool()}");
+    write("toInteger : {12.30987.toInteger()}");
     write("concaténation : " + "a" + 1 + true);
 }
 

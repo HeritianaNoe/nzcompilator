@@ -86,15 +86,24 @@ Type Codegen::typeOf(Expr* e) {
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
                 if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
-                    m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString" ||
                     m->member == "getMessage" || m->member == "getName" ||
-                    (ot.kind == TypeKind::String && (m->member == "left" || m->member == "right" || m->member == "reverse")))
+                    (ot.kind == TypeKind::String && (m->member == "left" || m->member == "right" || m->member == "reverse")) ||
+                    m->member == "toString")
                     return Type(TypeKind::String);
-                if (ot.kind == TypeKind::String && (m->member == "toChar" || m->member == "split")) {
-                    Type t(TypeKind::Array);
-                    t.element = std::make_shared<Type>(TypeKind::String);
-                    return t;
+                if (ot.kind == TypeKind::String) {
+                    if (m->member == "parseInt") return Type(TypeKind::Int);
+                    if (m->member == "parseDouble") return Type(TypeKind::Double);
+                    if (m->member == "parseBool") return Type(TypeKind::Bool);
+                    if (m->member == "toChar" || m->member == "split") {
+                        Type t(TypeKind::Array);
+                        t.element = std::make_shared<Type>(TypeKind::String);
+                        return t;
+                    }
                 }
+                if (ot.kind == TypeKind::Double && m->member == "toInteger") return Type(TypeKind::Int);
+                if ((ot.kind == TypeKind::Int || ot.kind == TypeKind::Double || ot.kind == TypeKind::Bool) &&
+                    m->member == "toString")
+                    return Type(TypeKind::String);
                 return Type();
             }
             if (c->callee->kind == ExprKind::Ident) {
@@ -1175,36 +1184,9 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             }
         }
 
-        if (mem->object->kind == ExprKind::Ident) {
-            auto* oid = static_cast<IdentExpr*>(mem->object.get());
-            const std::string& cls = oid->name;
-            if ((cls == "Int" || cls == "Integer" || cls == "int") && c->args.size() >= 1) {
-                if (method == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
-                    llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
-                    if (c->args.size() == 1)
-                        return callRuntime(module_->getFunction("nz_parse_int"), {str}, "pint");
-                    llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
-                    return callRuntime(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
-                }
-                if (method == "toBinaryString") {
-                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
-                    return callRuntime(module_->getFunction("nz_to_binary_string"), {v}, "bin");
-                }
-                if (method == "toHexString") {
-                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
-                    return callRuntime(module_->getFunction("nz_to_hex_string"), {v}, "hex");
-                }
-                if (method == "toOctalString") {
-                    llvm::Value* v = coerceValue(genExpr(c->args[0].get()), intTy());
-                    return callRuntime(module_->getFunction("nz_to_octal_string"), {v}, "oct");
-                }
-            }
-            if ((cls == "Double" || cls == "double") && method == "parseDouble" && c->args.size() >= 1) {
-                llvm::Value* s = genExpr(c->args[0].get());
-                return callRuntime(module_->getFunction("nz_parse_double"),
-                                            {coerceValue(s, i8PtrTy())}, "pdbl");
-            }
-        }
+        /* Static Int.parseInt / toBinaryString / toHexString / toOctalString and
+           Double.parseDouble were removed. Use string.parseInt() / int.toString(Base)
+           and the free functions parseInt / toString instead. */
 
         llvm::Value* obj = genExpr(mem->object.get());
         const int strArr = arrayElemIsString(ot);
@@ -1284,6 +1266,45 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 return callRuntime(module_->getFunction("nz_str_to_char"), {obj}, "tochar");
             if (method == "repeat" && c->args.size() >= 1)
                 return callRuntime(module_->getFunction("nz_str_repeat"), {obj, iarg(0)}, "rep");
+            if (method == "parseInt") {
+                if (c->args.empty())
+                    return callRuntime(module_->getFunction("nz_parse_int"), {obj}, "pint");
+                if (c->args.size() == 1) {
+                    llvm::Value* base = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return callRuntime(module_->getFunction("nz_parse_int_base"), {obj, base}, "pint.base");
+                }
+            }
+            if (method == "parseDouble" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_parse_double"), {obj}, "pdbl");
+            if (method == "parseBool" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_parse_bool"), {obj}, "pbool");
+        }
+
+        /* Instance methods on int / double / bool values */
+        if (ot.kind == TypeKind::Int && obj) {
+            if (method == "toString") {
+                if (c->args.empty())
+                    return callRuntime(module_->getFunction("nz_str_from_int"),
+                                       {coerceValue(obj, intTy())}, "itoa");
+                if (c->args.size() == 1) {
+                    llvm::Value* base = coerceValue(genExpr(c->args[0].get()), intTy());
+                    return callRuntime(module_->getFunction("nz_int_to_base"),
+                                       {coerceValue(obj, intTy()), base}, "radix");
+                }
+            }
+        }
+        if (ot.kind == TypeKind::Double && obj) {
+            if (method == "toString" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_str_from_double"),
+                                   {coerceValue(obj, doubleTy())}, "dtoa");
+            if (method == "toInteger" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_double_to_int"),
+                                   {coerceValue(obj, doubleTy())}, "dtoi");
+        }
+        if (ot.kind == TypeKind::Bool && obj) {
+            if (method == "toString" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_str_from_bool8"),
+                                   {coerceValue(obj, llvm::Type::getInt8Ty(*context_))}, "btoa");
         }
 
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();

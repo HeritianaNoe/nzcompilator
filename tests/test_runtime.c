@@ -72,6 +72,12 @@ static void test_basics(void) {
     CHECK_STR(nz_to_octal_string(-1), "1777777777777777777777");
     CHECK_STR(nz_to_binary_string(INT64_C(1) << 32), "100000000000000000000000000000000");
     CHECK_STR(nz_int_to_base(INT64_MIN, 16), "-8000000000000000");
+    CHECK(nz_parse_bool("true") == true);
+    CHECK(nz_parse_bool("FALSE") == false);
+    CHECK(nz_parse_bool(" True ") == true);
+    CHECK(nz_double_to_int(12.30987) == 12);
+    CHECK(nz_double_to_int(-3.9) == -3);
+    CHECK(nz_double_to_int(0.0) == 0);
     for (int i = 0; i < 200; ++i) {
         int64_t wide = nz_rand_range(-4000000000LL, 4000000000LL);
         CHECK(wide >= -4000000000LL && wide <= 4000000000LL);

@@ -102,6 +102,8 @@ int64_t     nz_parse_int_base(const char* s, int64_t base);
 char*       nz_str_trim(const char* s);
 bool        nz_str_is_empty(const char* s);
 double      nz_parse_double(const char* s);
+bool        nz_parse_bool(const char* s);
+int64_t     nz_double_to_int(double v);
 char*       nz_to_binary_string(int64_t v);
 char*       nz_to_hex_string(int64_t v);
 char*       nz_to_octal_string(int64_t v);

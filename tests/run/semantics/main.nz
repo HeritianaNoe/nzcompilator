@@ -16,7 +16,7 @@ write(names.length + ds.length);
 // int is 64-bit in parsing and radix conversions too
 int big = parseInt("5000000000");
 write(big);
-write(Int.toHexString(big));
+write(big.toString(Base.Hex));
 write(toString(big, Base.Hex));
 
 // 64-bit values through arrays, string helpers and literals

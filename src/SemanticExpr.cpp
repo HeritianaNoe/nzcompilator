@@ -136,7 +136,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     if ((lk && !isNumeric(lt)) || (rk && !isNumeric(rt)))
                         bad("both operands must be numbers" +
                             std::string(lt.kind == TypeKind::String || rt.kind == TypeKind::String
-                                        ? " (convert a string with parseInt / parseDouble)" : ""));
+                                        ? " (convert a string with s.parseInt() / s.parseDouble())" : ""));
                     break;
                 case TokenType::Lt: case TokenType::Le: case TokenType::Gt: case TokenType::Ge:
                     if (lk && rk && !((isNumeric(lt) && isNumeric(rt)) ||
@@ -263,12 +263,27 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 Type at = typeOf(cm->object.get());
-                // int / double / bool values have no methods: an unknown call would silently yield the value itself
+                // int / double / bool values: only a small set of conversion methods
                 const bool isValue = cm->object->kind != ExprKind::Ident ||
                                      symbols_.resolve(static_cast<IdentExpr*>(cm->object.get())->name);
-                if (isValue && cm->member != "toString" &&
-                    (at.kind == TypeKind::Int || at.kind == TypeKind::Double || at.kind == TypeKind::Bool))
-                    error(c->location, typeToString(at) + " has no method '" + cm->member + "()'");
+                if (isValue && (at.kind == TypeKind::Int || at.kind == TypeKind::Double || at.kind == TypeKind::Bool)) {
+                    const std::string& mem = cm->member;
+                    const size_t n = c->args.size();
+                    bool ok = false;
+                    if (mem == "toString") {
+                        if (at.kind == TypeKind::Int) ok = (n == 0 || n == 1);
+                        else ok = (n == 0);   // double / bool
+                    } else if (at.kind == TypeKind::Double && mem == "toInteger" && n == 0) {
+                        ok = true;
+                    }
+                    if (!ok)
+                        error(c->location, typeToString(at) + " has no method '" + mem + "()'");
+                    else if (at.kind == TypeKind::Int && mem == "toString" && n == 1) {
+                        Type bt = typeOf(c->args[0].get());
+                        if (bt.kind != TypeKind::Int && bt.kind != TypeKind::Unknown)
+                            error(c->args[0]->location, "int.toString(base) expects Base.Bin / Oct / Dec / Hex");
+                    }
+                }
                 // an unknown string method would silently yield the string itself (garbage, then a crash)
                 if (isValue && at.kind == TypeKind::String) {
                     static const std::map<std::string, std::pair<size_t, size_t>> methods = {   // min, max args
@@ -278,7 +293,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         {"toUpperCase", {0, 0}}, {"trim", {0, 0}}, {"isEmpty", {0, 0}}, {"length", {0, 0}},
                         {"contains", {1, 1}}, {"replace", {2, 2}}, {"replaceAll", {2, 2}}, {"split", {1, 1}},
                         {"padLeft", {1, 2}}, {"padRight", {1, 2}}, {"repeat", {1, 1}},
-                        {"left", {1, 1}}, {"right", {1, 1}}, {"reverse", {0, 0}}, {"toChar", {0, 0}}};
+                        {"left", {1, 1}}, {"right", {1, 1}}, {"reverse", {0, 0}}, {"toChar", {0, 0}},
+                        {"parseInt", {0, 1}}, {"parseDouble", {0, 0}}, {"parseBool", {0, 0}}};
                     auto it = methods.find(cm->member);
                     if (it == methods.end())
                         error(c->location, "string has no method '" + cm->member + "()'");
@@ -742,14 +758,26 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     (m->member == "getMessage" || m->member == "getName"))      // catch variable of an exception
                     return makeBuiltin(TypeKind::String);
                 if (ot.kind == TypeKind::String) {
-                    if (m->member == "left" || m->member == "right" || m->member == "reverse")
+                    if (m->member == "left" || m->member == "right" || m->member == "reverse" ||
+                        m->member == "toString")
                         return makeBuiltin(TypeKind::String);
+                    if (m->member == "parseInt") return makeBuiltin(TypeKind::Int);
+                    if (m->member == "parseDouble") return makeBuiltin(TypeKind::Double);
+                    if (m->member == "parseBool") return makeBuiltin(TypeKind::Bool);
                     if (m->member == "toChar") {
                         Type t(TypeKind::Array);
                         t.element = std::make_shared<Type>(TypeKind::String);
                         return t;
                     }
                 }
+                if (ot.kind == TypeKind::Int && m->member == "toString")
+                    return makeBuiltin(TypeKind::String);
+                if (ot.kind == TypeKind::Double) {
+                    if (m->member == "toString") return makeBuiltin(TypeKind::String);
+                    if (m->member == "toInteger") return makeBuiltin(TypeKind::Int);
+                }
+                if (ot.kind == TypeKind::Bool && m->member == "toString")
+                    return makeBuiltin(TypeKind::String);
                 if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);

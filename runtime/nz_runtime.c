@@ -787,6 +787,33 @@ double nz_parse_double(const char* s) {
     return v;
 }
 
+bool nz_parse_bool(const char* s) {
+    if (!s) nz_throw("NumberFormatException: null string");
+    while (isspace((unsigned char)*s)) ++s;
+    if (!*s) nz_throw("NumberFormatException: empty boolean");
+    /* Accept true/false case-insensitively; trim trailing space. */
+    size_t n = 0;
+    while (s[n] && !isspace((unsigned char)s[n])) ++n;
+    char buf[16];
+    if (n >= sizeof(buf)) nz_throw("NumberFormatException: invalid boolean");
+    for (size_t i = 0; i < n; ++i) buf[i] = (char)tolower((unsigned char)s[i]);
+    buf[n] = '\0';
+    const char* end = s + n;
+    while (isspace((unsigned char)*end)) ++end;
+    if (*end != '\0') nz_throw("NumberFormatException: invalid boolean");
+    if (strcmp(buf, "true") == 0) return true;
+    if (strcmp(buf, "false") == 0) return false;
+    nz_throw("NumberFormatException: invalid boolean");
+    return false;
+}
+
+int64_t nz_double_to_int(double v) {
+    /* Truncate toward zero, matching typical toInteger / (int) cast. */
+    if (v >= (double)INT64_MAX) return INT64_MAX;
+    if (v <= (double)INT64_MIN) return INT64_MIN;
+    return (int64_t)v;
+}
+
 /* Two's complement over 64 bits, no prefix (Java Long.toBinaryString / toHexString style). */
 char* nz_to_binary_string(int64_t v) {
     uint64_t u = (uint64_t)v;

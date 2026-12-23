@@ -86,10 +86,10 @@ std::string SemanticAnalyzer::mismatchHint(const Type& target, const Type& value
     if (target.kind == TypeKind::Int && value.kind == TypeKind::Double)
         return " (a double would lose its decimals: declare the variable as double)";
     if (isNumeric(target) && value.kind == TypeKind::String)
-        return " (a string is not a number: use parseInt(...) or parseDouble(...) to convert it)";
+        return " (a string is not a number: use s.parseInt() / s.parseDouble() or parseInt(...) to convert it)";
     if (target.kind == TypeKind::String && (value.kind == TypeKind::Int || value.kind == TypeKind::Double ||
                                             value.kind == TypeKind::Bool))
-        return " (use toString(x) to convert a value to a string)";
+        return " (use x.toString() or toString(x) to convert a value to a string)";
     if (target.kind == TypeKind::Bool && isNumeric(value))
         return " (a number is not a bool: use a comparison such as x != 0)";
     if (isNumeric(target) && value.kind == TypeKind::Bool)

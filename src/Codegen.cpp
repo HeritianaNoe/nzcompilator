@@ -251,6 +251,8 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_parse_int", llvm::FunctionType::get(nzInt, {i8p}, false));
     declare("nz_parse_int_base", llvm::FunctionType::get(nzInt, {i8p, nzInt}, false));
     declare("nz_parse_double", llvm::FunctionType::get(doubleTy(), {i8p}, false));
+    declare("nz_parse_bool", llvm::FunctionType::get(boolTy(), {i8p}, false))->addRetAttr(llvm::Attribute::ZExt);
+    declare("nz_double_to_int", llvm::FunctionType::get(nzInt, {doubleTy()}, false));
     declare("nz_to_binary_string", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_to_hex_string", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_to_octal_string", llvm::FunctionType::get(i8p, {nzInt}, false));
