@@ -1,0 +1,16 @@
+import nz.security;
+
+// Regression: random salt and IV, and a modified token must be rejected.
+string a = SecureToken.seal("virement 100", "motdepasse");
+string b = SecureToken.seal("virement 100", "motdepasse");
+bool same = a == b;
+write("{same}");
+string back = SecureToken.open(a, "motdepasse");
+write(back);
+string last = a.substring(a.length - 1);
+string flip = "0";
+if (last == "0") flip = "1";
+try { write(SecureToken.open(a.substring(0, a.length - 1) + flip, "motdepasse")); }
+catch (string e) { write("rejected"); }
+try { write(SecureToken.open(a, "autre")); }
+catch (string e) { write("rejected"); }

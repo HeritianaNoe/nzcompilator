@@ -109,6 +109,12 @@ char*       nz_to_octal_string(int64_t v);
 void        nz_str_array_set(NzStrArray* a, int64_t index, const char* value);
 bool        nz_str_equals(const char* a, const char* b);
 int64_t     nz_str_compare(const char* a, const char* b);
+void        nz_main_finish(void);
+char*       nz_random_hex(int64_t bytes);
+char*       nz_hmac_sha256_hex(const char* keyHex, const char* message);
+char*       nz_pbkdf2_hex(const char* password, const char* saltHex, int64_t iterations);
+char*       nz_win_cmdline(const char* cmd, NzStrArray* args);
+extern int32_t nz_http_recv_deadline_ms;
 void        nz_check_divisor(int64_t d);
 
 char*       nz_int_to_base(int64_t v, int64_t base);

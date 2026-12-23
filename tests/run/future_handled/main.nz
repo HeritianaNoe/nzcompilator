@@ -1,0 +1,6 @@
+import nz.system;
+
+// An exception that main receives through Future.get() is handled: exit code 0.
+int fail(int n) { throw "boom"; }
+Future<int> f = Future<int>(fail, 1);
+try { int v = f.get(); write("{v}"); } catch (string e) { write("caught"); }

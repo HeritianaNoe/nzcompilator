@@ -1,3 +1,6 @@
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S   /* rand_s(): OS random source on Windows */
+#endif
 #include "nz_runtime.h"
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -1120,6 +1123,7 @@ typedef struct {
     int finished;
     char* errKind;      /* set when the body ended with an uncaught exception */
     char* errMsg;
+    volatile int32_t errSeen;   /* Future.get() took over the failure */
 #ifdef _WIN32
     SRWLOCK mutex;              /* SRWLOCK / CONDITION_VARIABLE need no destroy call */
     CONDITION_VARIABLE done;
@@ -1131,7 +1135,32 @@ typedef struct {
 
 /* Runs the thread body inside its own try frame: an exception that nobody catches
  * ends this thread only (message on stderr, like Java), never the whole process. */
+#if defined(NZ_GC) && !defined(_WIN32)
+static NZ_TLS char nz_signal_stack[65536];   /* the handler cannot use the exhausted stack */
+static void nz_on_crash(int sig) {
+    static const char msg[] = "nz: fatal: segmentation fault (most likely stack overflow: recursion too deep)\n";
+    ssize_t ignored = write(STDERR_FILENO, msg, sizeof(msg) - 1);
+    (void)ignored;
+    _exit(128 + sig);
+}
+static void nz_install_crash_handler(void) {
+    stack_t ss; memset(&ss, 0, sizeof(ss));
+    ss.ss_sp = nz_signal_stack; ss.ss_size = sizeof(nz_signal_stack);
+    sigaltstack(&ss, NULL);                  /* per thread */
+    struct sigaction sa; memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = nz_on_crash; sa.sa_flags = SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+}
+#else
+static void nz_install_crash_handler(void) {}
+#endif
+
+static volatile int32_t nz_unhandled = 0;   /* failed threads nobody has handled */
+
 static void nz_thread_run(NzThread* t) {
+    nz_install_crash_handler();
     jmp_buf* env = (jmp_buf*)nz_try_push();
 #ifdef _WIN32
     if (setjmp(*env) == 0) {
@@ -1145,6 +1174,7 @@ static void nz_thread_run(NzThread* t) {
             const char* k = nz_caught_kind(); const char* m = nz_caught_message();
             t->errKind = (char*)k;   /* rethrown by Future.get() */
             t->errMsg  = (char*)m;
+            nz_atomic_add32(&nz_unhandled, 1);
             if (strncmp(m, k, strlen(k)) == 0) fprintf(stderr, "Exception in thread: %s\n", m);   /* message already says "Kind: text" */
             else fprintf(stderr, "Exception in thread: %s: %s\n", k, m);
         }
@@ -1270,6 +1300,12 @@ void nz_threads_wait_all(void) {
 #endif
 }
 
+/* End of main(): wait for the threads, then report failure if one of them died unnoticed. */
+void nz_main_finish(void) {
+    nz_threads_wait_all();
+    if (nz_atomic_load32(&nz_unhandled) > 0) exit(1);
+}
+
 /* Exit the process with the given status code (0 = success). */
 void nz_exit(int32_t code) {
     exit((int)code);
@@ -1290,6 +1326,7 @@ static int    nz_saved_argc = 0;
 static char** nz_saved_argv = NULL;
 
 void nz_set_args(int argc, char** argv) {
+    nz_install_crash_handler();
 #ifdef NZ_GC
     /* NZ is AOT-compiled: never request executable GC pages.
        On macOS arm64 this avoids the fatal "Cannot allocate executable pages". */
@@ -1337,6 +1374,7 @@ int64_t nz_future_get(void* p) {
     nz_check_object(f);
     nz_thread_wait(f->thread);
     NzThread* t = (NzThread*)f->thread;
+    if (t->errKind && nz_atomic_cas32(&t->errSeen, 0, 1)) nz_atomic_add32(&nz_unhandled, -1);
     if (t->errKind) nz_throw_kind(t->errKind, t->errMsg);   /* the task failed: no fake 0 / null result */
     return f->value;
 }
@@ -2195,35 +2233,42 @@ static void nz_proc_free_slot(int id) {
     nz_proc_unlock();
 }
 
+/* Append one argument quoted as the Microsoft C runtime parses it. out needs 2*strlen(a)+3 bytes. */
+static char* nz_win_quote(char* out, const char* a) {
+    size_t slashes = 0;
+    *out++ = '"';
+    for (; a && *a; ++a) {
+        if (*a == '\\') { ++slashes; *out++ = '\\'; continue; }
+        if (*a == '"') {                       /* double the backslashes before it, then escape it */
+            for (size_t i = 0; i <= slashes; ++i) *out++ = '\\';
+        }
+        slashes = 0;
+        *out++ = *a;
+    }
+    for (size_t i = 0; i < slashes; ++i) *out++ = '\\';   /* before the closing quote */
+    *out++ = '"';
+    return out;
+}
+
+char* nz_win_cmdline(const char* cmd, NzStrArray* args) {
+    size_t total = 2 * strlen(cmd) + 4;
+    if (args) for (int32_t i = 0; i < args->length; ++i) total += (args->data[i] ? 2 * strlen(args->data[i]) : 0) + 4;
+    char* line = (char*)malloc(total);
+    if (!line) return NULL;
+    char* p = nz_win_quote(line, cmd);
+    if (args) for (int32_t i = 0; i < args->length; ++i) { *p++ = ' '; p = nz_win_quote(p, args->data[i]); }
+    *p = '\0';
+    return line;
+}
+
 int32_t nz_proc_spawn(const char* cmd, NzStrArray* args, const char* workDir) {
     if (!cmd || !*cmd) return -1;
     int id = nz_proc_alloc();
     if (id < 0) return -1;
 
 #ifdef _WIN32
-    /* build command line */
-    size_t total = strlen(cmd) + 3;
-    if (args) {
-        for (int32_t i = 0; i < args->length; ++i) {
-            const char* a = args->data[i];
-            total += (a ? strlen(a) : 0) + 3;
-        }
-    }
-    char* cmdline = (char*)malloc(total + 8);
+    char* cmdline = nz_win_cmdline(cmd, args);
     if (!cmdline) { nz_proc_free_slot(id); return -1; }
-    char* p = cmdline;
-    *p++ = '"';
-    strcpy(p, cmd); p += strlen(cmd);
-    *p++ = '"';
-    if (args) {
-        for (int32_t i = 0; i < args->length; ++i) {
-            *p++ = ' ';
-            *p++ = '"';
-            if (args->data[i]) { strcpy(p, args->data[i]); p += strlen(args->data[i]); }
-            *p++ = '"';
-        }
-    }
-    *p = '\0';
 
     STARTUPINFOA si;
     ZeroMemory(&si, sizeof(si));
@@ -2356,20 +2401,8 @@ int32_t nz_proc_exec(const char* cmd, NzStrArray* args, const char* workDir) {
 #endif
 
 #ifdef _WIN32
-    size_t total = strlen(cmd) + 3;
-    if (args) for (int32_t i = 0; i < args->length; ++i) total += (args->data[i] ? strlen(args->data[i]) : 0) + 3;
-    char* cmdline = (char*)malloc(total + 8);
+    char* cmdline = nz_win_cmdline(cmd, args);
     if (!cmdline) return -1;
-    char* p = cmdline;
-    *p++ = '"'; strcpy(p, cmd); p += strlen(cmd); *p++ = '"';
-    if (args) {
-        for (int32_t i = 0; i < args->length; ++i) {
-            *p++ = ' '; *p++ = '"';
-            if (args->data[i]) { strcpy(p, args->data[i]); p += strlen(args->data[i]); }
-            *p++ = '"';
-        }
-    }
-    *p = '\0';
 
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
     HANDLE hOut = CreateFileA(outPath, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -2642,24 +2675,34 @@ static int nz_http_message_complete(const char* buf, size_t total) {
     return 1;
 }
 
+int32_t nz_http_recv_deadline_ms = 15000;
+static int64_t nz_monotonic_ms(void) {
+#ifdef _WIN32
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+#endif
+}
+
 char* nz_http_recv(int32_t connFd, int32_t maxBytes) {
     if (connFd < 0 || maxBytes <= 0) return nz_str_dup("");
     if (maxBytes > 4 * 1024 * 1024) maxBytes = 4 * 1024 * 1024;
     char* buf = (char*)malloc((size_t)maxBytes + 1);
     if (!buf) return nz_str_dup("");
-    /* A peer that stops sending (truncated request, slow-loris) must not block the server forever. */
-#ifdef _WIN32
-    DWORD tmo = 15000;
-    setsockopt((SOCKET)connFd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
-#else
-    struct timeval tmo = { 15, 0 };
-    setsockopt(connFd, SOL_SOCKET, SO_RCVTIMEO, &tmo, sizeof(tmo));
-#endif
+    /* The deadline covers the whole request: a peer sending one byte at a time cannot extend it. */
+    const int64_t deadline = nz_monotonic_ms() + nz_http_recv_deadline_ms;
     size_t total = 0;
     while (total < (size_t)maxBytes) {
+        const int64_t left = deadline - nz_monotonic_ms();
+        if (left <= 0) break;
 #ifdef _WIN32
+        DWORD tmo = (DWORD)left;
+        setsockopt((SOCKET)connFd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof(tmo));
         int n = recv((SOCKET)connFd, buf + total, (int)(maxBytes - total), 0);
 #else
+        struct timeval tmo = { (time_t)(left / 1000), (suseconds_t)((left % 1000) * 1000) };
+        setsockopt(connFd, SOL_SOCKET, SO_RCVTIMEO, &tmo, sizeof(tmo));
         ssize_t n = recv(connFd, buf + total, (size_t)maxBytes - total, 0);
         if (n < 0 && errno == EINTR) continue;
 #endif
@@ -2862,4 +2905,134 @@ char* nz_http_dechunk(const char* body) {
     }
     out[o] = '\0';
     return out;
+}
+/* ================================================================
+ * Cryptographic primitives: OS random bytes, SHA-256, HMAC, PBKDF2
+ * ================================================================ */
+typedef struct { uint32_t h[8]; uint64_t len; uint8_t buf[64]; size_t n; } NzSha;
+
+static uint32_t nz_ror(uint32_t x, int c) { return (x >> c) | (x << (32 - c)); }
+
+static void nz_sha_block(NzSha* s, const uint8_t* p) {
+    static const uint32_t K[64] = {
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2 };
+    uint32_t w[64], v[8];
+    for (int i = 0; i < 16; ++i)
+        w[i] = (uint32_t)p[4*i] << 24 | (uint32_t)p[4*i+1] << 16 | (uint32_t)p[4*i+2] << 8 | p[4*i+3];
+    for (int i = 16; i < 64; ++i) {
+        uint32_t a = nz_ror(w[i-15], 7) ^ nz_ror(w[i-15], 18) ^ (w[i-15] >> 3);
+        uint32_t b = nz_ror(w[i-2], 17) ^ nz_ror(w[i-2], 19) ^ (w[i-2] >> 10);
+        w[i] = w[i-16] + a + w[i-7] + b;
+    }
+    memcpy(v, s->h, sizeof(v));
+    for (int i = 0; i < 64; ++i) {
+        uint32_t t1 = v[7] + (nz_ror(v[4], 6) ^ nz_ror(v[4], 11) ^ nz_ror(v[4], 25))
+                    + ((v[4] & v[5]) ^ (~v[4] & v[6])) + K[i] + w[i];
+        uint32_t t2 = (nz_ror(v[0], 2) ^ nz_ror(v[0], 13) ^ nz_ror(v[0], 22))
+                    + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        memmove(v + 1, v, 7 * sizeof(uint32_t));
+        v[4] += t1;
+        v[0] = t1 + t2;
+    }
+    for (int i = 0; i < 8; ++i) s->h[i] += v[i];
+}
+
+static void nz_sha_init(NzSha* s) {
+    static const uint32_t H[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    memcpy(s->h, H, sizeof(H)); s->len = 0; s->n = 0;
+}
+static void nz_sha_update(NzSha* s, const void* data, size_t len) {
+    const uint8_t* p = (const uint8_t*)data;
+    s->len += len;
+    while (len--) { s->buf[s->n++] = *p++; if (s->n == 64) { nz_sha_block(s, s->buf); s->n = 0; } }
+}
+static void nz_sha_final(NzSha* s, uint8_t out[32]) {
+    const uint64_t bits = s->len * 8;
+    uint8_t b = 0x80; nz_sha_update(s, &b, 1);
+    b = 0; while (s->n != 56) nz_sha_update(s, &b, 1);
+    for (int i = 7; i >= 0; --i) { b = (uint8_t)(bits >> (8 * i)); nz_sha_update(s, &b, 1); }
+    for (int i = 0; i < 32; ++i) out[i] = (uint8_t)(s->h[i / 4] >> (24 - 8 * (i % 4)));
+}
+
+static void nz_hmac(const uint8_t* key, size_t klen, const void* msg, size_t mlen, uint8_t out[32]) {
+    uint8_t k[64] = {0}, pad[64];
+    NzSha s;
+    if (klen > 64) { nz_sha_init(&s); nz_sha_update(&s, key, klen); nz_sha_final(&s, k); }
+    else memcpy(k, key, klen);
+    for (int i = 0; i < 64; ++i) pad[i] = k[i] ^ 0x36;
+    nz_sha_init(&s); nz_sha_update(&s, pad, 64); nz_sha_update(&s, msg, mlen); nz_sha_final(&s, out);
+    for (int i = 0; i < 64; ++i) pad[i] = k[i] ^ 0x5c;
+    nz_sha_init(&s); nz_sha_update(&s, pad, 64); nz_sha_update(&s, out, 32); nz_sha_final(&s, out);
+}
+
+static char* nz_hex(const uint8_t* d, size_t n) {
+    static const char H[] = "0123456789abcdef";
+    char* r = (char*)malloc(2 * n + 1);
+    if (!r) nz_throw_kind("OutOfMemoryException", "out of memory");
+    for (size_t i = 0; i < n; ++i) { r[2*i] = H[d[i] >> 4]; r[2*i+1] = H[d[i] & 15]; }
+    r[2*n] = '\0';
+    return r;
+}
+static int nz_nibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    nz_throw_kind("SecurityException", "SecurityException: invalid hex text");
+    return 0;
+}
+static size_t nz_unhex(const char* h, uint8_t* out, size_t cap) {
+    size_t n = h ? strlen(h) : 0;
+    if (n % 2 || n / 2 > cap) nz_throw_kind("SecurityException", "SecurityException: invalid hex text");
+    for (size_t i = 0; i < n / 2; ++i) out[i] = (uint8_t)(nz_nibble(h[2*i]) << 4 | nz_nibble(h[2*i+1]));
+    return n / 2;
+}
+
+char* nz_random_hex(int64_t bytes) {
+    uint8_t d[1024];
+    if (bytes < 0 || bytes > (int64_t)sizeof(d))
+        nz_throw_kind("SecurityException", "SecurityException: random length must be 0..1024");
+    int ok = 1;
+#ifdef _WIN32
+    for (int64_t i = 0; i < bytes; ++i) { unsigned int v; if (rand_s(&v) != 0) { ok = 0; break; } d[i] = (uint8_t)v; }
+#else
+    FILE* f = fopen("/dev/urandom", "rb");
+    ok = f && fread(d, 1, (size_t)bytes, f) == (size_t)bytes;
+    if (f) fclose(f);
+#endif
+    if (!ok) nz_throw_kind("SecurityException", "SecurityException: no system random source");
+    return nz_hex(d, (size_t)bytes);
+}
+
+char* nz_hmac_sha256_hex(const char* keyHex, const char* message) {
+    uint8_t key[128], out[32];
+    size_t klen = nz_unhex(keyHex, key, sizeof(key));
+    if (!message) message = "";
+    nz_hmac(key, klen, message, strlen(message), out);
+    return nz_hex(out, 32);
+}
+
+/* PBKDF2-HMAC-SHA256, 64 bytes of output (two blocks). */
+char* nz_pbkdf2_hex(const char* password, const char* saltHex, int64_t iterations) {
+    uint8_t salt[68], out[64], u[32], t[32];
+    size_t slen = nz_unhex(saltHex, salt, 64);
+    if (!password) password = "";
+    if (iterations < 1) iterations = 1;
+    for (int block = 1; block <= 2; ++block) {
+        salt[slen] = salt[slen+1] = salt[slen+2] = 0; salt[slen+3] = (uint8_t)block;
+        nz_hmac((const uint8_t*)password, strlen(password), salt, slen + 4, u);
+        memcpy(t, u, 32);
+        for (int64_t i = 1; i < iterations; ++i) {
+            nz_hmac((const uint8_t*)password, strlen(password), u, 32, u);
+            for (int j = 0; j < 32; ++j) t[j] ^= u[j];
+        }
+        memcpy(out + 32 * (block - 1), t, 32);
+    }
+    return nz_hex(out, 64);
 }

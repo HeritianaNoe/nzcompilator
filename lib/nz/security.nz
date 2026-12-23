@@ -94,15 +94,31 @@ class SecureToken {
         return output;
     }
 
-    // Seal a payload with AES-CBC (hex token = IV || ciphertext).
-    // Use a secret of 16 / 24 / 32 characters for AES-128 / 192 / 256.
-    static string seal(string payload, string secret) {
-        return Aes.encryptCbc(payload, secret);
+    // Random token from the operating system: use this one for sessions, resets, API keys.
+    static string random(int bytes) {
+        return nzRandomHex(bytes);
     }
 
-    // Open a sealed token. Returns the original payload or throws on failure.
+    // Authenticated encryption: hex token = salt(16) || IV(16) || ciphertext || HMAC-SHA256(32).
+    // Keys come from PBKDF2-HMAC-SHA256, so the secret may have any length.
+    static string seal(string payload, string secret) {
+        string salt = nzRandomHex(16);
+        string keys = nzPbkdf2Hex(secret, salt, 100000);
+        int[] encKey = Aes.fromHex(keys.substring(0, 64));
+        int[] iv = Aes.fromHex(nzRandomHex(16));
+        string body = salt + Aes.cbcEncryptBytes(Aes.bytesOf(payload), encKey, iv);
+        return body + nzHmacSha256Hex(keys.substring(64, 128), body);
+    }
+
+    // Open a sealed token. The MAC is checked before anything is decrypted.
     static string open(string tokenHex, string secret) {
-        return Aes.decryptCbc(tokenHex, secret);
+        if (tokenHex.length < 160) throw "SecurityException: invalid token";
+        int end = tokenHex.length - 64;
+        string body = tokenHex.substring(0, end);
+        string keys = nzPbkdf2Hex(secret, body.substring(0, 32), 100000);
+        if (!Hash.equals(nzHmacSha256Hex(keys.substring(64, 128), body), tokenHex.substring(end)))
+            throw "SecurityException: wrong secret or modified token";
+        return Aes.cbcDecryptBytes(body.substring(32), Aes.fromHex(keys.substring(0, 64)));
     }
 
     // Convenience: open and compare for equality (false on any decrypt error).
@@ -576,13 +592,16 @@ class Aes {
         return iv;
     }
 
-    // CBC encrypt → hex (IV || ciphertext)
+    // CBC encrypt → hex (IV || ciphertext), with a new random IV each time.
+    // No integrity check: prefer SecureToken.seal.
     static string encryptCbc(string plaintext, string key) {
-        int[] k = normalizeKey(key);
+        return cbcEncryptBytes(bytesOf(plaintext), normalizeKey(key), fromHex(nzRandomHex(16)));
+    }
+
+    static string cbcEncryptBytes(int[] data, int[] k, int[] iv) {
         int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
-        int[] iv = deriveIv(k);
-        int[] plain = pkcs7Pad(bytesOf(plaintext));
+        int[] plain = pkcs7Pad(data);
         int[] cipher = [];
         int i = 0;
         while (i < 16) {
@@ -617,7 +636,10 @@ class Aes {
 
     // CBC decrypt (hex IV||ciphertext → string)
     static string decryptCbc(string hexCipher, string key) {
-        int[] k = normalizeKey(key);
+        return cbcDecryptBytes(hexCipher, normalizeKey(key));
+    }
+
+    static string cbcDecryptBytes(string hexCipher, int[] k) {
         int Nr = nrOf(k.length);
         int[] rk = keyExpansion(k);
         int[] data = fromHex(hexCipher);

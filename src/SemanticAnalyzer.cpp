@@ -505,6 +505,8 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
             {"nzNow", TypeKind::Unknown}, {"nzThrow", TypeKind::Void},
             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
+            {"nzRandomHex", TypeKind::String}, {"nzHmacSha256Hex", TypeKind::String},
+            {"nzPbkdf2Hex", TypeKind::String},
             {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
             // Path (nz.io)
             {"nzPathNormalize", TypeKind::String}, {"nzPathJoin", TypeKind::String},

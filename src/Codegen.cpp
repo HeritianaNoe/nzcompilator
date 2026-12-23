@@ -128,7 +128,7 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_thread_wait", fty(voidT, {p}));
         declare("nz_thread_is_alive", fty(boolTy(), {p}))->addRetAttr(llvm::Attribute::ZExt);
         declare("nz_thread_sleep", fty(voidT, {i32}));
-        declare("nz_threads_wait_all", fty(voidT, {}));
+        declare("nz_main_finish", fty(voidT, {}));
         declare("nz_future_new", fty(p, {}));
         declare("nz_future_run", fty(voidT, {p, p, p}));
         declare("nz_future_set", fty(voidT, {p, i64}));
@@ -147,6 +147,9 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_try_push", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_str_array_set", llvm::FunctionType::get(voidT, {ptrTy(), nzInt, i8p}, false));
     declare("nz_str_equals", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_random_hex", llvm::FunctionType::get(i8p, {nzInt}, false));
+    declare("nz_hmac_sha256_hex", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
+    declare("nz_pbkdf2_hex", llvm::FunctionType::get(i8p, {i8p, i8p, nzInt}, false));
     declare("nz_str_compare", llvm::FunctionType::get(nzInt, {i8p, i8p}, false));
     declare("nz_check_divisor", llvm::FunctionType::get(voidT, {nzInt}, false));
     declare("nz_int_to_base", llvm::FunctionType::get(i8p, {nzInt, nzInt}, false));

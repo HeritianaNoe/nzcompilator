@@ -475,7 +475,7 @@ void Codegen::genMain(FunctionDecl* mainFn) {
 
     // Fall-through: wait for the threads, exit code 0
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        rt("nz_threads_wait_all", {});
+        rt("nz_main_finish", {});
         builder_->CreateRet(llvm::ConstantInt::get(llvm::Type::getInt32Ty(*context_), 0));
     }
     currentFn_ = nullptr;

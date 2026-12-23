@@ -18,6 +18,10 @@ for ex in "$@"; do
     echo "FAIL  $ex: build failed"; cat "$TMP/$ex.build.log"; fail=1; continue
   fi
   (cd "$dir" && "$out" >"$TMP/$ex.out" 2>"$TMP/$ex.err")      # keep stderr: it is essential when a target aborts
+  rc=$?
+  if [ -f "$dir/expected_exit.txt" ] && [ "$rc" != "$(cat "$dir/expected_exit.txt")" ]; then
+    echo "FAIL  $ex: exit code $rc"; cat "$TMP/$ex.err"; fail=1
+  fi
   if diff -u "$dir/expected.txt" "$TMP/$ex.out" >"$TMP/$ex.diff"; then echo "ok    $ex"
   else
     echo "FAIL  $ex: output differs"; cat "$TMP/$ex.diff"

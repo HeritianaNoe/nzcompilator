@@ -1,7 +1,7 @@
 // Security helpers example + AES reference vectors (FIPS-197 / NIST).
 // Hash.checksum is non-cryptographic.
 // Aes implements real AES-128 / AES-192 / AES-256 (ECB + CBC, PKCS#7).
-// SecureToken provides deterministic tokens and AES-CBC sealed tokens.
+// SecureToken provides test tokens, random tokens and authenticated sealed tokens.
 import nz.security;
 
 void assertEq(string label, string got, string expected) {
@@ -82,7 +82,7 @@ string ptCbc256 = Aes.decryptCbc(cbc256, k256);
 assertTrue("AES-256 CBC round-trip", Hash.equals(message, ptCbc256));
 
 // ---------------------------------------------------------------------------
-// SecureToken: generation + AES-CBC sealed tokens
+// SecureToken: generation + authenticated sealed tokens (AES-CBC + HMAC)
 // ---------------------------------------------------------------------------
 write("=== SecureToken ===");
 
@@ -97,7 +97,7 @@ assertTrue("seeded length", tok2.length == 24);
 string secret = "token-secret-key!";   // 16 bytes
 string payload = "user=42|role=admin|exp=1735689600";
 string sealed = SecureToken.seal(payload, secret);
-write("sealed token (CBC)  = " + sealed);
+write("sealed token        = " + sealed);
 string opened = SecureToken.open(sealed, secret);
 assertEq("seal/open payload", opened, payload);
 assertTrue("verify ok", SecureToken.verify(sealed, payload, secret));

@@ -1,0 +1,8 @@
+import nz.system;
+
+// Regression: an uncaught exception in a thread must not end with exit code 0.
+void fail(int n) { throw "boom"; }
+Thread a = Thread(fail, 1);
+a.start();
+a.wait();
+write("main continues");

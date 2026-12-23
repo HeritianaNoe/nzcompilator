@@ -299,7 +299,7 @@ void Codegen::genReturn(ReturnStmt* r) {
     if (currentFn_->getName() == "main") {
         // C main always returns i32: `return;` at the top level of main.nz ends the program with code 0
         // (another code: exit(code)). Running threads are waited for first.
-        rt("nz_threads_wait_all", {});
+        rt("nz_main_finish", {});
         builder_->CreateRet(llvm::ConstantInt::get(llvm::Type::getInt32Ty(*context_), 0));
         return;
     }

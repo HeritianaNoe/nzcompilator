@@ -544,7 +544,50 @@ static void test_remove_does_not_follow_symlinks(void) {
 }
 
 #endif
+/* RFC 4231 case 2 and the usual PBKDF2-HMAC-SHA256 vectors */
+static void test_crypto(void) {
+    CHECK(strcmp(nz_hmac_sha256_hex("4a656665", "what do ya want for nothing?"),
+                 "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843") == 0);
+    CHECK(strncmp(nz_pbkdf2_hex("password", "73616c74", 1),
+                  "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b", 64) == 0);
+    CHECK(strncmp(nz_pbkdf2_hex("password", "73616c74", 4096),
+                  "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a", 64) == 0);
+    CHECK(strlen(nz_random_hex(16)) == 32);
+    CHECK(strcmp(nz_random_hex(16), nz_random_hex(16)) != 0);
+}
+
+static void test_windows_quoting(void) {
+    NzStrArray* a = nz_str_array_new();
+    nz_str_array_push(a, "a\" & calc");
+    nz_str_array_push(a, "dir\\");
+    CHECK(strcmp(nz_win_cmdline("app", a), "\"app\" \"a\\\" & calc\" \"dir\\\\\"") == 0);
+}
+
+#ifndef _WIN32
+/* A peer that drips bytes must be cut off by the total deadline. */
+static void test_http_deadline(void) {
+    int fd[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fd) == 0);
+    pid_t pid = fork();
+    if (pid == 0) {
+        close(fd[0]);
+        for (int i = 0; i < 40; ++i) { if (write(fd[1], "x", 1) != 1) break; usleep(100000); }
+        _exit(0);
+    }
+    close(fd[1]);
+    nz_http_recv_deadline_ms = 500;
+    char* got = nz_http_recv(fd[0], 1000);
+    CHECK(strlen(got) >= 1 && strlen(got) < 20);
+    nz_http_recv_deadline_ms = 15000;
+    close(fd[0]);
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+}
+#endif
+
 int main(void) {
+    test_crypto();
+    test_windows_quoting();
 #ifndef _WIN32
     test_refcount_underflow();      /* forks: keep it before any thread exists */
 #endif
@@ -557,6 +600,7 @@ int main(void) {
 #ifndef _WIN32
     test_http_recv();
     test_process();
+    test_http_deadline();
     test_remove_does_not_follow_symlinks();
 #endif
     if (g_fail) { fprintf(stderr, "NZ runtime tests: %d of %d checks FAILED\n", g_fail, g_checks); return 1; }

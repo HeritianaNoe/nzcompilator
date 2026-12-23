@@ -884,6 +884,12 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return callRuntime(module_->getFunction("nz_file_size"),
                                         {genExpr(c->args[0].get())}, "fsize");
         }
+        if (id->name == "nzRandomHex" && c->args.size() == 1)
+            return rt("nz_random_hex", {genExpr(c->args[0].get())});
+        if (id->name == "nzHmacSha256Hex" && c->args.size() == 2)
+            return rt("nz_hmac_sha256_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get())});
+        if (id->name == "nzPbkdf2Hex" && c->args.size() == 3)
+            return rt("nz_pbkdf2_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get()), genExpr(c->args[2].get())});
         if (id->name == "nzCharCode" && c->args.size() == 2) {
             return callRuntime(module_->getFunction("nz_char_code"),
                 {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "ccode");
