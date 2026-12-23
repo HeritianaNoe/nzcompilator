@@ -1,5 +1,132 @@
 // strings/main.nz – méthodes string / parseInt / parseDouble / toHexString …
 
+// string_utils.nz
+// left / right / toChar / reverse + Palindrome, CountVowels, AnagramCheck, CapitalizeWords
+
+string left(string s, int n) {
+    if (n <= 0) return "";
+    if (n >= s.length) return s;
+    return s.substring(0, n);
+}
+
+string right(string s, int n) {
+    if (n <= 0) return "";
+    if (n >= s.length) return s;
+    return s.substring(s.length - n);
+}
+
+string[] toChar(string s) {
+    string[] chars = [];
+    for (int i = 0; i < s.length; i++) {
+        chars.add(s.substring(i, i + 1));
+    }
+    return chars;
+}
+
+string reverse(string s) {
+    string result = "";
+    for (int i = s.length - 1; i >= 0; i--) {
+        result = result + s.substring(i, i + 1);
+    }
+    return result;
+}
+
+bool isPalindrome(string text) {
+    string clean = text.toLowerCase().replace(" ", "");
+    return clean == reverse(clean);
+}
+
+int countVowels(string text) {
+    string vowels = "aeiouyàâäéèêëîïôöùûü";
+    string lower  = text.toLowerCase();
+    int count = 0;
+    for (int i = 0; i < lower.length; i++) {
+        string c = lower.substring(i, i + 1);
+        if (vowels.contains(c)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+bool isAnagram(string a, string b) {
+    string sa = a.toLowerCase().replace(" ", "");
+    string sb = b.toLowerCase().replace(" ", "");
+    if (sa.length != sb.length) return false;
+
+    for (int i = 0; i < sa.length; i++) {
+        string c = sa.substring(i, i + 1);
+        int countA = 0;
+        int countB = 0;
+        for (int j = 0; j < sa.length; j++) {
+            if (sa.substring(j, j + 1) == c) countA++;
+            if (sb.substring(j, j + 1) == c) countB++;
+        }
+        if (countA != countB) return false;
+    }
+    return true;
+}
+
+string capitalizeWords(string text) {
+    string[] words = text.split(" ");
+    string result = "";
+    for (int i = 0; i < words.length; i++) {
+        string w = words[i];
+        if (w.length == 0) {
+            if (i > 0) result = result + " ";
+            continue;
+        }
+        string first = w.substring(0, 1).toUpperCase();
+        string rest  = "";
+        if (w.length > 1) {
+            rest = w.substring(1).toLowerCase();
+        }
+        if (i > 0) result = result + " ";
+        result = result + first + rest;
+    }
+    return result;
+}
+
+// ============================================================
+// Demo
+// ============================================================
+
+string str = "bonjour tous le monde!";
+
+write("=== left / right / reverse / toChar ===");
+write("original : [{str}]");
+write("left(7)  : [{left(str, 7)}]");
+write("right(6) : [{right(str, 6)}]");
+write("reverse  : [{reverse(str)}]");
+
+string[] chars = toChar(str);
+write("toChar length = {chars.length}");
+for (string c : chars) {
+    write("  '{c}'");
+}
+
+write("");
+write("=== Palindrome ===");
+write("radar        → {isPalindrome(\"radar\")}");
+write("Bonjour      → {isPalindrome(\"Bonjour\")}");
+write("A man a plan → {isPalindrome(\"A man a plan a canal Panama\")}");
+
+write("");
+write("=== CountVowels ===");
+write("\"bonjour tous le monde!\" → {countVowels(\"bonjour tous le monde!\")} vowels");
+write("\"Aina\"                   → {countVowels(\"Aina\")} vowels");
+
+write("");
+write("=== Anagram ===");
+write("listen / silent → {isAnagram(\"listen\", \"silent\")}");
+write("hello  / world  → {isAnagram(\"hello\", \"world\")}");
+write("Chien  / Niche  → {isAnagram(\"Chien\", \"Niche\")}");
+
+write("");
+write("=== CapitalizeWords ===");
+write(capitalizeWords("bonjour tous le monde!"));
+write(capitalizeWords("aInA nOe rAsOlOmAnAnA"));
+
 write("=== String methods ===");
 string s = "Hello World";
 

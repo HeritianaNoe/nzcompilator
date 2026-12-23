@@ -234,6 +234,10 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_split", llvm::FunctionType::get(ptrTy(), {i8p, i8p}, false));
     declare("nz_str_pad_left", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
     declare("nz_str_pad_right", llvm::FunctionType::get(i8p, {i8p, nzInt, i8p}, false));
+    declare("nz_str_left", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
+    declare("nz_str_right", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
+    declare("nz_str_reverse", llvm::FunctionType::get(i8p, {i8p}, false));
+    declare("nz_str_to_char", llvm::FunctionType::get(ptrTy(), {i8p}, false));
     declare("nz_str_repeat", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
     declare("nz_str_join", llvm::FunctionType::get(i8p, {ptrTy(), i8p}, false));
     for (const char* n : {"nz_str_equals", "nz_str_is_empty", "nz_file_exists", "nz_str_starts_with",

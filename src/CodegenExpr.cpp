@@ -87,8 +87,14 @@ Type Codegen::typeOf(Expr* e) {
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
                 if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
                     m->member == "toBinaryString" || m->member == "toHexString" || m->member == "toOctalString" ||
-                    m->member == "getMessage" || m->member == "getName")
+                    m->member == "getMessage" || m->member == "getName" ||
+                    (ot.kind == TypeKind::String && (m->member == "left" || m->member == "right" || m->member == "reverse")))
                     return Type(TypeKind::String);
+                if (ot.kind == TypeKind::String && (m->member == "toChar" || m->member == "split")) {
+                    Type t(TypeKind::Array);
+                    t.element = std::make_shared<Type>(TypeKind::String);
+                    return t;
+                }
                 return Type();
             }
             if (c->callee->kind == ExprKind::Ident) {
@@ -1268,6 +1274,14 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 llvm::Value* pad = c->args.size() >= 2 ? sarg(1) : builder_->CreateGlobalStringPtr(" ");
                 return callRuntime(module_->getFunction("nz_str_pad_right"), {obj, iarg(0), pad}, "padr");
             }
+            if (method == "left" && c->args.size() == 1)
+                return callRuntime(module_->getFunction("nz_str_left"), {obj, iarg(0)}, "left");
+            if (method == "right" && c->args.size() == 1)
+                return callRuntime(module_->getFunction("nz_str_right"), {obj, iarg(0)}, "right");
+            if (method == "reverse" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_str_reverse"), {obj}, "rev");
+            if (method == "toChar" && c->args.empty())
+                return callRuntime(module_->getFunction("nz_str_to_char"), {obj}, "tochar");
             if (method == "repeat" && c->args.size() >= 1)
                 return callRuntime(module_->getFunction("nz_str_repeat"), {obj, iarg(0)}, "rep");
         }

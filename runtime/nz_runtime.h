@@ -210,6 +210,10 @@ char*       nz_str_join(NzStrArray* parts, const char* delim);
 char*       nz_str_pad_left(const char* s, int64_t width, const char* pad);
 char*       nz_str_pad_right(const char* s, int64_t width, const char* pad);
 char*       nz_str_repeat(const char* s, int64_t times);
+char*       nz_str_left(const char* s, int64_t n);
+char*       nz_str_right(const char* s, int64_t n);
+char*       nz_str_reverse(const char* s);
+NzStrArray* nz_str_to_char(const char* s);
 
 /* ---- Simple Regex (POSIX-like basic) ---- */
 typedef struct NzRegex NzRegex;

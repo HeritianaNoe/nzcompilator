@@ -269,6 +269,22 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 if (isValue && cm->member != "toString" &&
                     (at.kind == TypeKind::Int || at.kind == TypeKind::Double || at.kind == TypeKind::Bool))
                     error(c->location, typeToString(at) + " has no method '" + cm->member + "()'");
+                // an unknown string method would silently yield the string itself (garbage, then a crash)
+                if (isValue && at.kind == TypeKind::String) {
+                    static const std::map<std::string, std::pair<size_t, size_t>> methods = {   // min, max args
+                        {"getMessage", {0, 0}}, {"getName", {0, 0}}, {"toString", {0, 0}},
+                        {"startsWith", {1, 1}}, {"endsWith", {1, 1}}, {"substring", {1, 2}},
+                        {"indexOf", {1, 2}}, {"lastIndexOf", {1, 1}}, {"toLowerCase", {0, 0}},
+                        {"toUpperCase", {0, 0}}, {"trim", {0, 0}}, {"isEmpty", {0, 0}}, {"length", {0, 0}},
+                        {"contains", {1, 1}}, {"replace", {2, 2}}, {"replaceAll", {2, 2}}, {"split", {1, 1}},
+                        {"padLeft", {1, 2}}, {"padRight", {1, 2}}, {"repeat", {1, 1}},
+                        {"left", {1, 1}}, {"right", {1, 1}}, {"reverse", {0, 0}}, {"toChar", {0, 0}}};
+                    auto it = methods.find(cm->member);
+                    if (it == methods.end())
+                        error(c->location, "string has no method '" + cm->member + "()'");
+                    else if (c->args.size() < it->second.first || c->args.size() > it->second.second)
+                        error(c->location, "Wrong number of arguments for string." + cm->member + "()");
+                }
                 if (at.kind == TypeKind::Array) {
                     const std::string& f = cm->member;
                     const size_t n = c->args.size();
@@ -725,6 +741,15 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 if (ot.kind == TypeKind::String && c->args.empty() &&
                     (m->member == "getMessage" || m->member == "getName"))      // catch variable of an exception
                     return makeBuiltin(TypeKind::String);
+                if (ot.kind == TypeKind::String) {
+                    if (m->member == "left" || m->member == "right" || m->member == "reverse")
+                        return makeBuiltin(TypeKind::String);
+                    if (m->member == "toChar") {
+                        Type t(TypeKind::Array);
+                        t.element = std::make_shared<Type>(TypeKind::String);
+                        return t;
+                    }
+                }
                 if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
                     MemberInfo mi;
                     lookupMember(ot.name, m->member, mi);

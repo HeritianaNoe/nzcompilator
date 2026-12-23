@@ -1660,6 +1660,51 @@ char* nz_str_repeat(const char* s, int64_t times) {
     return out;
 }
 
+char* nz_str_left(const char* s, int64_t n) {
+    if (!s) s = "";
+    return nz_str_substring2(s, 0, n < 0 ? 0 : n);
+}
+
+char* nz_str_right(const char* s, int64_t n) {
+    if (!s) s = "";
+    int64_t len = (int64_t)strlen(s);
+    if (n <= 0) return nz_str_dup("");
+    return nz_str_dup(n >= len ? s : s + (len - n));
+}
+
+/* Bytes of the UTF-8 sequence starting at p (1 for ASCII or an invalid byte). */
+static size_t nz_utf8_step(const char* p) {
+    size_t n = 1;
+    if (((unsigned char)p[0] & 0xC0) == 0xC0)
+        while (n < 4 && ((unsigned char)p[n] & 0xC0) == 0x80) n++;
+    return n;
+}
+
+char* nz_str_reverse(const char* s) {
+    if (!s) s = "";
+    size_t len = strlen(s);
+    char* out = (char*)malloc(len + 1);
+    if (!out) return nz_str_dup("");
+    for (size_t i = 0, n; i < len; i += n) {
+        n = nz_utf8_step(s + i);
+        memcpy(out + len - i - n, s + i, n);
+    }
+    out[len] = '\0';
+    return out;
+}
+
+NzStrArray* nz_str_to_char(const char* s) {
+    if (!s) s = "";
+    NzStrArray* a = nz_str_array_new();
+    for (size_t n; *s; s += n) {
+        char buf[5] = {0};
+        n = nz_utf8_step(s);
+        memcpy(buf, s, n);
+        nz_str_array_push(a, buf);
+    }
+    return a;
+}
+
 /* ================================================================
  * Simple Regex (basic glob-like / literal + * and ? support for demo)
  * For production would use POSIX regex or PCRE. Here a simple matcher.
