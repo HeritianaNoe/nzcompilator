@@ -1,0 +1,6 @@
+/* Add these declarations in the /* ---- String methods ---- */ section of runtime/nz_runtime.h */
+
+char*       nz_str_left(const char* s, int64_t n);
+char*       nz_str_right(const char* s, int64_t n);
+char*       nz_str_reverse(const char* s);
+NzStrArray* nz_str_to_char(const char* s);

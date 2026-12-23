@@ -1,0 +1,86 @@
+// string_methods_native.nz
+// Uses the NEW native methods: left, right, reverse, toChar
+// (requires the runtime + Codegen patches to be applied and the compiler rebuilt)
+
+string str = "bonjour tous le monde!";
+
+write("=== Native string methods ===");
+write("original : [{str}]");
+write("left(7)  : [{str.left(7)}]");
+write("right(6) : [{str.right(6)}]");
+write("reverse  : [{str.reverse()}]");
+
+string[] chars = str.toChar();
+write("toChar length = {chars.length}");
+for (string c : chars) {
+    write("  '{c}'");
+}
+
+// Helpers still useful for algorithms
+bool isPalindrome(string text) {
+    string clean = text.toLowerCase().replace(" ", "");
+    return clean == clean.reverse();
+}
+
+int countVowels(string text) {
+    string vowels = "aeiouyàâäéèêëîïôöùûü";
+    string lower  = text.toLowerCase();
+    int count = 0;
+    for (int i = 0; i < lower.length; i++) {
+        string c = lower.substring(i, i + 1);
+        if (vowels.contains(c)) count++;
+    }
+    return count;
+}
+
+bool isAnagram(string a, string b) {
+    string sa = a.toLowerCase().replace(" ", "");
+    string sb = b.toLowerCase().replace(" ", "");
+    if (sa.length != sb.length) return false;
+    for (int i = 0; i < sa.length; i++) {
+        string c = sa.substring(i, i + 1);
+        int countA = 0, countB = 0;
+        for (int j = 0; j < sa.length; j++) {
+            if (sa.substring(j, j + 1) == c) countA++;
+            if (sb.substring(j, j + 1) == c) countB++;
+        }
+        if (countA != countB) return false;
+    }
+    return true;
+}
+
+string capitalizeWords(string text) {
+    string[] words = text.split(" ");
+    string result = "";
+    for (int i = 0; i < words.length; i++) {
+        string w = words[i];
+        if (w.length == 0) { if (i > 0) result = result + " "; continue; }
+        string first = w.substring(0, 1).toUpperCase();
+        string rest  = w.length > 1 ? w.substring(1).toLowerCase() : "";
+        if (i > 0) result = result + " ";
+        result = result + first + rest;
+    }
+    return result;
+}
+
+write("");
+write("=== Palindrome ===");
+write("radar → {isPalindrome(\"radar\")}");
+write("Bonjour → {isPalindrome(\"Bonjour\")}");
+
+write("");
+write("=== CountVowels ===");
+write("{countVowels(str)} vowels in \"{str}\"");
+
+write("");
+write("=== Anagram ===");
+write("listen/silent → {isAnagram(\"listen\", \"silent\")}");
+write("Chien/Niche → {isAnagram(\"Chien\", \"Niche\")}");
+
+write("");
+write("=== CapitalizeWords ===");
+write(capitalizeWords("bonjour tous le monde!"));
+write(capitalizeWords("aInA nOe rAsOlOmAnAnA"));
+
+write("");
+write("Done.");

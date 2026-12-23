@@ -1,0 +1,76 @@
+void findPerimeter(int length, int breadth) {
+  int perimeter = 2 * (length + breadth);
+  write("The perimeter is {perimeter}");
+}
+
+int getArea(int length, int breadth) {
+  int area = length * breadth;
+  return area;
+}
+
+void printCities(string name1, string name2, string name3) {
+  write("Name 1 is {name1}");
+  write("Name 2 is {name2}");
+  write("Name 3 is {name3}");
+}
+
+void printCountries(string name1, string name2, string name3 = "Madagasikara") {
+  write("Name 1 is {name1}");
+  write("Name 2 is {name2}");
+  write("Name 3 is {name3}");
+}
+
+void swap(int[] a, int i, int j) {
+    int tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+}
+
+int partition(int[] a, int low, int high) {
+    int pivot = a[high];
+    int i = low - 1;
+    for (int j = low; j < high; j++) {
+        if (a[j] <= pivot) {
+            i = i + 1;
+            swap(a, i, j);
+        }
+    }
+    swap(a, i + 1, high);
+    return i + 1;
+}
+
+void qsort(int[] a, int low, int high) {
+    if (low < high) {
+        int p = partition(a, low, high);
+        qsort(a, low, p - 1);
+        qsort(a, p + 1, high);
+    }
+}
+
+int fibRec(int n) {
+    if (n <= 1) return n;
+    return fibRec(n - 1) + fibRec(n - 2);
+}
+
+findPerimeter(4, 2);
+
+int rectArea = getArea(10, 5);
+write("The area is {rectArea}");
+
+printCities("Antananarivo", "Antsirabe", "Anjozorobe");
+
+printCountries("USA", "Russie", "Madagascar");
+printCountries("USA", "Russie");
+
+int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10]; 
+write("Avant : {data}");
+qsort(data, 0, data.length - 1);
+write("Apres : {data}");
+
+int fr = fibRec(10);
+write("fib(10) = {fr}");
+
+
+
+
+
