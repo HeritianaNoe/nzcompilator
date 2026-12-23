@@ -320,6 +320,13 @@ bool nz_str_equals(const char* a, const char* b) {
     return strcmp(a, b) == 0;
 }
 
+/* Ordering for < <= > >= : byte order, which for UTF-8 is code point order. */
+int64_t nz_str_compare(const char* a, const char* b) {
+    if (!a || !b) nz_throw_kind("NullPointerException", "cannot order a null string");
+    int r = strcmp(a, b);
+    return (r > 0) - (r < 0);
+}
+
 void nz_check_divisor(int64_t d) {
     if (d == 0) nz_throw_kind("DivisionByZeroException", "division by zero");
 }
@@ -1951,8 +1958,53 @@ static bool nz_remove_dir(const char* path) {
 #endif
 }
 
+/* A symbolic link (or Windows reparse point) is removed itself and NEVER followed:
+ * following it would delete files outside the directory being removed. */
+static bool nz_path_remove_link(const char* path, bool* isLink) {
+    *isLink = false;
+    size_t n = strlen(path);
+    char* p = (char*)malloc(n + 1);
+    if (!p) { *isLink = true; return false; }   /* fail closed: delete nothing */
+    memcpy(p, path, n + 1);
+    /* "link/" and "link/." would resolve to the target: strip those suffixes first */
+    for (;;) {
+        if (n > 1 && (p[n - 1] == '/'
+#ifdef _WIN32
+                      || p[n - 1] == '\\'
+#endif
+                      ) && p[n - 2] != ':') p[--n] = '\0';
+        else if (n > 2 && p[n - 1] == '.' && (p[n - 2] == '/'
+#ifdef _WIN32
+                      || p[n - 2] == '\\'
+#endif
+                      )) p[--n] = '\0';
+        else break;
+    }
+    bool ok = false;
+#ifdef _WIN32
+    wchar_t* wp = nz_wide(p);
+    DWORD attr = wp ? GetFileAttributesW(wp) : INVALID_FILE_ATTRIBUTES;
+    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        *isLink = true;
+        ok = (attr & FILE_ATTRIBUTE_DIRECTORY) ? nz_remove_dir(p) : nz_remove_file(p);
+    }
+    free(wp);
+#else
+    struct stat st;
+    if (lstat(p, &st) == 0 && S_ISLNK(st.st_mode)) {
+        *isLink = true;
+        ok = nz_remove_file(p);
+    }
+#endif
+    free(p);
+    return ok;
+}
+
 bool nz_path_remove(const char* path, int32_t recursive) {
     if (!path || !*path) return false;
+    bool isLink;
+    bool removed = nz_path_remove_link(path, &isLink);
+    if (isLink) return removed;
     if (nz_path_is_file(path)) return nz_remove_file(path);
     if (!nz_path_is_dir(path)) return false;
     if (!recursive) return nz_remove_dir(path);

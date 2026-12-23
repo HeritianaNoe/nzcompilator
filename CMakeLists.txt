@@ -136,7 +136,7 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
     add_test(NAME runtime_behaviour_e2e
              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
                      ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
-                     ../tests/run/threads_future)
+                     ../tests/run/threads_future ../tests/run/string_order)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 
@@ -161,6 +161,12 @@ foreach(f IN LISTS NZ_FAIL_CASES)
     add_test(NAME compile_fail_${n} COMMAND ${CMAKE_COMMAND} -DNZC=$<TARGET_FILE:nzc> -DCASE=${f}
              -P ${CMAKE_SOURCE_DIR}/tests/compile_fail.cmake)
 endforeach()
+# Regression: file names with shell metacharacters must never be executed (skipped without clang)
+if(NOT WIN32)
+    add_test(NAME nzc_no_shell_injection
+             COMMAND sh ${CMAKE_SOURCE_DIR}/tests/nzc_injection.sh $<TARGET_FILE:nzc>)
+    set_tests_properties(nzc_no_shell_injection PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+endif()
 add_executable(fuzz_parser tests/fuzz_parser.cpp)
 target_link_libraries(fuzz_parser PRIVATE nz_core)
 add_test(NAME parser_fuzz COMMAND fuzz_parser ${CMAKE_SOURCE_DIR}/examples 20000 1)

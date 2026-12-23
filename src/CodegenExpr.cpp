@@ -624,6 +624,18 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
         llvm::Value* eq = callRuntime(module_->getFunction("nz_str_equals"), {L, R}, "streq");
         return b->op == TokenType::EqEq ? eq : builder_->CreateNot(eq, "strne");
     }
+    const bool ordering = b->op == TokenType::Lt || b->op == TokenType::Le ||
+                          b->op == TokenType::Gt || b->op == TokenType::Ge;
+    if (ordering && L && R && (L->getType()->isPointerTy() || R->getType()->isPointerTy())) {
+        // Never compare addresses: only strings have an order.
+        if (!L->getType()->isPointerTy() || !R->getType()->isPointerTy() ||
+            (typeOf(b->left.get()).kind != TypeKind::String && typeOf(b->right.get()).kind != TypeKind::String)) {
+            codegenError(b->location, "'<', '<=', '>' and '>=' compare two numbers or two strings");
+            return nullptr;
+        }
+        llvm::Value* cmp = callRuntime(module_->getFunction("nz_str_compare"), {L, R}, "strcmp");
+        return emitBinaryOp(b->op, cmp, llvm::ConstantInt::get(cmp->getType(), 0));
+    }
     return emitBinaryOp(b->op, L, R);
 }
 

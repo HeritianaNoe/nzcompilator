@@ -1,0 +1,25 @@
+import nz.system;
+
+// Regression: < <= > >= must compare the text of strings, not their addresses.
+bool isDigit(string c) { return c >= "0" && c <= "9"; }
+
+string s = "a5";
+write("{isDigit(s.substring(1, 2))} {isDigit(s.substring(0, 1))}");
+
+string x = "xabc".substring(1);
+string y = "xabd".substring(1);
+string z = "xabc".substring(1);
+write("{x < y} {x > y} {y > x} {x <= z} {x >= z} {x < z}");
+
+string prefix = "xab".substring(1);
+string empty = "";
+write("{prefix < x} {empty < prefix}");
+
+// UTF-8: byte order is code point order
+string e = "é";
+write("{e > x}");
+
+bool digits = Regex("\\d+").matches("123");
+bool range = Regex("[0-9]+").find("ab12");
+bool letters = Regex("[a-z]+").matches("abc");
+write("{digits} {range} {letters}");

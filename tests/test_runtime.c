@@ -12,6 +12,7 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #define NZ_SETJMP(env) _setjmp(env)
 #else
 #define NZ_SETJMP(env) setjmp(env)
@@ -500,6 +501,49 @@ static void test_process(void) {
 }
 #endif
 
+#ifndef _WIN32
+/* Regression: recursive remove must delete a symlink, never the files of its target. */
+static void write_file(const char* p) { FILE* f = fopen(p, "w"); if (f) { fputs("important", f); fclose(f); } }
+static int there(const char* p) { struct stat st; return lstat(p, &st) == 0; }
+
+static void test_remove_does_not_follow_symlinks(void) {
+    char root[] = "/tmp/nz_rm_XXXXXX";
+    CHECK(mkdtemp(root) != NULL);
+    char victim[256], data[256], box[256], link[256], slash[300];
+    snprintf(victim, sizeof victim, "%s/victim", root);
+    snprintf(data, sizeof data, "%s/victim/data.txt", root);
+    snprintf(box, sizeof box, "%s/box", root);
+    snprintf(link, sizeof link, "%s/box/link", root);
+    CHECK(mkdir(victim, 0755) == 0);
+    write_file(data);
+
+    /* link inside the removed directory */
+    CHECK(mkdir(box, 0755) == 0);
+    CHECK(symlink(victim, link) == 0);
+    CHECK(nz_path_remove(box, 1));
+    CHECK(!there(box));
+    CHECK(there(data));
+
+    /* the path itself is a link, also written "link/" and "link/." */
+    const char* suffix[] = { "", "/", "/." };
+    for (int i = 0; i < 3; ++i) {
+        snprintf(link, sizeof link, "%s/top", root);
+        snprintf(slash, sizeof slash, "%s%s", link, suffix[i]);
+        CHECK(symlink(victim, link) == 0);
+        CHECK(nz_path_remove(slash, 1));
+        CHECK(!there(link));
+        CHECK(there(data));
+    }
+
+    /* dangling link */
+    CHECK(symlink("/nonexistent/nz", link) == 0);
+    CHECK(nz_path_remove(link, 0));
+    CHECK(!there(link));
+
+    CHECK(nz_path_remove(root, 1));
+}
+
+#endif
 int main(void) {
 #ifndef _WIN32
     test_refcount_underflow();      /* forks: keep it before any thread exists */
@@ -513,6 +557,7 @@ int main(void) {
 #ifndef _WIN32
     test_http_recv();
     test_process();
+    test_remove_does_not_follow_symlinks();
 #endif
     if (g_fail) { fprintf(stderr, "NZ runtime tests: %d of %d checks FAILED\n", g_fail, g_checks); return 1; }
     printf("NZ runtime tests passed (%d checks)\n", g_checks);

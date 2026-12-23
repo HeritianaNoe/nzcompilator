@@ -147,6 +147,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_try_push", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_str_array_set", llvm::FunctionType::get(voidT, {ptrTy(), nzInt, i8p}, false));
     declare("nz_str_equals", llvm::FunctionType::get(boolTy(), {i8p, i8p}, false));
+    declare("nz_str_compare", llvm::FunctionType::get(nzInt, {i8p, i8p}, false));
     declare("nz_check_divisor", llvm::FunctionType::get(voidT, {nzInt}, false));
     declare("nz_int_to_base", llvm::FunctionType::get(i8p, {nzInt, nzInt}, false));
     declare("nz_file_write", llvm::FunctionType::get(voidT, {i8p, i8p, i32}, false));

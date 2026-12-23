@@ -26,6 +26,10 @@
 #include "Codegen.hpp"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/FileSystem.h"
+#ifdef _WIN32
+#include "llvm/Support/Program.h"
+#include <optional>
+#endif
 #endif
 
 #include <iostream>
@@ -41,6 +45,11 @@
 #include <set>
 #ifndef _WIN32
 #include <sys/wait.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <unistd.h>
+#include <cerrno>
+extern char** environ;
 #endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>          // _NSGetExecutablePath (no /proc on macOS)
@@ -315,30 +324,66 @@ static fs::path exeDir(const char* argv0) {
     return fs::absolute(argv0, ec).parent_path();
 }
 
-static std::string quote(const fs::path& p) { return "\"" + p.string() + "\""; }
-static std::string quote(const std::string& s) { return "\"" + s + "\""; }
+// External programs are started with an argument vector, never through a shell:
+// file names containing $( ) ` ; & | or quotes stay plain text.
+static std::string arg(const fs::path& p) { return p.u8string(); }
 
-// Run a shell command. cmd.exe needs the whole line wrapped in one extra pair of quotes.
-static int runCmd(const std::string& cmd) {
-    if (kWindows) return std::system(("\"" + cmd + "\"").c_str());
-    return std::system(cmd.c_str());
+// Returns the exit code, 128 + N if killed by signal N, 127 if it could not be started.
+static int runCmd(const std::vector<std::string>& args, bool quiet = false) {
+    if (args.empty() || args[0].empty()) return 127;
+    std::cout.flush();
+#if defined(_WIN32) && defined(NZC_CHECK_ONLY)
+    (void)quiet; return 127;                  // front-end only build: nothing to start
+#elif defined(_WIN32)
+    std::string program = args[0];
+    if (!fs::exists(fs::u8path(program))) {
+        auto found = llvm::sys::findProgramByName(program);
+        if (!found) return 127;
+        program = *found;
+    }
+    std::vector<llvm::StringRef> argv(args.begin(), args.end());
+    std::optional<llvm::StringRef> redirects[] = {std::nullopt, llvm::StringRef(""), llvm::StringRef("")};
+    const int rc = llvm::sys::ExecuteAndWait(program, argv, std::nullopt,
+        quiet ? llvm::ArrayRef<std::optional<llvm::StringRef>>(redirects)
+              : llvm::ArrayRef<std::optional<llvm::StringRef>>());
+    return rc < 0 ? 127 : rc;
+#else
+    std::vector<char*> argv;
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    if (quiet) {
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    }
+    pid_t pid = 0;
+    const int err = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (err != 0) return 127;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR) return 127;
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return 128;
+#endif
 }
 
 static bool commandWorks(const std::string& exe) {
-    const char* sink = kWindows ? " --version >NUL 2>&1" : " --version >/dev/null 2>&1";
-    return runCmd(exe + sink) == 0;
+    return runCmd({exe, "--version"}, true) == 0;
 }
 
 // Locate the clang executable used for the last stages (IR -> object -> exe).
 static std::string findClang(const fs::path& binDir) {
-    if (const char* env = std::getenv("NZ_CLANG")) return quote(std::string(env));
+    if (const char* env = std::getenv("NZ_CLANG")) return env;
     std::vector<std::string> candidates;
     std::error_code ec;
     for (const char* name : {"clang.exe", "clang"})
-        if (fs::exists(binDir / name, ec)) candidates.push_back(quote(binDir / name));
+        if (fs::exists(binDir / name, ec)) candidates.push_back(arg(binDir / name));
     if (kWindows) {
         candidates.push_back("clang");
-        candidates.push_back(quote(std::string("C:\\Program Files\\LLVM\\bin\\clang.exe")));
+        candidates.push_back("C:\\Program Files\\LLVM\\bin\\clang.exe");
     } else {
         candidates.push_back("clang-18");
         candidates.push_back("clang");
@@ -350,7 +395,7 @@ static std::string findClang(const fs::path& binDir) {
 
 
 struct Toolchain {
-    std::string clang;   // command line prefix (quoted)
+    std::string clang;   // program path or name
     std::string triple;  // "" = host default
     bool bundled = false;
 };
@@ -365,7 +410,7 @@ static Toolchain findToolchain(const fs::path& binDir, const std::string& reques
     tc.triple = requestedTriple;
     std::error_code ec;
     if (const char* env = std::getenv("NZ_CLANG")) {
-        tc.clang = quote(std::string(env));
+        tc.clang = env;
         return tc;
     }
     if (kWindows) {
@@ -378,7 +423,7 @@ static Toolchain findToolchain(const fs::path& binDir, const std::string& reques
         for (auto& root : roots) {
             fs::path bundled = root / "bin" / "x86_64-w64-mingw32-clang.exe";
             if (fs::exists(bundled, ec)) {
-                tc.clang = quote(bundled);
+                tc.clang = arg(bundled);
                 tc.bundled = true;
                 if (tc.triple.empty()) tc.triple = "x86_64-w64-windows-gnu";
                 return tc;
@@ -561,7 +606,13 @@ int main(int argc, char** argv) {
         if (ext == ".exe" || ext == ".o" || ext == ".obj" || ext == ".ll")
             basePath.replace_extension("");
     }
-    const std::string targetFlag = tc.triple.empty() ? "" : " --target=" + tc.triple;
+    // clang <--target=...> <args...>
+    auto clangCmd = [&](std::initializer_list<std::string> rest) {
+        std::vector<std::string> cmd{tc.clang};
+        if (!tc.triple.empty()) cmd.push_back("--target=" + tc.triple);
+        cmd.insert(cmd.end(), rest);
+        return cmd;
+    };
 
     Diagnostics::stopAtFirstError() = true;
     try {
@@ -658,8 +709,7 @@ int main(int argc, char** argv) {
         cg.emitIR(irFile.string());
         if (keepIr) std::cout << "[nzc] Wrote " << irFile.string() << "\n";
 
-        std::string clang = tc.clang;
-        if (clang.empty()) {
+        if (tc.clang.empty()) {
             std::cerr << "Error: no clang/lld found. Unzip nzc-toolchain-windows-x64.zip next to nzc.exe (creates .\\toolchain),\n"
                          "       or install clang and add it to PATH, or set NZ_CLANG / NZ_TOOLCHAIN.\n"
                          "       The LLVM IR was written to " << irFile.string() << "\n";
@@ -680,29 +730,36 @@ int main(int argc, char** argv) {
             std::cout << "[nzc] Compiling runtime...\n";
             // The collector sources sit next to the runtime: <root>/runtime and <root>/third_party/bdwgc
             const fs::path gc = runtimeSrc.parent_path() / ".." / "third_party" / "bdwgc";
-            const std::string gcFlags = " -DNZ_GC -DGC_THREADS -DGC_BUILTIN_ATOMIC -DGC_NOT_DLL -DDONT_USE_USER32_DLL -D_GNU_SOURCE -I" +
-                                        quote(gc / "include");
+            const std::string gcInclude = "-I" + arg(gc / "include");
+            auto compileGc = [&](const fs::path& src, const fs::path& out, bool silent) {
+                std::vector<std::string> cmd = clangCmd({"-O2", "-DNZ_GC", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC",
+                    "-DGC_NOT_DLL", "-DDONT_USE_USER32_DLL", "-D_GNU_SOURCE", gcInclude, "-c", arg(src), "-o", arg(out)});
+                if (silent) cmd.push_back("-w");
+                return runCmd(cmd);
+            };
             const fs::path gcObj = tmp.path / "gc.o";
             const bool noGc = std::getenv("NZ_NO_GC") != nullptr;   // for ASan / Valgrind runs of NZ programs
-            if (noGc ? runCmd(clang + targetFlag + " -O2 -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0 :
-                runCmd(clang + targetFlag + " -O2" + gcFlags + " -c " + quote(runtimeSrc) + " -o " + quote(runtime)) != 0 ||
-                runCmd(clang + targetFlag + " -O2 -w" + gcFlags + " -c " + quote(gc / "extra" / "gc.c") + " -o " + quote(gcObj)) != 0) {
+            if (noGc ? runCmd(clangCmd({"-O2", "-c", arg(runtimeSrc), "-o", arg(runtime)})) != 0
+                     : compileGc(runtimeSrc, runtime, false) != 0 ||
+                       compileGc(gc / "extra" / "gc.c", gcObj, true) != 0) {
                 std::cerr << "Failed to compile runtime\n";
                 return 1;
             }
-            if (!noGc) extraObjects = " " + quote(gcObj);
+            if (!noGc) extraObjects = arg(gcObj);
         }
 
         std::cout << "[nzc] Compiling IR to object...\n";
-        if (runCmd(clang + targetFlag + " -O2 -Wno-override-module -c " + quote(irFile) + " -o " + quote(objFile)) != 0) {
+        if (runCmd(clangCmd({"-O2", "-Wno-override-module", "-c", arg(irFile), "-o", arg(objFile)})) != 0) {
             std::cerr << "Failed to compile IR\n";
             return 1;
         }
 
         std::cout << "[nzc] Linking executable " << exePath.string() << "...\n";
         // Windows needs Winsock (ws2_32) for nz.io HttpServer / sockets.
-        const char* extraLibs = winTarget ? " -lws2_32" : " -pthread";
-        if (runCmd(clang + targetFlag + " " + quote(objFile) + " " + quote(runtime) + extraObjects + " -o " + quote(exePath) + extraLibs) != 0) {
+        std::vector<std::string> link = clangCmd({arg(objFile), arg(runtime)});
+        if (!extraObjects.empty()) link.push_back(extraObjects);
+        link.insert(link.end(), {"-o", arg(exePath), winTarget ? "-lws2_32" : "-pthread"});
+        if (runCmd(link) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }
@@ -717,18 +774,7 @@ int main(int argc, char** argv) {
         } else if (runAfter) {
             std::cout << "[nzc] Running...\n";
             fs::path abs = fs::absolute(exePath, ec);
-            int status = runCmd(quote(abs));
-#ifndef _WIN32
-            // std::system returns an encoded wait status, not the child exit code.
-            // Guard each wait macro: WTERMSIG is only valid for a signalled child,
-            // and system() may return -1 when the shell could not be started.
-            if (status == -1) return 127;
-            if (WIFEXITED(status)) return WEXITSTATUS(status);
-            if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
-            return 128;
-#else
-            return status;
-#endif
+            return runCmd({arg(abs)});
         }
         return 0;
 #endif // NZC_CHECK_ONLY
