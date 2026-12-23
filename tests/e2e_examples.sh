@@ -19,10 +19,16 @@ for ex in "$@"; do
   fi
   (cd "$dir" && "$out" >"$TMP/$ex.out" 2>"$TMP/$ex.err")      # keep stderr: it is essential when a target aborts
   rc=$?
-  if [ -f "$dir/expected_exit.txt" ] && [ "$rc" != "$(cat "$dir/expected_exit.txt")" ]; then
-    echo "FAIL  $ex: exit code $rc"; cat "$TMP/$ex.err"; fail=1
+  if [ -f "$dir/expected_exit.txt" ]; then
+    # tolerate CRLF in expected_exit.txt (Windows checkouts)
+    exp_rc="$(tr -d '\r' < "$dir/expected_exit.txt" | head -n1)"
+    if [ "$rc" != "$exp_rc" ]; then
+      echo "FAIL  $ex: exit code $rc (expected $exp_rc)"; cat "$TMP/$ex.err"; fail=1
+    fi
   fi
-  if diff -u "$dir/expected.txt" "$TMP/$ex.out" >"$TMP/$ex.diff"; then echo "ok    $ex"
+  # Normalize CRLF in expected.txt so Linux/mac runners match Windows-authored files
+  tr -d '\r' < "$dir/expected.txt" > "$TMP/$ex.expected"
+  if diff -u "$TMP/$ex.expected" "$TMP/$ex.out" >"$TMP/$ex.diff"; then echo "ok    $ex"
   else
     echo "FAIL  $ex: output differs"; cat "$TMP/$ex.diff"
     if [ -s "$TMP/$ex.err" ]; then echo "--- stderr ($ex) ---"; cat "$TMP/$ex.err"; fi
