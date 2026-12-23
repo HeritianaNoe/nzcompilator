@@ -26,3 +26,21 @@ write(-9223372036854775808);
 write("abc".indexOf("a", 4294967296));
 try { write("ab".repeat(4294967297)); } catch (Exception e) { write("too long"); }
 write(Math.lcm(4000000000, 6000000000));
+
+// String parsing and primitive instance conversions (regression coverage)
+string intText = "12";
+string doubleText = "12.34";
+string boolText = "true";
+write(intText.parseInt());
+write(doubleText.parseDouble());
+write(boolText.parseBool());
+int parsed = intText.parseInt();
+write(parsed.toString());
+write(parsed.toString(Base.Bin));
+write(parsed.toString(Base.Oct));
+write(parsed.toString(Base.Hex));
+write(parsed.toString(Base.Dec));
+double fractional = 12.30987;
+write(fractional.toInteger());
+write(12.34.toString());
+write(true.toString());
