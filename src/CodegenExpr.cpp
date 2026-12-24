@@ -169,6 +169,7 @@ Type Codegen::typeOf(Expr* e) {
             Type ot = typeOf(static_cast<IndexExpr*>(e)->object.get());
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
             if (ot.name == "Map" && ot.typeArgs.size() == 2) return ot.typeArgs[1];
+            if (ot.kind == TypeKind::String) return Type(TypeKind::String);
             return Type();
         }
         case ExprKind::ArrayLiteral: {
@@ -270,6 +271,12 @@ llvm::Value* Codegen::genExpr(Expr* e) {
         case ExprKind::Index: {
             auto* ix = static_cast<IndexExpr*>(e);
             if (isMapExpr(ix->object.get())) return genMapCall(ix, "get", nullptr);
+            if (typeOf(ix->object.get()).kind == TypeKind::String) {   // s[i] : one-character string, read-only
+                llvm::Value* str = genExpr(ix->object.get());
+                llvm::Value* idx = genExpr(ix->index.get());
+                if (!str || !idx) return nullptr;
+                return callRuntime(module_->getFunction("nz_str_char_at"), {str, coerceValue(idx, intTy())}, "chat");
+            }
             LValue lv;
             if (!genLValue(e, lv)) return nullptr;
             return loadLValue(lv);

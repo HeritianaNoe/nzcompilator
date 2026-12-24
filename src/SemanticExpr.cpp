@@ -204,6 +204,9 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
                 isMapType(typeOf(static_cast<IndexExpr*>(a->target.get())->object.get())))
                 error(a->location, "Compound assignment is not supported on a Map entry: write m[k] = m[k] + value");
+            if (a->target->kind == ExprKind::Index &&
+                typeOf(static_cast<IndexExpr*>(a->target.get())->object.get()).kind == TypeKind::String)
+                error(a->location, "A string is immutable: s[i] is read-only");
             markMutated(a->target.get());          // `a = [...]` changes the length of array `a`
             if (a->value->kind == ExprKind::Ident) markMutated(a->value.get());   // alias
 
@@ -263,6 +266,20 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 Type at = typeOf(cm->object.get());
+                // Int.xxx / Double.xxx statics do not exist (they used to compile and yield null)
+                if (cm->object->kind == ExprKind::Ident) {
+                    const std::string& t = static_cast<IdentExpr*>(cm->object.get())->name;
+                    const bool numType = t == "Int" || t == "Integer" || t == "int" || t == "Double" || t == "double";
+                    if (numType && !symbols_.resolve(t) && !symbols_.resolveType(t)) {
+                        const std::string& m = cm->member;
+                        std::string hint;
+                        if (m == "parseInt" || m == "parseDouble") hint = " (use " + m + "(s) or s." + m + "())";
+                        else if (m == "toBinaryString") hint = " (use n.toString(Base.Bin))";
+                        else if (m == "toHexString") hint = " (use n.toString(Base.Hex))";
+                        else if (m == "toOctalString") hint = " (use n.toString(Base.Oct))";
+                        error(c->location, "'" + t + "." + m + "()' does not exist" + hint);
+                    }
+                }
                 // int / double / bool values: only a small set of conversion methods
                 const bool isValue = cm->object->kind != ExprKind::Ident ||
                                      symbols_.resolve(static_cast<IdentExpr*>(cm->object.get())->name);
@@ -825,6 +842,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             Type ot = typeOf(i->object.get());
             if (ot.kind == TypeKind::Array && ot.element) return *ot.element;
             if (isMapType(ot)) return ot.typeArgs[1];
+            if (ot.kind == TypeKind::String) return makeBuiltin(TypeKind::String);
             return makeBuiltin(TypeKind::Unknown);
         }
         case ExprKind::Construct: {

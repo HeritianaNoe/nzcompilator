@@ -779,12 +779,21 @@ bool nz_str_is_empty(const char* s) {
 }
 
 double nz_parse_double(const char* s) {
-    if (!s || !*s) return 0.0;
+    if (!s) nz_throw("NumberFormatException: null string");
+    while (isspace((unsigned char)*s)) ++s;
+    if (!*s) nz_throw("NumberFormatException: empty number");
     char* end = NULL;
-    errno = 0;
     double v = strtod(s, &end);
-    if (end == s) return 0.0;
+    if (end == s) nz_throw("NumberFormatException: invalid number");
+    while (isspace((unsigned char)*end)) ++end;
+    if (*end != '\0') nz_throw("NumberFormatException: invalid character in number");
     return v;
+}
+
+char* nz_str_char_at(const char* s, int64_t index) {
+    if (!s || index < 0 || (uint64_t)index >= strlen(s))
+        nz_throw_kind("ArrayOutOfBoundsException", "string index out of bounds");
+    return nz_str_substring2(s, index, index + 1);
 }
 
 bool nz_parse_bool(const char* s) {
