@@ -368,6 +368,8 @@ jobs:
   collect:
     needs: [windows, linux, macos-universal, sanitizers]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # required to create the GitHub release
     steps:
       - uses: actions/download-artifact@v4
         with:
