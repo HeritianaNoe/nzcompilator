@@ -124,7 +124,7 @@ jobs:
           .\bin\nzc.exe --version
           foreach ($d in Get-ChildItem examples -Directory) {
             if (-not (Test-Path "$($d.FullName)\main.nz")) { continue }
-            .\bin\nzc.exe "examples\$($d.Name)" -o t.exe
+            .\bin\nzc.exe build "examples\$($d.Name)" -o t.exe
             if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: $($d.Name)"; exit 1 }
             $expected = 0
             if (Test-Path "$($d.FullName)\expected_exit.txt") { $expected = [int](Get-Content "$($d.FullName)\expected_exit.txt") }
@@ -222,7 +222,7 @@ jobs:
         run: |
           for f in examples/*/main.nz; do
             d="$(dirname "$f")"
-            ./build/nzc "$d" -o t
+            ./build/nzc build "$d" -o t
             bash scripts/run-example.sh "$d" ./t
           done
 
@@ -236,7 +236,7 @@ jobs:
           mkdir "$T/w"; cd "$T/w"
           for d in "$T"/inst/examples/*/; do
             n="$(basename "$d")"
-            "$T/inst/bin/nzc" "$d" -o "$n.bin"
+            "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
           "$T/inst/uninstall.sh" "$T/inst"
@@ -290,7 +290,7 @@ jobs:
         run: |
           for f in examples/*/main.nz; do
             d="$(dirname "$f")"
-            ./build/nzc "$d" -o t
+            ./build/nzc build "$d" -o t
             bash scripts/run-example.sh "$d" ./t
           done
 
@@ -304,7 +304,7 @@ jobs:
           mkdir "$T/w"; cd "$T/w"
           for d in "$T"/inst/examples/*/; do
             n="$(basename "$d")"
-            "$T/inst/bin/nzc" "$d" -o "$n.bin"
+            "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
           "$T/inst/uninstall.sh" "$T/inst"
@@ -352,7 +352,7 @@ jobs:
           done
           mkdir "$T/w"; cd "$T/w"
           for d in "$T"/nz-macos-universal/examples/*/; do
-            "$BIN" "$d" -o app
+            "$BIN" build "$d" -o app
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" ./app > /dev/null
           done
 

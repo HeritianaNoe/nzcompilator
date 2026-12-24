@@ -1,0 +1,44 @@
+#!/bin/sh
+# nzc create / build / run / clear on projects (build.json).   usage: project_cli.sh <nzc>
+NZC="$1"
+CLANG="${NZ_CLANG:-}"
+if [ -z "$CLANG" ]; then
+  for c in clang-18 clang; do command -v "$c" >/dev/null 2>&1 && CLANG="$c" && break; done
+fi
+[ -n "$CLANG" ] || { echo "no clang found: skipped"; exit 77; }
+export NZ_CLANG="$CLANG"
+TMP="${TMPDIR:-/tmp}/nz_project_$$"; mkdir -p "$TMP" || exit 1
+trap 'cd /; rm -rf "$TMP"' EXIT
+cd "$TMP" || exit 1
+die() { echo "FAIL: $*"; cat log 2>/dev/null; exit 1; }
+has() { tr -d '\r' < log | grep -qx "$1" || die "missing output: $1"; }
+
+"$NZC" create hello > log 2>&1 || die create
+"$NZC" run hello > log 2>&1 || die "run"
+has "Hello from NZ language!"
+[ -f hello/build/hello ] || [ -f hello/build/hello.exe ] || die "no binary in build/"
+"$NZC" hello -o hello > log 2>&1 && die "command-less form accepted"
+"$NZC" clear hello > log 2>&1 || die clear
+[ -d hello/build ] && [ -z "$(ls -A hello/build)" ] || die "build/ not emptied"
+
+# packages: same package without import, imported packages, run from inside the project
+"$NZC" create app > log 2>&1 || die create
+mkdir -p app/src/utils
+printf 'package app;\nint somme(int a, int b){ return a + b; }\n' > app/src/a.nz
+printf 'package app.utils;\nint mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
+printf 'package app;\nimport app.utils;\nwrite("{somme(2, 3)} {mult(2, 3)}");\n' > app/src/main.nz
+cat > app/build.json <<'J'
+{ "project": "app", "defaultPackage": "app",
+  "packages": [ { "package": "app", "path": "a.nz", },
+                { "package": "app.utils", "path": "utils/b.nz", }, ], }
+J
+(cd app && "$NZC" run > ../log 2>&1) || die "run inside project"
+has "5 6"
+
+# clear must never reach outside the build directory
+for bad in '.' '..' 'src' 'src/out' '/tmp'; do
+  printf '{ "project": "app", "build": "%s" }\n' "$bad" > app/build.json
+  "$NZC" clear app > log 2>&1 && die "clear accepted build=$bad"
+  [ -f app/src/main.nz ] || die "sources deleted"
+done
+echo ok

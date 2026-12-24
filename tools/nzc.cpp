@@ -4,10 +4,10 @@
  * Usage:
  *   nzc --version
  *   nzc --help
- *   nzc create <name>             Scaffold a project: <name>/main.nz
- *   nzc run  main.nz              Compile and run immediately
- *   nzc build main.nz -o main     Compile to a standalone native binary
- *   nzc main.nz [-o out] [-run]   Legacy form (still supported)
+ *   nzc create <name>             New project: <name>/build.json, src/main.nz, build/
+ *   nzc run   [dir | main.nz]     Compile and run
+ *   nzc build [dir | main.nz]     Compile; a project (build.json) writes into its build directory
+ *   nzc clear [dir]               Empty the project's build directory
  *
  * Pipeline: .nz -> LLVM IR (.ll) -> clang -> native executable (.exe on Windows)
  * Requires `clang` (LLVM 18) on PATH, or the NZ_CLANG environment variable.
@@ -22,6 +22,7 @@
 #endif
 #include "SemanticAnalyzer.hpp"
 #include "Diagnostics.hpp"
+#include "Project.hpp"
 #ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
 #include "Codegen.hpp"
 #include "llvm/ADT/SmallString.h"
@@ -94,6 +95,20 @@ struct UnitLoader {
     std::map<std::string, std::string> declaredIn;   // top-level name -> file
     std::vector<DeclPtr> decls;
     fs::path installDir;                             // where nzc lives: fallback for lib/*.nz
+    const nzproj::Project* project = nullptr;        // build.json: package -> files
+
+    bool loadPackage(const std::vector<fs::path>& files, const fs::path& entryFile) {
+        for (const auto& f : files) {
+            std::error_code ec;
+            if (fs::equivalent(f, entryFile, ec)) continue;
+            if (!fs::is_regular_file(f, ec)) {
+                std::cerr << "[nzc] error: build.json: file not found: " << f.string() << "\n";
+                return false;
+            }
+            if (!load(f, false, true)) return false;
+        }
+        return true;
+    }
 
     // Key used in declaredIn: plain name for types/vars; name + param types for functions
     // so true overloads (different signatures) are allowed at the top level.
@@ -202,6 +217,13 @@ struct UnitLoader {
             auto* imp = static_cast<ImportDecl*>(d.get());
             if (imp->isPackageStyle ? imp->path == "nz.system" : fs::path(imp->path).stem() == "system")
                 systemImported = true;
+            if (project && imp->isPackageStyle) {
+                const auto own = project->packages.find(imp->path);
+                if (own != project->packages.end()) {
+                    if (!loadPackage(own->second, project->rootDir() / "main.nz")) return false;
+                    continue;
+                }
+            }
             fs::path target;
             std::error_code ec2;
             if (imp->isPackageStyle) {
@@ -280,13 +302,13 @@ static void usage(const char* argv0) {
     std::cerr << "Usage:\n"
               << "  " << argv0 << " --version\n"
               << "  " << argv0 << " --help\n"
-              << "  " << argv0 << " create <name>                       Scaffold <name>/main.nz\n"
-              << "  " << argv0 << " run  <main.nz | dir> [options]     Compile and run immediately\n"
-              << "  " << argv0 << " build <main.nz | dir> [options]    Compile to a standalone native binary\n"
-              << "  " << argv0 << " <main.nz | dir> [options]          Legacy form (same as build)\n"
+              << "  " << argv0 << " create <name>                  New project in <name>/\n"
+              << "  " << argv0 << " run   [dir | main.nz] [options]  Compile and run\n"
+              << "  " << argv0 << " build [dir | main.nz] [options]  Compile to a native binary\n"
+              << "  " << argv0 << " clear [dir]                    Empty the build directory of a project\n"
               << "\n"
               << "Options:\n"
-              << "  -o <file>     Output executable name (default: a.out, a.exe on Windows)\n"
+              << "  -o <file>     Output name (default: <build>/<project> in a project, else a.out / a.exe)\n"
               << "  --emit-ir     Write LLVM IR to <n>.ll\n"
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
@@ -489,6 +511,7 @@ int main(int argc, char** argv) {
     bool emitIr = false;
     bool runAfter = false;
     bool checkOnly = false;
+    std::string command;          // "run", "build" or "clear"
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -499,55 +522,23 @@ int main(int argc, char** argv) {
             std::cout << "nzc " << NZC_VERSION << "\n";
             return 0;
         } else if (arg == "create") {
-            // nzc create <name>  — handled after the loop
-            if (i + 1 >= argc) {
-                std::cerr << "[nzc] error: create requires a project name\n"
-                          << "  usage: nzc create <name>\n";
+            if (i + 2 != argc) {
+                std::cerr << "[nzc] error: usage: nzc create <name>\n";
                 return 1;
             }
-            const std::string projName = argv[++i];
-            if (projName.empty() || projName[0] == '-' ||
-                projName.find('/') != std::string::npos ||
-                projName.find('\\') != std::string::npos) {
-                std::cerr << "[nzc] error: invalid project name '" << projName << "'\n"
-                          << "  use a simple name without path separators (e.g. hello)\n";
+            try {
+                const std::string name = argv[++i];
+                std::cout << "[nzc] Creating project '" << name << "'\n";
+                nzproj::create(name);
+                std::cout << "\nNext:\n  nzc run " << name << "\n";
+                return 0;
+            } catch (const std::exception& e) {
+                std::cerr << "[nzc] error: " << e.what() << "\n";
                 return 1;
             }
-            std::error_code ec;
-            const fs::path dir = projName;
-            if (fs::exists(dir, ec)) {
-                std::cerr << "[nzc] error: '" << dir.string() << "' already exists\n";
-                return 1;
-            }
-            if (!fs::create_directory(dir, ec)) {
-                std::cerr << "[nzc] error: cannot create directory '" << dir.string() << "'";
-                if (ec) std::cerr << ": " << ec.message();
-                std::cerr << "\n";
-                return 1;
-            }
-            const fs::path mainNz = dir / "main.nz";
-            {
-                std::ofstream out(mainNz);
-                if (!out) {
-                    std::cerr << "[nzc] error: cannot write " << mainNz.string() << "\n";
-                    return 1;
-                }
-                out << "// " << projName << " — NZ program\n";
-                out << "write(\"Hello from NZ language!\");\n";
-            }
-            std::cout << "[nzc] Creating project '" << projName << "'\n";
-            std::cout << "  " << dir.string() << "/main.nz\n";
-            std::cout << "\n";
-            std::cout << "Next:\n";
-            std::cout << "  nzc run  " << projName << "\n";
-            std::cout << "  nzc build " << projName << " -o " << projName << "\n";
-            return 0;
-        } else if (arg == "run") {
-            // nzc run <file> ...
-            runAfter = true;
-        } else if (arg == "build") {
-            // nzc build <file> ...  (explicit compile; default behaviour)
-            runAfter = false;
+        } else if (command.empty() && inputPath.empty() && (arg == "run" || arg == "build" || arg == "clear")) {
+            command = arg;
+            if (arg == "run") runAfter = true;
         } else if (arg == "-o" && i + 1 < argc) {
             outputName = argv[++i];
         } else if (arg == "--target" && i + 1 < argc) {
@@ -569,16 +560,43 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Entry point rule: a program always starts from main.nz.
-    //   nzc              -> ./main.nz
-    //   nzc <dir>        -> <dir>/main.nz
-    //   nzc other.nz     -> accepted, with a warning
-    if (inputPath.empty()) inputPath = "main.nz";
+    // nzc <file> without a command is rejected (--check builds nothing, so it stays allowed)
+    if (command.empty() && !checkOnly) {
+        if (argc < 2) usage(argv[0]);
+        else std::cerr << "[nzc] error: missing command. Use: nzc build " << (inputPath.empty() ? "<dir | main.nz>" : inputPath)
+                       << (outputName.empty() ? "" : " -o " + outputName) << "   (or nzc run)\n";
+        return 1;
+    }
+
+    // A directory with build.json is a project; any other input keeps the main.nz rule.
+    //   nzc build          -> ./
+    //   nzc build <dir>    -> <dir>/build.json, else <dir>/main.nz
+    nzproj::Project project;
+    bool inProject = false;
     {
         std::error_code ec;
-        if (fs::is_directory(inputPath, ec)) {
-            inputPath = (fs::path(inputPath) / "main.nz").string();
+        const fs::path where = inputPath.empty() ? fs::path(".") : fs::path(inputPath);
+        const bool isDir = fs::is_directory(where, ec);
+        inProject = isDir && fs::exists(where / "build.json", ec);
+        try {
+            if (inProject) project = nzproj::load(where);
+            if (command == "clear") {
+                if (!inProject) {
+                    std::cerr << "[nzc] error: no build.json in " << where.string() << "\n";
+                    return 1;
+                }
+                const size_t n = nzproj::clear(project);
+                std::cout << "[nzc] Cleared " << project.buildDir().string() << " (" << n << " item"
+                          << (n == 1 ? "" : "s") << ")\n";
+                return 0;
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "[nzc] error: " << e.what() << "\n";
+            return 1;
         }
+        if (inProject) inputPath = (project.rootDir() / "main.nz").string();
+        else if (inputPath.empty()) inputPath = "main.nz";
+        else if (isDir) inputPath = (where / "main.nz").string();
         if (!fs::exists(inputPath, ec)) {
             std::cerr << "[nzc] error: entry file not found: " << inputPath
                       << " (a .nz program starts from main.nz)\n";
@@ -595,6 +613,17 @@ int main(int argc, char** argv) {
     Toolchain tc = findToolchain(binDir, targetTriple);
     const bool winTarget = tc.triple.empty() ? kWindows : isWindowsTriple(tc.triple);
 
+    if (outputName.empty() && inProject && !checkOnly) {
+        std::error_code ec;
+        fs::create_directories(project.buildDir(), ec);
+        if (ec) {
+            std::cerr << "[nzc] error: cannot create " << project.buildDir().string() << ": " << ec.message() << "\n";
+            return 1;
+        }
+        outputName = (project.buildDir() / fs::u8path(project.name)).u8string();
+        // add .exe here: a dot in the project name is not an extension
+        if (winTarget) outputName += ".exe";
+    }
     if (outputName.empty()) outputName = winTarget ? "a.exe" : "a.out";
     fs::path exePath(outputName);
     if (winTarget && exePath.extension() != ".exe") exePath += ".exe";
@@ -618,6 +647,12 @@ int main(int argc, char** argv) {
     try {
         UnitLoader loader;
         loader.installDir = binDir;
+        if (inProject) {
+            // files of the default package are visible to main.nz without an import
+            loader.project = &project;
+            const auto own = project.packages.find(project.defaultPackage);
+            if (own != project.packages.end() && !loader.loadPackage(own->second, inputPath)) return 1;
+        }
         if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;

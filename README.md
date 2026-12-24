@@ -47,11 +47,20 @@ nzc --version
 # 2. Help
 nzc --help
 
-# 3. Run a .nz source file directly
-nzc run main.nz
+# 3. Projects (build.json)
+nzc create hello      # hello/build.json, hello/src/main.nz, hello/build/
+nzc run hello         # compile into hello/build/ and run
+nzc build hello       # compile into hello/build/
+nzc clear hello       # empty hello/build/
 
-# 4. Or compile into a standalone native binary
+# 4. Single file
+nzc run main.nz
 nzc build main.nz -o main
 ```
 
 
+
+A command is required: `nzc main.nz -o main` is now an error.
+
+In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
+`defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
