@@ -146,7 +146,7 @@ write("");
 write("=== toString / parse (instance methods) ===");
 write(42.toString());
 write(3.14.toString());
-write(true.toString());
+write("{true}");
 
 write("");
 write("=== int.toString(Base) ===");

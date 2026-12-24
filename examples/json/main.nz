@@ -8,20 +8,20 @@ string source = "{\"name\":\"Rakoto\",\"active\":true,\"score\":18.5,\"profile\"
 JsonValue data = JSON.parse(source);
 write("type = " + data.type());
 write("name = " + data.get("name").asString());
-write("active = " + data.get("active").asBool().toString());
-write("score = " + data.get("score").asDouble().toString());
+write("active = {data.get(\"active\").asBool()}");
+write("score = {data.get(\"score\").asDouble()}");
 
 // Nested dynamic object access.
 JsonValue profile = data.get("profile");
 write("city = " + profile.get("city").asString());
-write("level = " + profile.get("level").asInt().toString());
+write("level = {profile.get(\"level\").asInt()}");
 
 // Dynamic array access.
 JsonValue skills = data.get("skills");
-write("skills count = " + skills.length().toString());
+write("skills count = {skills.length()}");
 write("first skill = " + skills.at(0).asString());
 write("third skill = " + skills.at(2).asString());
-write("extra is null = " + data.get("extra").isNull().toString());
+write("extra is null = {data.get(\"extra\").isNull()}");
 
 // stringify validates the value and preserves its JSON representation.
 string output = JSON.stringify(data);
@@ -40,15 +40,19 @@ JsonDocument loaded = JSON.load("sample.json");
 write("loaded name = " + loaded.getString("name"));
 
 // RFC 8259 syntax checks: invalid numbers, trailing commas and trailing data.
-write("valid object = " + JSON.isValid("{\"ok\":true}").toString());
-write("reject leading zero = " + (!JSON.isValid("01")).toString());
-write("reject trailing comma = " + (!JSON.isValid("[1,2,]")).toString());
-write("reject trailing data = " + (!JSON.isValid("true false")).toString());
+bool validObj = JSON.isValid("{\"ok\":true}");
+bool leadZero = !JSON.isValid("01");
+bool trailComma = !JSON.isValid("[1,2,]");
+bool trailData = !JSON.isValid("true false");
+write("valid object = {validObj}");
+write("reject leading zero = {leadZero}");
+write("reject trailing comma = {trailComma}");
+write("reject trailing data = {trailData}");
 
 // Unicode: \uXXXX escapes (surrogate pairs included) are decoded to UTF-8.
 JsonValue uni = JSON.parse("{\"ville\":\"Fianarantsoa \\u00e9\\u20ac\\ud83d\\ude00\"}");
 write("unicode = " + uni.get("ville").asString());
-write("code points = " + uni.get("ville").length().toString());
+write("code points = {uni.get(\"ville\").length()}");
 write("ascii = " + JSON.stringifyStringAscii("é € 😀"));
 write("unicode default = " + JSON.stringifyString("é € 😀"));      // non-ASCII -> \\uXXXX
 write("utf-8 literal   = " + JSON.stringifyStringUtf8("é € 😀"));

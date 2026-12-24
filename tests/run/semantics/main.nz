@@ -43,4 +43,4 @@ write(parsed.toString(Base.Dec));
 double fractional = 12.30987;
 write(fractional.toInteger());
 write(12.34.toString());
-write(true.toString());
+write("{true}");
