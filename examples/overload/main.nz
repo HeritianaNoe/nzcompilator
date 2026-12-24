@@ -15,11 +15,11 @@ class Kajy {
     }
 
     void ampriseho(string anarana, int isa) {
-        write(anarana + " : " + toString(isa));
+        write(anarana + " : " + isa.toString());
     }
 
     void ampriseho(int isa, string anarana) {
-        write(toString(isa) + " -> " + anarana);
+        write(isa.toString() + " -> " + anarana);
     }
 }
 

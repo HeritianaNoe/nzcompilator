@@ -109,7 +109,7 @@ assertTrue("verify fails on wrong secret",
 // ---------------------------------------------------------------------------
 write("=== Hash / Cipher (edu) ===");
 write("checksum = " + Hash.checksum("NZ compiler"));
-write("same text = " + toString(Hash.equals("NZ compiler", "NZ compiler")));
+write("same text = " + Hash.equals("NZ compiler", "NZ compiler").toString());
 
 string eduKey = "secret-key";
 string eduCipher = Cipher.encrypt("Salama Tompoko", eduKey);

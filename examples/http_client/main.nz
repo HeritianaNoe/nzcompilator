@@ -13,13 +13,13 @@ if (res.status == 0) {
     return;
 }
 
-write("Status: " + toString(res.status) + " " + res.reasonPhrase);
+write("Status: " + res.status.toString() + " " + res.reasonPhrase);
 write("Content-Type: " + res.header("Content-Type", "(none)"));
 write(res.body);
 
 HttpResponse created = client.post("/items", "{\"name\":\"nz\"}");
-write("POST -> " + toString(created.status));
+write("POST -> " + created.status.toString());
 
 // One-shot request on a full URL
 HttpResponse other = HttpClient.fetch("http://127.0.0.1:8080/health");
-write("fetch -> " + toString(other.status));
+write("fetch -> " + other.status.toString());

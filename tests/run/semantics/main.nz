@@ -17,7 +17,7 @@ write(names.length + ds.length);
 int big = "5000000000".parseInt();
 write(big);
 write(big.toString(Base.Hex));
-write(toString(big, Base.Hex));
+write(big.toString(Base.Hex));
 
 // 64-bit values through arrays, string helpers and literals
 int[] wide = [5000000000, -5000000000];

@@ -25,7 +25,7 @@ document.save("sample_nested.xml");
 
 XmlDocument loaded = Xml.load("sample_nested.xml");
 write("root = " + loaded.root.name);
-write("child count = " + toString(loaded.root.childCount()));
+write("child count = " + loaded.root.childCount().toString());
 write("title = " + loaded.root.findChild("title").text);
 
 XmlNode firstBook = loaded.root.childAt(1);

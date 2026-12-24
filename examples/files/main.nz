@@ -19,7 +19,7 @@ write("--- 3. Append ---");
 if (rakitra.isExists()) {
     string votoatiny = rakitra.readAsString();
     write(votoatiny);
-    write("Halavany (octets) : " + toString(votoatiny.length));
+    write("Halavany (octets) : " + votoatiny.length.toString());
 }
 
 // 4. Binary stream (int[] of bytes 0..255)
@@ -27,12 +27,12 @@ write("--- 4. Binary ---");
 File bin = File("sample.bin");
 int[] payload = [0x4E, 0x5A, 0x00, 0x01, 0xFF, 0x7F]; // 'N' 'Z' + raw bytes
 bin.writeBytes(payload);
-write("size = " + toString(bin.size()));
+write("size = " + bin.size().toString());
 int[] loaded = bin.readBytes();
-write("loaded length = " + toString(loaded.length));
+write("loaded length = " + loaded.length.toString());
 int i = 0;
 while (i < loaded.length) {
-    write("byte[{i}] = " + toString(loaded[i]));
+    write("byte[{i}] = " + loaded[i].toString());
     i = i + 1;
 }
 

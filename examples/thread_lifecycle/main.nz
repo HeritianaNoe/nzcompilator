@@ -1,7 +1,7 @@
 import nz.system;
 
 void worker(int n) {
-    write("worker started with " + toString(n));
+    write("worker started with " + n.toString());
     Thread.sleep(50);
     write("worker done");
 }

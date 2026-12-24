@@ -123,6 +123,6 @@ write("Time: {now}");
 string phrase = "  NZ compiler workflow  ";
 write("trimmed: {phrase.trim()}");
 write("uppercase: {phrase.toUpperCase()}");
-write("task count as text: {toString(tasks.length)}");
+write("task count as text: {tasks.length.toString()}");
 
 write("========== END EXAMPLE 03 ==========");
