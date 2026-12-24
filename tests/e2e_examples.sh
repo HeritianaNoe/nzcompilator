@@ -26,9 +26,11 @@ for ex in "$@"; do
       echo "FAIL  $ex: exit code $rc (expected $exp_rc)"; cat "$TMP/$ex.err"; fail=1
     fi
   fi
-  # Normalize CRLF in expected.txt so Linux/mac runners match Windows-authored files
+  # Normalize CRLF on both sides: Windows-authored expected.txt files, and programs built on
+  # Windows, whose C runtime writes "\n" to stdout as "\r\n" (text mode)
   tr -d '\r' < "$dir/expected.txt" > "$TMP/$ex.expected"
-  if diff -u "$TMP/$ex.expected" "$TMP/$ex.out" >"$TMP/$ex.diff"; then echo "ok    $ex"
+  tr -d '\r' < "$TMP/$ex.out" > "$TMP/$ex.actual"
+  if diff -u "$TMP/$ex.expected" "$TMP/$ex.actual" >"$TMP/$ex.diff"; then echo "ok    $ex"
   else
     echo "FAIL  $ex: output differs"; cat "$TMP/$ex.diff"
     if [ -s "$TMP/$ex.err" ]; then echo "--- stderr ($ex) ---"; cat "$TMP/$ex.err"; fi
