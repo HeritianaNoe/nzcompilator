@@ -492,16 +492,8 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
         writeSym.returnType = Type(TypeKind::Void);
         symbols_.define("write", std::move(writeSym));
 
-        Symbol pi(SymbolKind::Function, "parseInt", Type(TypeKind::Int), Token{});
-        pi.returnType = Type(TypeKind::Int);
-        symbols_.define("parseInt", std::move(pi));
-
-        Symbol pd(SymbolKind::Function, "parseDouble", Type(TypeKind::Double), Token{});
-        pd.returnType = Type(TypeKind::Double);
-        symbols_.define("parseDouble", std::move(pd));
-
         const std::pair<const char*, TypeKind> natives[] = {
-            {"toString", TypeKind::String}, {"nzFileWrite", TypeKind::Void},
+            {"nzFileWrite", TypeKind::Void},
             {"nzFileRead", TypeKind::String}, {"nzFileExists", TypeKind::Bool},
             {"nzNow", TypeKind::Unknown}, {"nzThrow", TypeKind::Void},
             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},

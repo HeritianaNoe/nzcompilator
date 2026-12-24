@@ -120,7 +120,7 @@ class Date {
         // expects yyyy-MM-dd
         string[] parts = text.split("-");
         if (parts.length < 3) throw "DateTimeException: cannot parse '{text}'";
-        return Date(parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2]));
+        return Date(parts[0].parseInt(), parts[1].parseInt(), parts[2].parseInt());
     }
 }
 
@@ -230,11 +230,11 @@ class DateTime {
         int h = 0; int mi = 0; int s = 0;
         if (main.length > 1) {
             string[] tp = main[1].split(":");
-            if (tp.length > 0) h = parseInt(tp[0]);
-            if (tp.length > 1) mi = parseInt(tp[1]);
-            if (tp.length > 2) s = parseInt(tp[2]);
+            if (tp.length > 0) h = tp[0].parseInt();
+            if (tp.length > 1) mi = tp[1].parseInt();
+            if (tp.length > 2) s = tp[2].parseInt();
         }
-        return DateTime(parseInt(dp[0]), parseInt(dp[1]), parseInt(dp[2]), h, mi, s);
+        return DateTime(dp[0].parseInt(), dp[1].parseInt(), dp[2].parseInt(), h, mi, s);
     }
 }
 

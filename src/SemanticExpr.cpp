@@ -62,6 +62,10 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         hint = " (to read a line from the keyboard, use readLine())";
                     else if (n == "None" || n == "nil" || n == "NULL" || n == "undefined")
                         hint = " (the empty value is written null)";
+                    else if (n == "toString")
+                        hint = " (the function was removed: use value.toString() or n.toString(Base.Hex))";
+                    else if (n == "parseInt" || n == "parseDouble")
+                        hint = " (the function was removed: use s." + n + "())";
                     else if (!systemHint(n).empty())
                         hint = systemHint(n);
                     else {
@@ -273,7 +277,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     if (numType && !symbols_.resolve(t) && !symbols_.resolveType(t)) {
                         const std::string& m = cm->member;
                         std::string hint;
-                        if (m == "parseInt" || m == "parseDouble") hint = " (use " + m + "(s) or s." + m + "())";
+                        if (m == "parseInt" || m == "parseDouble") hint = " (use s." + m + "())";
                         else if (m == "toBinaryString") hint = " (use n.toString(Base.Bin))";
                         else if (m == "toHexString") hint = " (use n.toString(Base.Hex))";
                         else if (m == "toOctalString") hint = " (use n.toString(Base.Oct))";
@@ -360,9 +364,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     Symbol* best = resolveOverload(id->name, c->args, candidates);
                     // Built-ins (write, readLine, ...) often have empty params in the symbol table
                     // and special-cased checks below — do not treat them as overload failures.
-                    const bool isBuiltin = (id->name == "write" || id->name == "readLine" ||
-                                            id->name == "parseInt" || id->name == "parseDouble" ||
-                                            id->name == "toString");
+                    const bool isBuiltin = (id->name == "write" || id->name == "readLine");
                     if (!best && !isBuiltin && candidates.size() == 1)
                         best = candidates[0]; // fall back to the sole candidate for arity diagnostics
                     if (best && best->declNode && best->declNode->kind == DeclKind::Function) {
@@ -381,16 +383,6 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                                   " were given (build the text with interpolation: write(\"a={a}, b={b}\"))");
                     } else if (id->name == "readLine") {
                         if (!c->args.empty()) error(c->location, "readLine() takes no argument");
-                    } else if (id->name == "parseInt" || id->name == "parseDouble") {
-                        const size_t maxArgs = id->name == "parseInt" ? 2 : 1;
-                        if (c->args.empty() || c->args.size() > maxArgs)
-                            error(c->location, id->name + "() takes " + (maxArgs == 2 ? "the string to convert and an optional base (Base.Bin / Oct / Dec / Hex)"
-                                                                                       : "exactly one argument (the string to convert)"));
-                        else {
-                            Type at = typeOf(c->args[0].get());
-                            if (at.kind != TypeKind::String && at.kind != TypeKind::Unknown && at.kind != TypeKind::Null)
-                                error(c->args[0]->location, id->name + "() needs a string, got " + typeToString(at));
-                        }
                     }
                 }
             }
@@ -402,7 +394,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (m->member == "valueOf" && m->object->kind == ExprKind::Ident) {
                 const std::string& n = static_cast<IdentExpr*>(m->object.get())->name;
                 if (n == "String" || n == "string")
-                    error(m->location, "String.valueOf(x) was removed: use toString(x)");
+                    error(m->location, "String.valueOf(x) was removed: use x.toString()");
             }
             if (m->object->kind == ExprKind::Ident &&
                 static_cast<IdentExpr*>(m->object.get())->name == "Base" && !symbols_.resolveType("Base") &&

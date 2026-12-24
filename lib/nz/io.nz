@@ -281,7 +281,7 @@ class ProcessResult {
     }
 
     string toString() {
-        return "ProcessResult(exitCode=" + toString(this.exitCode) + ")";
+        return "ProcessResult(exitCode=" + this.exitCode.toString() + ")";
     }
 }
 

@@ -111,8 +111,7 @@ Type Codegen::typeOf(Expr* e) {
                 if (currentInfo_)
                     if (FunctionDecl* sig = findSig(currentInfo_->name, fname)) return sig->returnType;
                 if (fname == "readLine") return Type(TypeKind::String);
-                if (fname == "parseInt") return Type(TypeKind::Int);
-                if (!freeFns_.count(fname) && (fname == "toString" || fname == "nzFileRead" ||
+                if (!freeFns_.count(fname) && (fname == "nzFileRead" ||
                     fname == "nzPathNormalize" || fname == "nzPathJoin" || fname == "nzPathParent" ||
                     fname == "nzPathFileName" || fname == "nzPathCwd" || fname == "nzPathAbsolute" ||
                     fname == "nzPathHome" || fname == "nzPathTempDir" ||
@@ -859,28 +858,6 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return text ? rt("nz_write", {text}) : nullptr;
         }
         if (id->name == "nzNow" && c->args.empty()) return rt("nz_now", {});
-        if (id->name == "toString" && c->args.size() == 1 && !functions_.count("toString")) {
-            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
-            if (!own || own->params.size() != 1) {
-                llvm::Value* v = genExpr(c->args[0].get());
-                return v ? rt("nz_str_or_null", {stringify(c->args[0].get(), v)}) : getOrCreateString("null");
-            }
-        }
-        if (id->name == "toString" && c->args.size() == 2 && !functions_.count("toString")) {
-            FunctionDecl* own = currentInfo_ ? findSig(currentInfo_->name, "toString") : nullptr;
-            if (!own || own->params.size() != 2) {
-                llvm::Value* v = genExpr(c->args[0].get());
-                llvm::Value* base = genExpr(c->args[1].get());
-                if (!v || !base || !v->getType()->isIntegerTy(64) || !base->getType()->isIntegerTy(64)) {
-                    std::cerr << "error at line " << id->location.line
-                              << ": toString(value, base) expects (int, Base.Bin|Oct|Dec|Hex)\n";
-                    failed_ = true;
-                    Diagnostics::errorReported();
-                    return getOrCreateString("");
-                }
-                return callRuntime(module_->getFunction("nz_int_to_base"), {v, base}, "radix");
-            }
-        }
         // Natives used by lib/io.nz & lib/nz/io.nz
         if (id->name == "nzFileWrite" && c->args.size() == 3) {
             llvm::Value* p = genExpr(c->args[0].get());
@@ -1026,21 +1003,9 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         if (id->name == "nzHttpDechunk" && c->args.size() == 1)
             return rt("nz_http_dechunk", {coerceValue(genExpr(c->args[0].get()), i8PtrTy())});
 
-        // Console input and strict integer parsing.
+        // Console input.
         if (id->name == "readLine" && c->args.empty())
             return callRuntime(module_->getFunction("nz_read_line"), {}, "line");
-        if (id->name == "parseInt" && (c->args.size() == 1 || c->args.size() == 2)) {
-            llvm::Value* str = coerceValue(genExpr(c->args[0].get()), i8PtrTy());
-            if (c->args.size() == 1)
-                return callRuntime(module_->getFunction("nz_parse_int"), {str}, "pint");
-            llvm::Value* base = coerceValue(genExpr(c->args[1].get()), intTy());
-            return callRuntime(module_->getFunction("nz_parse_int_base"), {str, base}, "pint.base");
-        }
-        if (id->name == "parseDouble" && c->args.size() >= 1) {
-            llvm::Value* s = genExpr(c->args[0].get());
-            return callRuntime(module_->getFunction("nz_parse_double"),
-                                        {coerceValue(s, i8PtrTy())}, "pdbl");
-        }
         if (currentInfo_ && !functions_.count(id->name) && !namedValues_.count(id->name)) {
             if (MethodInfo* sm = findStaticMethod(currentInfo_, id->name))
                 return emitStaticCall(sm, c);
@@ -1193,7 +1158,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 
         /* Static Int.parseInt / toBinaryString / toHexString / toOctalString and
            Double.parseDouble were removed. Use string.parseInt() / int.toString(Base)
-           and the free functions parseInt / toString instead. */
+           / s.parseDouble() / value.toString() instead. */
 
         llvm::Value* obj = genExpr(mem->object.get());
         const int strArr = arrayElemIsString(ot);

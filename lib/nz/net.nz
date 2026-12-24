@@ -322,9 +322,9 @@ class HttpResponse {
             hdrs = hdrs + this.headerNames[i] + ": " + this.headerValues[i] + "\r\n";
         }
         if (!hasLen) {
-            hdrs = hdrs + "Content-Length: " + toString(this.body.length) + "\r\n";
+            hdrs = hdrs + "Content-Length: " + this.body.length.toString() + "\r\n";
         }
-        string line1 = "HTTP/1.1 " + toString(this.status) + " " + this.reasonPhrase + "\r\n";
+        string line1 = "HTTP/1.1 " + this.status.toString() + " " + this.reasonPhrase + "\r\n";
         return line1 + hdrs + "\r\n" + this.body;
     }
 
@@ -543,7 +543,7 @@ class HttpClient {
             if (colon > 0) {
                 curHost = authority.substring(0, colon);
                 try {
-                    curPort = parseInt(authority.substring(colon + 1));
+                    curPort = authority.substring(colon + 1).parseInt();
                 } catch (string e) {
                     return this.failure("invalid port in URL");
                 }
@@ -577,7 +577,7 @@ class HttpClient {
                 if (colon2 > 0) {
                     curHost = authority2.substring(0, colon2);
                     try {
-                        curPort = parseInt(authority2.substring(colon2 + 1));
+                        curPort = authority2.substring(colon2 + 1).parseInt();
                     } catch (string e2) {
                         return res;
                     }
@@ -624,7 +624,7 @@ class HttpClient {
             }
         }
 
-        string hostHeader = portNum == 80 ? hostName : hostName + ":" + toString(portNum);
+        string hostHeader = portNum == 80 ? hostName : hostName + ":" + portNum.toString();
         string reqHead = method + " " + path + " HTTP/1.1\r\n";
         reqHead = reqHead + "Host: " + hostHeader + "\r\n";
         for (int k = 0; k < names.length; k++) {
@@ -640,20 +640,20 @@ class HttpClient {
             reqHead = reqHead + "Content-Type: text/plain; charset=utf-8\r\n";
         }
         if (hasBody || method == "POST" || method == "PUT" || method == "PATCH") {
-            reqHead = reqHead + "Content-Length: " + toString(body.length) + "\r\n";
+            reqHead = reqHead + "Content-Length: " + body.length.toString() + "\r\n";
         }
         reqHead = reqHead + "Connection: close\r\n\r\n";
 
         // ---- transport ----
         int fd = nzHttpConnect(hostName, portNum, this.timeoutMs);
         if (fd < 0) {
-            return this.failure("cannot connect to " + hostName + ":" + toString(portNum));
+            return this.failure("cannot connect to " + hostName + ":" + portNum.toString());
         }
         nzHttpSend(fd, reqHead + body);
         string raw = nzHttpRecvAll(fd, this.maxResponseBytes);
         nzHttpClose(fd);
         if (raw.isEmpty()) {
-            return this.failure("no response from " + hostName + ":" + toString(portNum) + " (timeout or connection closed)");
+            return this.failure("no response from " + hostName + ":" + portNum.toString() + " (timeout or connection closed)");
         }
         return this.parseResponse(raw, method);
     }
@@ -680,7 +680,7 @@ class HttpClient {
         string reasonText = sp2 >= 0 ? afterVersion.substring(sp2 + 1) : "";
         int code = 0;
         try {
-            code = parseInt(codeText.trim());
+            code = codeText.trim().parseInt();
         } catch (string e) {
             return this.failure("malformed status code: " + codeText);
         }
@@ -717,14 +717,14 @@ class HttpClient {
         if (!cl.isEmpty()) {
             int want = -1;
             try {
-                want = parseInt(cl.trim());
+                want = cl.trim().parseInt();
             } catch (string e2) {
                 want = -1;
             }
             if (want >= 0 && bodyPart.length > want) {
                 bodyPart = bodyPart.substring(0, want);
             } else if (want >= 0 && bodyPart.length < want) {
-                this.lastError = "truncated body: got " + toString(bodyPart.length) + " of " + toString(want) + " bytes";
+                this.lastError = "truncated body: got " + bodyPart.length.toString() + " of " + want.toString() + " bytes";
             }
         }
         res.body = bodyPart;

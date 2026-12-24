@@ -235,11 +235,11 @@ class JSON {
         string s = raw.trim();
         if (typeOf(s) != "number" || s.indexOf(".") >= 0 || s.indexOf("e") >= 0 || s.indexOf("E") >= 0)
             throw "JsonException: value is not an integer";
-        return parseInt(s);
+        return s.parseInt();
     }
     static double valueDouble(string raw) {
         if (typeOf(raw) != "number") throw "JsonException: value is not a number";
-        return parseDouble(raw.trim());
+        return raw.trim().parseDouble();
     }
     static bool valueBool(string raw) {
         string s = raw.trim();
@@ -385,8 +385,8 @@ class JSON {
     static string stringifyStringAscii(string value) { return stringifyUnicode(value); }
     // Quoted JSON string that keeps non-ASCII characters as literal UTF-8.
     static string stringifyStringUtf8(string value) { return "\"" + escape(value) + "\""; }
-    static string stringifyInt(int value) { return toString(value); }
-    static string stringifyDouble(double value) { string raw = toString(value); parse(raw); return raw; }
+    static string stringifyInt(int value) { return value.toString(); }
+    static string stringifyDouble(double value) { string raw = value.toString(); parse(raw); return raw; }
     static string stringifyBool(bool value) { return value ? "true" : "false"; }
     static string stringifyNull() { return "null"; }
     static string compact(string raw) {
