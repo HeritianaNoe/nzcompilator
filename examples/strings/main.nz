@@ -178,10 +178,10 @@ double pi = 12.30987;
 write("12.30987.toInteger() = {pi.toInteger()}");
 
 write("");
-write("=== free functions (still available) ===");
-write(toString(42));
-write(parseInt("1010", Base.Bin));
-write(parseDouble("2.5"));
+write("=== string parse methods (preferred) ===");
+write(42.toString());
+write("1010".parseInt(Base.Bin));
+write("2.5".parseDouble());
 
 write("");
 write("Done.");

@@ -29,7 +29,7 @@ try {
 
 // 3. the base type catches all
 try {
-    int n = parseInt("12x");
+    int n = "12x".parseInt();
     write("{n}");
 } catch (Exception e) {
     write("any: {e.getName()}");
