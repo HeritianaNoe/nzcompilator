@@ -107,6 +107,45 @@ write(s.isEmpty());
         }
     }
 
+    // Regression: unqualified static const fields must resolve inside static methods.
+    // This is the exact pattern used by FanoronaBoard.inBounds(): r >= 0 && r < SIZE ...
+    {
+        const char* src3 = R"(
+class FanoronaBoard {
+    static const int SIZE = 3;
+    static bool inBounds(int r, int c) {
+        return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+    }
+    static bool outOfBounds(int r) {
+        return r < 0 || r >= SIZE;
+    }
+}
+write(FanoronaBoard.inBounds(1, 2));
+write(FanoronaBoard.inBounds(3, 0));
+write(FanoronaBoard.outOfBounds(-1));
+write(FanoronaBoard.outOfBounds(1));
+)";
+        Lexer lx3(src3);
+        Parser ps3(lx3);
+        auto u3 = ps3.parseCompilationUnit("logical_static_const.nz");
+        if (!u3) { std::cerr << "Parse failed (logical/static const regression)\n"; return 1; }
+        SemanticAnalyzer sa3;
+        sa3.analyze(*u3);
+        Codegen cg3("nz_test_logical_static_const");
+        if (!cg3.generate(*u3) || !cg3.emitIR("logical_static_const.ll")) {
+            std::cerr << "Codegen failed (logical/static const regression)\n";
+            return 1;
+        }
+        std::ifstream f3("logical_static_const.ll");
+        std::stringstream ss3;
+        ss3 << f3.rdbuf();
+        const std::string ir3 = ss3.str();
+        if (ir3.find("and.rhs") == std::string::npos || ir3.find("or.rhs") == std::string::npos) {
+            std::cerr << "Short-circuit && / || blocks were not emitted correctly\n";
+            return 1;
+        }
+    }
+
     std::cout << "\n✅ Codegen test finished.\n";
     return 0;
 }

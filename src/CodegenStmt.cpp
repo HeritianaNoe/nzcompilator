@@ -497,6 +497,26 @@ FieldDecl* Codegen::staticConst(MemberExpr* m) {
     return nullptr;
 }
 
+// Resolve an unqualified static const used inside one of its class methods.
+// Instance fields are handled separately through `this`; static constants have
+// no storage slot and are lowered directly from their initializer expression.
+FieldDecl* Codegen::staticConstIdent(const std::string& name) {
+    ClassInfo* ci = currentInfo_;
+    int guard = 0;
+    while (ci && guard++ < 64) {
+        if (ci->members) {
+            for (auto& d : *ci->members) {
+                if (d->kind != DeclKind::Field) continue;
+                auto* f = static_cast<FieldDecl*>(d.get());
+                if (f->name == name && f->isStatic && f->isConst && f->initializer)
+                    return f;
+            }
+        }
+        ci = ci->base.empty() ? nullptr : findClass(ci->base);
+    }
+    return nullptr;
+}
+
 // ------------------------------------------------------------
 // Static types
 // ------------------------------------------------------------

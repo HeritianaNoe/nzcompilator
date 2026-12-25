@@ -1,0 +1,496 @@
+// Fanorona 3 (Lakabetelo) - Version console NZ
+// Avadika avy amin'ny Flutter/Dart ho amin'ny language NZ.
+// Tsy misy interface graphique — console ihany.
+//
+// Fitsipika:
+//   - Solaitra 3x3
+//   - Vato 3 fotsy + 3 mainty
+//   - Afaka mifindra any amin'ny sela banga mifanila (orthogonal + diagonal raha azo)
+//   - Mandresy raha 3 mifanaraka (ligne / colonne / diagonale)
+//   - Na raha tsy manana lalana intsony ny mpifanandrina
+
+import nz.math;
+import nz.system;
+
+// ============================================================
+// Enum sy karazana
+// ============================================================
+enum Piece {
+    EMPTY,
+    WHITE,
+    BLACK
+}
+
+class Move {
+    int from;
+    int to;
+
+    Move(int from, int to) {
+        this.from = from;
+        this.to = to;
+    }
+
+    string toString() {
+        return "Move({from} -> {to})";
+    }
+}
+
+// ============================================================
+// FanoronaBoard
+// ============================================================
+class FanoronaBoard {
+    static const int SIZE = 3;
+    static const int TOTAL = 9;
+
+    Piece[] cells;
+    Piece currentPlayer;
+
+    FanoronaBoard() {
+        this.cells = [];
+        for (int i = 0; i < TOTAL; i++) {
+            this.cells.add(Piece.EMPTY);
+        }
+        this.currentPlayer = Piece.WHITE;
+        this.setupInitial();
+    }
+
+    // Clone
+    FanoronaBoard clone() {
+        FanoronaBoard b = FanoronaBoard();
+        for (int i = 0; i < TOTAL; i++) {
+            b.cells[i] = this.cells[i];
+        }
+        b.currentPlayer = this.currentPlayer;
+        return b;
+    }
+
+    static int rowOf(int i) { return i / SIZE; }
+    static int colOf(int i) { return i % SIZE; }
+    static int indexOf(int r, int c) { return r * SIZE + c; }
+    static bool inBounds(int r, int c) {
+        return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+    }
+
+    void setupInitial() {
+        for (int i = 0; i < TOTAL; i++) {
+            this.cells[i] = Piece.EMPTY;
+        }
+
+        if (Math.random() < 0.5) {
+            this.cells[indexOf(0, 0)] = Piece.WHITE;
+            this.cells[indexOf(1, 0)] = Piece.WHITE;
+            this.cells[indexOf(0, 1)] = Piece.WHITE;
+            this.cells[indexOf(2, 2)] = Piece.BLACK;
+            this.cells[indexOf(1, 2)] = Piece.BLACK;
+            this.cells[indexOf(2, 1)] = Piece.BLACK;
+        } else {
+            this.cells[indexOf(0, 0)] = Piece.BLACK;
+            this.cells[indexOf(1, 0)] = Piece.BLACK;
+            this.cells[indexOf(0, 1)] = Piece.BLACK;
+            this.cells[indexOf(2, 2)] = Piece.WHITE;
+            this.cells[indexOf(1, 2)] = Piece.WHITE;
+            this.cells[indexOf(2, 1)] = Piece.WHITE;
+        }
+    }
+
+    void clearBoard() {
+        for (int i = 0; i < TOTAL; i++) {
+            this.cells[i] = Piece.EMPTY;
+        }
+    }
+
+    // Directions: orthogonal + diagonal (diagonal raha (r+c) even)
+    int[][] directionsFrom(int index) {
+        int r = rowOf(index);
+        int c = colOf(index);
+        int[][] result = [];
+        int[][] dirs = [
+            [-1, 0], [1, 0], [0, -1], [0, 1],
+            [-1, -1], [-1, 1], [1, -1], [1, 1]
+        ];
+        for (int i = 0; i < dirs.length; i++) {
+            int dr = dirs[i][0];
+            int dc = dirs[i][1];
+            bool isDiagonal = (dr != 0 && dc != 0);
+            if (isDiagonal && ((r + c) % 2 != 0)) continue;
+            int nr = r + dr;
+            int nc = c + dc;
+            if (inBounds(nr, nc)) {
+                result.add([dr, dc]);
+            }
+        }
+        return result;
+    }
+
+    Piece opponentOf(Piece p) {
+        if (p == Piece.WHITE) return Piece.BLACK;
+        return Piece.WHITE;
+    }
+
+    Move[] simpleMovesFrom(int from) {
+        Move[] moves = [];
+        int r = rowOf(from);
+        int c = colOf(from);
+        int[][] dirs = this.directionsFrom(from);
+        for (int i = 0; i < dirs.length; i++) {
+            int nr = r + dirs[i][0];
+            int nc = c + dirs[i][1];
+            if (!inBounds(nr, nc)) continue;
+            int to = indexOf(nr, nc);
+            if (this.cells[to] == Piece.EMPTY) {
+                moves.add(Move(from, to));
+            }
+        }
+        return moves;
+    }
+
+    Move[] legalMovesFor(Piece player) {
+        Move[] moves = [];
+        for (int i = 0; i < TOTAL; i++) {
+            if (this.cells[i] != player) continue;
+            Move[] fromMoves = this.simpleMovesFrom(i);
+            for (int j = 0; j < fromMoves.length; j++) {
+                moves.add(fromMoves[j]);
+            }
+        }
+        return moves;
+    }
+
+    void applyMove(Move move) {
+        this.cells[move.to] = this.cells[move.from];
+        this.cells[move.from] = Piece.EMPTY;
+        this.currentPlayer = this.opponentOf(this.currentPlayer);
+    }
+
+    bool hasAnyMoves(Piece player) {
+        return this.legalMovesFor(player).length > 0;
+    }
+
+    int countPieces(Piece player) {
+        int n = 0;
+        for (int i = 0; i < TOTAL; i++) {
+            if (this.cells[i] == player) n++;
+        }
+        return n;
+    }
+
+    // Mamerina Piece.EMPTY raha tsy misy alignment
+    Piece checkAlignment() {
+        for (int r = 0; r < SIZE; r++) {
+            Piece p = this.cells[indexOf(r, 0)];
+            if (p != Piece.EMPTY &&
+                p == this.cells[indexOf(r, 1)] &&
+                p == this.cells[indexOf(r, 2)]) {
+                return p;
+            }
+        }
+        for (int c = 0; c < SIZE; c++) {
+            Piece p = this.cells[indexOf(0, c)];
+            if (p != Piece.EMPTY &&
+                p == this.cells[indexOf(1, c)] &&
+                p == this.cells[indexOf(2, c)]) {
+                return p;
+            }
+        }
+        Piece center = this.cells[indexOf(1, 1)];
+        if (center != Piece.EMPTY) {
+            if (this.cells[indexOf(0, 0)] == center && this.cells[indexOf(2, 2)] == center) {
+                return center;
+            }
+            if (this.cells[indexOf(0, 2)] == center && this.cells[indexOf(2, 0)] == center) {
+                return center;
+            }
+        }
+        return Piece.EMPTY;
+    }
+
+    bool isGameOver() {
+        return this.checkAlignment() != Piece.EMPTY || !this.hasAnyMoves(this.currentPlayer);
+    }
+
+    // Mamerina Piece.EMPTY raha tsy misy mpandresy mbola
+    Piece winner() {
+        Piece align = this.checkAlignment();
+        if (align != Piece.EMPTY) return align;
+        if (!this.hasAnyMoves(this.currentPlayer)) {
+            return this.opponentOf(this.currentPlayer);
+        }
+        return Piece.EMPTY;
+    }
+
+    string pieceChar(Piece p) {
+        if (p == Piece.WHITE) return "O";
+        if (p == Piece.BLACK) return "X";
+        return ".";
+    }
+
+    void printBoard() {
+        write("");
+        write("    0   1   2");
+        write("  +---+---+---+");
+        for (int r = 0; r < SIZE; r++) {
+            string line = "{r} |";
+            for (int c = 0; c < SIZE; c++) {
+                int idx = indexOf(r, c);
+                line = line + " {this.pieceChar(this.cells[idx])} |";
+            }
+            write(line);
+            write("  +---+---+---+");
+        }
+        write("");
+    }
+
+    string playerName(Piece p) {
+        if (p == Piece.WHITE) return "Fotsy (O)";
+        if (p == Piece.BLACK) return "Mainty (X)";
+        return "?";
+    }
+}
+
+// ============================================================
+// Minimax AI
+// ============================================================
+class MinimaxAI {
+    int maxDepth;
+    Piece aiPlayer;
+
+    MinimaxAI(Piece aiPlayer, int maxDepth) {
+        this.aiPlayer = aiPlayer;
+        this.maxDepth = maxDepth;
+    }
+
+    // Mamerina Move miaraka amin'ny from=-1 raha tsy misy
+    Move findBestMove(FanoronaBoard board) {
+        int bestScore = -999999;
+        Move bestMove = Move(-1, -1);
+        bool hasBest = false;
+
+        Move[] moves = board.legalMovesFor(this.aiPlayer);
+        for (int i = 0; i < moves.length; i++) {
+            Move move = moves[i];
+            FanoronaBoard cloned = board.clone();
+            cloned.applyMove(move);
+            int score = this.minimax(cloned, this.maxDepth - 1, false);
+
+            if (!hasBest || score > bestScore) {
+                bestScore = score;
+                bestMove = move;
+                hasBest = true;
+            }
+        }
+        return bestMove;
+    }
+
+    int minimax(FanoronaBoard board, int depth, bool maximizing) {
+        if (depth == 0 || board.isGameOver()) {
+            return this.evaluate(board);
+        }
+
+        Piece player;
+        if (maximizing) {
+            player = this.aiPlayer;
+        } else {
+            player = board.opponentOf(this.aiPlayer);
+        }
+        Move[] moves = board.legalMovesFor(player);
+
+        if (moves.length == 0) {
+            return this.evaluate(board);
+        }
+
+        if (maximizing) {
+            int best = -100000;
+            for (int i = 0; i < moves.length; i++) {
+                FanoronaBoard cloned = board.clone();
+                cloned.applyMove(moves[i]);
+                int score = this.minimax(cloned, depth - 1, false);
+                if (score > best) best = score;
+            }
+            return best;
+        } else {
+            int best = 100000;
+            for (int i = 0; i < moves.length; i++) {
+                FanoronaBoard cloned = board.clone();
+                cloned.applyMove(moves[i]);
+                int score = this.minimax(cloned, depth - 1, true);
+                if (score < best) best = score;
+            }
+            return best;
+        }
+    }
+
+    int evaluate(FanoronaBoard board) {
+        Piece opp = board.opponentOf(this.aiPlayer);
+
+        Piece w = board.winner();
+        if (w == this.aiPlayer) return 100000;
+        if (w == opp) return -100000;
+
+        int score = 0;
+
+        if (board.cells[4] == this.aiPlayer) score += 30;
+        if (board.cells[4] == opp) score -= 30;
+
+        int myMob = board.legalMovesFor(this.aiPlayer).length;
+        int oppMob = board.legalMovesFor(opp).length;
+        score += (myMob - oppMob) * 5;
+
+        return score;
+    }
+}
+
+// ============================================================
+// Helpers input
+// ============================================================
+string trimStr(string s) {
+    if (s == null) return "";
+    int start = 0;
+    int end = s.length();
+    while (start < end) {
+        string ch = s.substring(start, start + 1);
+        if (ch != " " && ch != "\t" && ch != "\r" && ch != "\n") break;
+        start++;
+    }
+    while (end > start) {
+        string ch = s.substring(end - 1, end);
+        if (ch != " " && ch != "\t" && ch != "\r" && ch != "\n") break;
+        end--;
+    }
+    if (start >= end) return "";
+    return s.substring(start, end);
+}
+
+int parseIndex(string s) {
+    s = trimStr(s);
+    if (s.length() == 0) return -1;
+
+    // "0".."8"
+    if (s.length() == 1) {
+        int v = s.parseInt();
+        if (v >= 0 && v <= 8) return v;
+        return -1;
+    }
+
+    // "r c" na "r,c" na "r-c"
+    string[] parts = [];
+    string cur = "";
+    for (int i = 0; i < s.length(); i++) {
+        string ch = s.substring(i, i + 1);
+        if (ch == " " || ch == "," || ch == "-") {
+            if (cur.length() > 0) {
+                parts.add(cur);
+                cur = "";
+            }
+        } else {
+            cur = cur + ch;
+        }
+    }
+    if (cur.length() > 0) parts.add(cur);
+
+    if (parts.length == 2) {
+        int r = parts[0].parseInt();
+        int c = parts[1].parseInt();
+        if (r >= 0 && r < 3 && c >= 0 && c < 3) {
+            return FanoronaBoard.indexOf(r, c);
+        }
+    }
+    return -1;
+}
+
+// ============================================================
+// Programme principal (console)
+// ============================================================
+write("========================================");
+write("   FANORONA 3  (Lakabetelo) — NZ");
+write("========================================");
+write("");
+write("Fitsipika fohy:");
+write("  - Solaitra 3x3. O = Fotsy, X = Mainty");
+write("  - Mifindra any amin'ny sela banga mifanila");
+write("  - Mandresy: 3 mifanaraka na tsy manana lalana intsony ny mpifanandrina");
+write("");
+write("Fidiana: isan'ny sela 0..8  na  'r c' (ohatra 0 1)");
+write("  0 1 2");
+write("  3 4 5");
+write("  6 7 8");
+write("");
+
+FanoronaBoard board = FanoronaBoard();
+MinimaxAI ai = MinimaxAI(Piece.BLACK, 6);
+
+write("Ianao = Fotsy (O). AI = Mainty (X).");
+write("Manomboka ianao.");
+write("");
+
+while (!board.isGameOver()) {
+    board.printBoard();
+    write("Mpifaninana ankehitriny: {board.playerName(board.currentPlayer)}");
+
+    if (board.currentPlayer == Piece.WHITE) {
+        Move[] legal = board.legalMovesFor(Piece.WHITE);
+        if (legal.length == 0) {
+            write("Tsy manana lalana intsony ianao!");
+            break;
+        }
+
+        write("Lalana azo:");
+        for (int i = 0; i < legal.length; i++) {
+            write("  {legal[i].from} -> {legal[i].to}");
+        }
+
+        int from = -1;
+        int to = -1;
+        bool valid = false;
+        while (!valid) {
+            write("Avy aiza (from 0-8 na 'r c') ?");
+            string sFrom = readLine();
+            from = parseIndex(sFrom);
+            if (from < 0) {
+                write("Tsy marina. Andramo indray.");
+                continue;
+            }
+            write("Ho aiza (to 0-8 na 'r c') ?");
+            string sTo = readLine();
+            to = parseIndex(sTo);
+            if (to < 0) {
+                write("Tsy marina. Andramo indray.");
+                continue;
+            }
+
+            for (int i = 0; i < legal.length; i++) {
+                if (legal[i].from == from && legal[i].to == to) {
+                    valid = true;
+                    break;
+                }
+            }
+            if (!valid) {
+                write("Tsy lalana azo io. Safidio amin'ny lisitra.");
+            }
+        }
+
+        Move humanMove = Move(from, to);
+        board.applyMove(humanMove);
+        write("Nifindra ianao: {from} -> {to}");
+    } else {
+        write("AI (Minimax) mieritreritra...");
+        Move aiMove = ai.findBestMove(board);
+        if (aiMove.from < 0) {
+            write("AI tsy mahita lalana!");
+            break;
+        }
+        board.applyMove(aiMove);
+        write("AI nifindra: {aiMove.from} -> {aiMove.to}");
+    }
+}
+
+board.printBoard();
+Piece w = board.winner();
+if (w == Piece.WHITE) {
+    write("*** NANDRESY IANAO (Fotsy / O) ! ***");
+} else if (w == Piece.BLACK) {
+    write("*** NANDRESY NY AI (Mainty / X) ! ***");
+} else {
+    write("*** Lalao tapitra ***");
+}
+write("");
+write("Misaotra nanao Fanorona 3 amin'ny NZ!");

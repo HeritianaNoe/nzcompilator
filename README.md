@@ -65,6 +65,14 @@ A command is required: `nzc main.nz -o main` is now an error.
 In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
 `defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
 
+## Logical operators (`&&` / `||`)
+
+`&&` and `||` are lowered with short-circuit control flow (conditional branches and LLVM
+basic blocks), so the right-hand expression is evaluated only when required. Static constants
+used without a class qualifier inside their declaring class methods are resolved from the class
+and its base classes. A code-generation regression test covers the `static const SIZE` pattern
+used by bounds checks such as `r >= 0 && r < SIZE && c >= 0 && c < SIZE`.
+
 ## Strings
 
 Strings are UTF-8. `length()`, indexes (`s[i]`, `substring`, `indexOf`, `left`, `right`) and pad widths count

@@ -232,6 +232,7 @@ private:
     void genDoWhile(DoWhileStmt* w);
     void genSwitch(SwitchStmt* sw);
     FieldDecl* staticConst(MemberExpr* m);
+    FieldDecl* staticConstIdent(const std::string& name);
     int builtinBase(MemberExpr* m);   // Base.Bin / Oct / Dec / Hex, 0 if not one
     bool failed_ = false;             // an error was reported during generation
     void genReturn(ReturnStmt* r);

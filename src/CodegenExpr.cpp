@@ -40,6 +40,7 @@ Type Codegen::typeOf(Expr* e) {
             auto* id = static_cast<IdentExpr*>(e);
             auto it = localTypes_.find(id->name);
             if (it != localTypes_.end()) return it->second;
+            if (FieldDecl* sc = staticConstIdent(id->name)) return sc->type;
             if (currentInfo_ && namedValues_.count("this")) {
                 auto f = currentInfo_->fields.find(id->name);
                 if (f != currentInfo_->fields.end()) return f->second.type;
@@ -395,6 +396,8 @@ llvm::Value* Codegen::genIdent(IdentExpr* id) {
             return builder_->CreateLoad(gv->getValueType(), gv, id->name);
         return it->second;
     }
+    if (FieldDecl* sc = staticConstIdent(id->name))
+        return genExpr(sc->initializer.get());
     if (currentInfo_ && namedValues_.count("this")) {
         llvm::Type* fty = nullptr;
         if (llvm::Value* addr = fieldAddr(namedValues_["this"], currentInfo_, id->name, nullptr, &fty))
