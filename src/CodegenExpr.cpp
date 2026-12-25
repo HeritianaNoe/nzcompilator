@@ -537,7 +537,7 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
         case TokenType::BitOr: case TokenType::BitAnd: case TokenType::BitXor:
         case TokenType::Shl:   case TokenType::Shr: {
             if (isFP || !L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) {
-                std::cerr << "error: bitwise/shift operators require integer operands\n";
+                std::cerr << Diagnostics::plain("", "Operator needs an int: bitwise/shift operators require integer operands") << "\n";
                 failed_ = true;
                 Diagnostics::errorReported();
                 return nullptr;
@@ -690,7 +690,7 @@ llvm::Value* Codegen::genUnary(UnaryExpr* u) {
         }
         case TokenType::BitNot:
             if (!v->getType()->isIntegerTy()) {
-                std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
+                std::cerr << Diagnostics::format(u->location, "error", "Operator '~' needs an int") << "\n";
                 failed_ = true;
                 Diagnostics::errorReported();
                 return nullptr;

@@ -159,7 +159,7 @@ struct UnitLoader {
         for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
             if (fs::exists(root / "lib" / "system.nz", ec))
                 return load(root / "lib" / "system.nz", false, true);
-        std::cerr << "[nzc] error: lib/system.nz (package nz.system) not found next to nzc\n";
+        std::cerr << Diagnostics::plain("", "lib/system.nz (package nz.system) not found next to nzc") << "\n";
         return false;
     }
 
@@ -168,9 +168,9 @@ struct UnitLoader {
         const std::string key = fs::weakly_canonical(file, ec).string();
 
         if (std::find(stack.begin(), stack.end(), key) != stack.end()) {
-            std::cerr << "[nzc] error: circular import: ";
-            for (auto& f : stack) std::cerr << fs::path(f).filename().string() << " -> ";
-            std::cerr << file.filename().string() << "\n";
+            std::string cycle = "circular import: ";
+            for (auto& f : stack) cycle += fs::path(f).filename().string() + " -> ";
+            std::cerr << Diagnostics::plain("", cycle + file.filename().string()) << "\n";
             return false;
         }
         if (done.count(key)) return true;   // already loaded (diamond import)
@@ -206,8 +206,9 @@ struct UnitLoader {
             syntaxErrors = 1;
         }
         if (!unit) {
-            std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
-                      << " - compilation stopped\n";
+            if (!Diagnostics::json())
+                std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
+                          << " - compilation stopped\n";
             return false;
         }
 
@@ -314,6 +315,8 @@ static void usage(const char* argv0) {
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  -run          Compile and run immediately (legacy; prefer: nzc run ...)\n"
               << "  --check       Only check the program (syntax + semantic), do not build\n"
+              << "  --max-errors=N      Stop after N errors (default 1, 0 = no limit)\n"
+              << "  --diagnostics=json  One JSON diagnostic per line on stderr\n"
               << "  --version     Print version (" NZC_VERSION ") and exit\n"
               << "  -h, --help    Show this help\n"
               << "\n"
@@ -503,6 +506,7 @@ static fs::path findRuntime(const fs::path& binDir) {
 }
 
 int main(int argc, char** argv) {
+    Diagnostics::maxErrors() = 1;   // --max-errors overrides
     std::string inputPath;
     std::string outputName;
     std::string targetTriple;
@@ -549,6 +553,15 @@ int main(int argc, char** argv) {
             emitObj = true;
         } else if (arg == "-run") {
             runAfter = true;
+        } else if (arg.rfind("--max-errors=", 0) == 0) {
+            const std::string n = arg.substr(13);
+            if (n.empty() || n.size() > 6 || n.find_first_not_of("0123456789") != std::string::npos) {
+                std::cerr << "[nzc] error: --max-errors expects a number (0 = no limit)\n";
+                return 1;
+            }
+            Diagnostics::maxErrors() = std::stoi(n);
+        } else if (arg == "--diagnostics=json") {
+            Diagnostics::json() = true;
         } else if (arg == "--check") {
             checkOnly = true;
         } else if (!arg.empty() && arg[0] != '-') {
@@ -603,7 +616,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         if (fs::path(inputPath).filename() != "main.nz") {
-            std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
+            if (!Diagnostics::json()) std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
                       << inputPath << ")\n";
         }
     }
@@ -643,7 +656,7 @@ int main(int argc, char** argv) {
         return cmd;
     };
 
-    Diagnostics::stopAtFirstError() = true;
+    Diagnostics::immediate() = true;
     try {
         UnitLoader loader;
         loader.installDir = binDir;
@@ -688,8 +701,7 @@ int main(int argc, char** argv) {
             std::stable_sort(sorted.begin(), sorted.end(), byPos);
             for (const auto& e : sorted) {
                 if (e.message.find("[note]") != std::string::npos) continue;
-                std::cerr << e.format("error") << "\n";
-                ++semaErrors;
+                ++semaErrors;   // already printed by the analyzer as it was found
             }
         }
                 // Free-function keys are "name#type#type"; the synthetic entry is still "main" or "main#..."
@@ -698,11 +710,12 @@ int main(int argc, char** argv) {
             if (kv.first == "main" || kv.first.compare(0, 5, "main#") == 0) { hasMain = true; break; }
         }
         if (!hasMain) {
-            std::cerr << inputPath << ": error: nothing to run: a .nz program is the list of statements written at the top\n"
-                      << "  level of main.nz (there is no main()), e.g.  write(\"Hello\");\n";
+            std::cerr << Diagnostics::plain(inputPath, "nothing to run: a .nz program is the list of statements "
+                         "written at the top level of main.nz (there is no main()), e.g.  write(\"Hello\");") << "\n";
             ++semaErrors;
         }
         if (semaErrors > 0) {
+            if (Diagnostics::json()) return 1;
             std::cerr << semaErrors << " error" << (semaErrors == 1 ? "" : "s");
             if (!shownWarnings.empty()) std::cerr << " and " << shownWarnings.size() << " warning" << (shownWarnings.size() == 1 ? "" : "s");
             std::cerr << " - compilation stopped\n";

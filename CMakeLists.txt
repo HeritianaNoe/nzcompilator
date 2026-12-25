@@ -308,3 +308,6 @@ if(NZ_ENABLE_ANTLR_FRONTEND)
         target_compile_options(nzc PRIVATE -frtti)
     endif()
 endif()
+
+# --max-errors and --diagnostics=json
+add_test(NAME diagnostics_cli_e2e COMMAND sh ${CMAKE_SOURCE_DIR}/tests/diagnostics_cli.sh $<TARGET_FILE:nzc>)

@@ -9,6 +9,8 @@
 // once with Diagnostics::registerFile() so that any stage (lexer, parser, semantic analysis)
 // can print the same, uniform message.
 #include "Token.hpp"
+#include "ErrorCodes.hpp"
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -19,15 +21,53 @@ namespace nz {
 
 class Diagnostics {
 public:
-    // nzc turns this on: the first error ends the process. Off by default so that the
-    // library (unit tests, fuzzer) keeps its error recovery and collects every error.
-    static bool& stopAtFirstError() { static bool stop = false; return stop; }
+    // nzc sets the limit (--max-errors, default 1; 0 = no limit). The library keeps 0 so that
+    // unit tests and the fuzzer collect every error.
+    static int& maxErrors() { static int max = 0; return max; }
+    // True when nzc drives: errors are printed as soon as they are found.
+    static bool& immediate() { static bool on = false; return on; }
+    static int& errorCount() { static int n = 0; return n; }
+    static bool& json() { static bool on = false; return on; }
+
+    static void summary() {
+        if (!json())
+            std::cerr << errorCount() << (errorCount() == 1 ? " error" : " errors")
+                      << " - compilation stopped" << std::endl;
+    }
 
     // Call right after an error has been printed.
     static void errorReported() {
-        if (!stopAtFirstError()) return;
-        std::cerr << "1 error - compilation stopped" << std::endl;
-        std::exit(1);
+        ++errorCount();
+        if (maxErrors() > 0 && errorCount() >= maxErrors()) { summary(); std::exit(1); }
+    }
+
+    static std::string jsonString(const std::string& s) {
+        std::string out = "\"";
+        for (unsigned char c : s) {
+            if (c == '"' || c == '\\') { out += '\\'; out += char(c); }
+            else if (c == '\n') out += "\\n";
+            else if (c < 0x20) { char buf[8]; std::snprintf(buf, sizeof buf, "\\u%04x", c); out += buf; }
+            else out += char(c);
+        }
+        return out + "\"";
+    }
+
+    // One JSON object per line. line / column are 1-based (0 = no position); columns count bytes.
+    static std::string jsonLine(const std::string& file, int line, int column, int span,
+                                const std::string& severity, const std::string& message) {
+        return "{\"file\":" + jsonString(file) + ",\"line\":" + std::to_string(line) +
+               ",\"column\":" + std::to_string(column) +
+               ",\"endColumn\":" + std::to_string(column + span) +
+               ",\"severity\":" + jsonString(severity) +
+               ",\"code\":" + jsonString(severity == "error" ? errorCodeFor(message) : "") +
+               ",\"message\":" + jsonString(message) + "}";
+    }
+
+    // A driver error that has no source position.
+    static std::string plain(const std::string& file, const std::string& message) {
+        if (json()) return jsonLine(file, 0, 0, 0, "error", message);
+        return (file.empty() ? std::string("[nzc]") : file + ":") + (file.empty() ? " " : " ") +
+               "error[" + errorCodeFor(message) + "]: " + message;
     }
 
     // Registers a source file and returns its id (>= 1). Registering the same path twice
@@ -66,8 +106,13 @@ public:
     // "file:line:col: severity: message" (+ source excerpt when the file is registered).
     static std::string format(const Token& at, const std::string& severity, const std::string& message,
                               int span = 0) {
+        if (json())
+            return jsonLine(fileName(at.file), at.line, at.column, span > 0 ? span : tokenSpan(at),
+                            severity, message);
+        std::string label = severity;
+        if (severity == "error") label += std::string("[") + errorCodeFor(message) + "]";
         std::string out = fileName(at.file) + ":" + std::to_string(at.line) + ":" +
-                          std::to_string(at.column) + ": " + severity + ": " + message;
+                          std::to_string(at.column) + ": " + label + ": " + message;
         std::string src = sourceLine(at.file, at.line);
         if (src.empty() && at.type != TokenType::Eof) return out;
         if (span <= 0) span = tokenSpan(at);
