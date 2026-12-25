@@ -19,7 +19,7 @@ write("--- 3. Append ---");
 if (rakitra.isExists()) {
     string votoatiny = rakitra.readAsString();
     write(votoatiny);
-    write("Halavany (octets) : " + votoatiny.length.toString());
+    write("Halavany (octets) : " + nzByteLength(votoatiny).toString());
 }
 
 // 4. Binary stream (int[] of bytes 0..255)

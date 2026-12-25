@@ -247,11 +247,11 @@ static void test_unicode(void) {
     const char* text = "h\xC3\xA9llo w\xC3\xB6rld \xE2\x82\xAC \xF0\x9F\x98\x80";   /* héllo wörld € 😀 */
     CHECK_STR(nz_str_dup(text), text);
     CHECK_STR(nz_str_concat("\xC3\xA9", "\xE2\x82\xAC"), "\xC3\xA9\xE2\x82\xAC");
-    CHECK(nz_str_length("\xC3\xA9") == 2);                                            /* lengths are in bytes */
+    CHECK(nz_str_length("\xC3\xA9") == 1 && nz_byte_length("\xC3\xA9") == 2);           /* length counts characters */
     CHECK_STR(nz_str_to_upper("h\xC3\xA9llo"), "H\xC3\xA9LLO");                      /* non-ASCII bytes untouched */
     CHECK_STR(nz_str_to_lower("H\xC3\x89LLO"), "h\xC3\x89llo");
     CHECK(nz_str_contains(text, "\xE2\x82\xAC") && nz_str_starts_with(text, "h\xC3\xA9"));
-    CHECK(nz_str_ends_with(text, "\xF0\x9F\x98\x80") && nz_str_index_of(text, "\xE2\x82\xAC") == 14);
+    CHECK(nz_str_ends_with(text, "\xF0\x9F\x98\x80") && nz_str_index_of(text, "\xE2\x82\xAC") == 12);
     CHECK_STR(nz_str_replace_all(text, "\xC3\xB6", "oe"), "h\xC3\xA9llo woerld \xE2\x82\xAC \xF0\x9F\x98\x80");
     CHECK_STR(nz_str_trim("  \xC3\xA9  "), "\xC3\xA9");
 
@@ -263,10 +263,13 @@ static void test_unicode(void) {
     nz_release((NzObject*)parts);
 
     /* padding with a multi-byte character never cuts it in half */
-    char* l = nz_str_pad_left("x", 6, "\xC3\xA9");
+    char* l = nz_str_pad_left("x", 3, "\xC3\xA9");
     CHECK(l && valid_utf8((unsigned char*)l) && strcmp(l, "\xC3\xA9\xC3\xA9x") == 0); free(l);
-    char* r = nz_str_pad_right("x", 5, "\xE2\x82\xAC");
+    char* r = nz_str_pad_right("x", 2, "\xE2\x82\xAC");
     CHECK(r && valid_utf8((unsigned char*)r) && strcmp(r, "x\xE2\x82\xAC") == 0); free(r);
+    CHECK_STR(nz_str_substring2(text, 1, 5), "\xC3\xA9llo");
+    CHECK_STR(nz_str_char_at(text, 14), "\xF0\x9F\x98\x80");
+    CHECK_STR(nz_str_right(text, 3), "\xE2\x82\xAC \xF0\x9F\x98\x80");
     CHECK_STR(nz_str_pad_left("ab", 5, "0"), "000ab");
     CHECK_STR(nz_str_pad_right("ab", 5, "xy"), "abxyx");
 

@@ -64,6 +64,11 @@ Type Codegen::typeOf(Expr* e) {
         }
         case ExprKind::Call: {
             auto* c = static_cast<CallExpr*>(e);
+            if (c->callee->kind == ExprKind::Ident) {
+                const std::string& fn = static_cast<IdentExpr*>(c->callee.get())->name;
+                if (fn == "nzByteLength" || fn == "nzCharCode") return Type(TypeKind::Int);
+                if (fn == "nzByteLeft" || fn == "nzFromCharCode") return Type(TypeKind::String);
+            }
             if (c->callee->kind == ExprKind::Member) {
                 auto* m = static_cast<MemberExpr*>(c->callee.get());
                 Type ot = typeOf(m->object.get());
@@ -889,6 +894,11 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             return rt("nz_hmac_sha256_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get())});
         if (id->name == "nzPbkdf2Hex" && c->args.size() == 3)
             return rt("nz_pbkdf2_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get()), genExpr(c->args[2].get())});
+        if (id->name == "nzByteLength" && c->args.size() == 1)
+            return callRuntime(module_->getFunction("nz_byte_length"), {genExpr(c->args[0].get())}, "blen");
+        if (id->name == "nzByteLeft" && c->args.size() == 2)
+            return callRuntime(module_->getFunction("nz_byte_left"),
+                {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "bleft");
         if (id->name == "nzCharCode" && c->args.size() == 2) {
             return callRuntime(module_->getFunction("nz_char_code"),
                 {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "ccode");

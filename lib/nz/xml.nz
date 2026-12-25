@@ -51,7 +51,7 @@ class XmlNode {
             return "<" + name + ">" + Xml.escape(text) + "</" + name + ">";
         }
         string body = "";
-        if (text.length > 0) body = body + Xml.escape(text);
+        if (text.length() > 0) body = body + Xml.escape(text);
         int i = 0;
         while (i < children.length) {
             body = body + children[i].toString();
@@ -82,7 +82,7 @@ class Xml {
     static string escape(string value) {
         string result = "";
         int i = 0;
-        while (i < value.length) {
+        while (i < value.length()) {
             string c = value.substring(i, i + 1);
             if (c == "&") result = result + "&amp;";
             else if (c == "<") result = result + "&lt;";
@@ -98,7 +98,7 @@ class Xml {
     static string unescape(string value) {
         string result = "";
         int i = 0;
-        while (i < value.length) {
+        while (i < value.length()) {
             if (value.substring(i, i + 5) == "&amp;") {
                 result = result + "&";
                 i = i + 5;
@@ -126,7 +126,7 @@ class Xml {
     // Returns the root node with children filled recursively.
     static XmlNode parseNode(string source) {
         string content = source.trim();
-        if (content.length == 0) throw "XmlException: empty content";
+        if (content.length() == 0) throw "XmlException: empty content";
 
         int open = content.indexOf("<");
         if (open < 0) throw "XmlException: missing opening tag";
@@ -138,9 +138,9 @@ class Xml {
         bool selfClosing = false;
         if (tagPart.endsWith("/")) {
             selfClosing = true;
-            tagPart = tagPart.substring(0, tagPart.length - 1).trim();
+            tagPart = tagPart.substring(0, tagPart.length() - 1).trim();
         }
-        if (tagPart.length == 0 || tagPart.startsWith("/"))
+        if (tagPart.length() == 0 || tagPart.startsWith("/"))
             throw "XmlException: invalid element name";
         // No attributes in this simplified grammar: name must be a single token.
         if (tagPart.indexOf(" ") >= 0) tagPart = tagPart.substring(0, tagPart.indexOf(" "));
@@ -156,10 +156,10 @@ class Xml {
         // Parse child elements; leftover text becomes node.text
         string textAcc = "";
         int pos = 0;
-        while (pos < inner.length) {
+        while (pos < inner.length()) {
             int nextOpen = inner.indexOf("<", pos);
             if (nextOpen < 0) {
-                textAcc = textAcc + inner.substring(pos, inner.length);
+                textAcc = textAcc + inner.substring(pos, inner.length());
                 break;
             }
             if (nextOpen > pos) {
@@ -176,7 +176,7 @@ class Xml {
             bool childSelf = false;
             if (childTagPart.endsWith("/")) {
                 childSelf = true;
-                childTagPart = childTagPart.substring(0, childTagPart.length - 1).trim();
+                childTagPart = childTagPart.substring(0, childTagPart.length() - 1).trim();
             }
             if (childTagPart.indexOf(" ") >= 0)
                 childTagPart = childTagPart.substring(0, childTagPart.indexOf(" "));
@@ -190,9 +190,9 @@ class Xml {
             string childEnd = "</" + childTagPart + ">";
             int childEndPos = inner.indexOf(childEnd, childClose);
             if (childEndPos < 0) throw "XmlException: missing closing tag for " + childTagPart;
-            string childSource = inner.substring(nextOpen, childEndPos + childEnd.length);
+            string childSource = inner.substring(nextOpen, childEndPos + childEnd.length());
             node.addChild(parseNode(childSource));
-            pos = childEndPos + childEnd.length;
+            pos = childEndPos + childEnd.length();
         }
         node.text = unescape(textAcc.trim());
         return node;
@@ -202,10 +202,10 @@ class Xml {
         string content = source.trim();
         int declarationEnd = content.indexOf("?>");
         if (content.startsWith("<?xml") && declarationEnd >= 0) {
-            content = content.substring(declarationEnd + 2, content.length).trim();
+            content = content.substring(declarationEnd + 2, content.length()).trim();
         }
         XmlNode root = parseNode(content);
-        if (root.name.length == 0) throw "XmlException: invalid root";
+        if (root.name.length() == 0) throw "XmlException: invalid root";
         return XmlDocument(root);
     }
 

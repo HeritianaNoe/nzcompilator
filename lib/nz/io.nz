@@ -101,7 +101,7 @@ class Path {
     string extension() {
         string name = this.fileName();
         int dot = name.lastIndexOf(".");
-        if (dot <= 0 || dot >= name.length - 1) return "";
+        if (dot <= 0 || dot >= name.length() - 1) return "";
         return name.substring(dot);
     }
 
@@ -213,9 +213,9 @@ class Path {
         string n = this.normalize();
         if (n == "/") return true;
         // Windows drive roots: "C:" or "C:/"
-        if (n.length == 2 || n.length == 3) {
+        if (n.length() == 2 || n.length() == 3) {
             string up = n.toUpperCase();
-            if (up.length >= 2 && up.substring(1, 2) == ":") return true;
+            if (up.length() >= 2 && up.substring(1, 2) == ":") return true;
         }
         return false;
     }

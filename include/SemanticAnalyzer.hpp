@@ -78,6 +78,7 @@ private:
             ? " (" + n + " is part of the package nz.system: add 'import nz.system;' at the top of the file)" : "";
     }
     void checkFutureConstruct(ConstructExpr* n);
+    const Expr* calleeNode_ = nullptr;    // callee of the call being analysed
     bool calleeContext_ = false;        // analysing the callee of a call: "Undefined function"
     int loopDepth_ = 0;
     int switchDepth_ = 0;

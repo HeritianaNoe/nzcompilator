@@ -253,7 +253,11 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     calleeDone = true;
                 }
             }
-            if (!calleeDone) analyzeExpr(c->callee.get());
+            if (!calleeDone) {
+                calleeNode_ = c->callee.get();
+                analyzeExpr(c->callee.get());
+                calleeNode_ = nullptr;
+            }
             if (c->callee->kind == ExprKind::Member) {       // const Map: read only
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 if (cm->object->kind == ExprKind::Ident &&
@@ -423,6 +427,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     break;
                 }
             }
+            if (m->member == "length" && calleeNode_ != expr && typeOf(m->object.get()).kind == TypeKind::String)
+                error(m->location, "length is a method on string: write length()");
             {   // arrays: length, isEmpty, add, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {

@@ -138,7 +138,7 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
                      ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
                      ../tests/run/threads_future ../tests/run/string_order
                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
-                     ../tests/run/stack_overflow)
+                     ../tests/run/stack_overflow ../tests/run/unicode)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
 

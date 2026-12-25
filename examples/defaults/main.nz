@@ -35,8 +35,8 @@ bool mametrakaBool() {
 
 string s;               // "" (empty, length 0)
 write("String: {s} \n");
-write("Size: {s.length} \n");   // == 0
-write("global string: [{gs}] {gs.length}");
+write("Size: {s.length()} \n");   // == 0
+write("global string: [{gs}] {gs.length()}");
 
 mametraka();
 mametraka();       // static double keeps its value between calls
@@ -46,4 +46,4 @@ mametrakaBool();
 mametrakaBool();
 
 string local;      // "" as well
-write("local string size = {local.length}");
+write("local string size = {local.length()}");

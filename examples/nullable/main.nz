@@ -31,7 +31,7 @@ bool mametrakaBool() {
     return sb;
 }
 
-write("String default: [{gs}] length={gs.length}");
+write("String default: [{gs}] length={gs.length()}");
 
 mametraka();
 mametrakaInt();

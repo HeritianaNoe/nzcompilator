@@ -1,0 +1,2153 @@
+diff -ruaN /tmp/o/CMakeLists.txt ./CMakeLists.txt
+--- /tmp/o/CMakeLists.txt	2026-12-24 08:32:52.000000000 +0000
++++ ./CMakeLists.txt	2026-12-25 08:06:12.398680354 +0000
+@@ -138,7 +138,7 @@
+                      ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
+                      ../tests/run/threads_future ../tests/run/string_order
+                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
+-                     ../tests/run/stack_overflow)
++                     ../tests/run/stack_overflow ../tests/run/unicode)
+     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+ endif()
+ 
+@@ -308,3 +308,6 @@
+         target_compile_options(nzc PRIVATE -frtti)
+     endif()
+ endif()
++
++# --max-errors and --diagnostics=json
++add_test(NAME diagnostics_cli_e2e COMMAND sh ${CMAKE_SOURCE_DIR}/tests/diagnostics_cli.sh $<TARGET_FILE:nzc>)
+diff -ruaN /tmp/o/README.md ./README.md
+--- /tmp/o/README.md	2026-12-24 08:32:52.000000000 +0000
++++ ./README.md	2026-12-25 08:06:12.398854534 +0000
+@@ -64,3 +64,9 @@
+ 
+ In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
+ `defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
++
++## Strings
++
++Strings are UTF-8. `length()`, indexes (`s[i]`, `substring`, `indexOf`, `left`, `right`) and pad widths count
++Unicode code points: `'qwerty'.length()` is 6, `'é'.length()` is 1. `length` without `()` is an error on a string
++(arrays keep the `length` property). For bytes (I/O, network, crypto) use `nzByteLength(s)`.
+diff -ruaN /tmp/o/docs/errors.md ./docs/errors.md
+--- /tmp/o/docs/errors.md	1970-01-01 00:00:00.000000000 +0000
++++ ./docs/errors.md	2026-12-25 08:04:10.229884764 +0000
+@@ -0,0 +1,136 @@
++# Kaody error .nz
++
++| Code | Pattern |
++|---|---|
++| NZ0001 | `Invalid literal` |
++| NZ0002 | `Invalid exponent` |
++| NZ0003 | `Invalid number` |
++| NZ0004 | `Unterminated string literal` |
++| NZ0005 | `Unterminated block comment` |
++| NZ0006 | `typographic` |
++| NZ0007 | `Unexpected character` |
++| NZ0008 | `Unexpected control character` |
++| NZ0101 | `Unknown keyword` |
++| NZ0102 | `does not exist in .nz` |
++| NZ0103 | `is not a boolean value` |
++| NZ0104 | `without a matching` |
++| NZ0105 | `only allowed inside a switch` |
++| NZ0106 | `there is no matching` |
++| NZ0107 | `Invalid initializer` |
++| NZ0108 | `Invalid assignment target` |
++| NZ0109 | `keywords cannot be used` |
++| NZ0110 | `Expected expression` |
++| NZ0111 | `Expected a type` |
++| NZ0112 | `Expected declaration` |
++| NZ0113 | `Missing ')'` |
++| NZ0114 | `Missing ']'` |
++| NZ0115 | `Missing '}' in string interpolation` |
++| NZ0116 | `Missing '}'` |
++| NZ0117 | `Expected ';'` |
++| NZ0118 | `Expected ')'` |
++| NZ0119 | `Expected ']'` |
++| NZ0120 | `Expected '}'` |
++| NZ0121 | `Expected '{'` |
++| NZ0122 | `Expected '('` |
++| NZ0123 | `Expected ':'` |
++| NZ0124 | `Expected '>'` |
++| NZ0125 | `must start with an uppercase` |
++| NZ0126 | `Unexpected ';'` |
++| NZ0127 | `nested too deeply` |
++| NZ0128 | `too deeply nested` |
++| NZ0199 | `Expected` |
++| NZ0201 | `Undefined identifier` |
++| NZ0202 | `Undefined function` |
++| NZ0203 | `Unknown type` |
++| NZ0204 | `Unknown generic type` |
++| NZ0205 | `Redeclaration of` |
++| NZ0206 | `Duplicate type name` |
++| NZ0207 | `is already defined` |
++| NZ0208 | `Type mismatch` |
++| NZ0209 | `Cannot assign to const` |
++| NZ0210 | `must be initialized` |
++| NZ0211 | `is read-only` |
++| NZ0212 | `out of range for int` |
++| NZ0213 | `Cannot compare` |
++| NZ0214 | `Operator` |
++| NZ0215 | `Condition of` |
++| NZ0216 | `Cannot index` |
++| NZ0217 | `index must be` |
++| NZ0218 | `Map key` |
++| NZ0219 | `Map value` |
++| NZ0220 | `Array elements` |
++| NZ0221 | `has no member` |
++| NZ0222 | `has no method` |
++| NZ0223 | `does not exist` |
++| NZ0224 | `Cannot assign` |
++| NZ0225 | `has no variant` |
++| NZ0226 | `immutable` |
++| NZ0227 | `generic type parameter` |
++| NZ0228 | `type argument` |
++| NZ0301 | `Base class` |
++| NZ0302 | `is not a class` |
++| NZ0303 | `is not an interface` |
++| NZ0304 | `Interface '` |
++| NZ0305 | `Cyclic` |
++| NZ0306 | `'override'` |
++| NZ0307 | `does not override` |
++| NZ0308 | `Missing 'override'` |
++| NZ0309 | `does not implement` |
++| NZ0310 | `must implement abstract` |
++| NZ0311 | `abstract class` |
++| NZ0312 | `constructor` |
++| NZ0313 | `private` |
++| NZ0314 | `protected` |
++| NZ0315 | `'this'` |
++| NZ0316 | `Duplicate field` |
++| NZ0317 | `Duplicate method` |
++| NZ0318 | `struct '` |
++| NZ0319 | `Duplicate enum variant` |
++| NZ0320 | `has no variants` |
++| NZ0401 | `Too many arguments` |
++| NZ0402 | `Missing argument` |
++| NZ0403 | `No overload` |
++| NZ0404 | `has type` |
++| NZ0405 | `argument` |
++| NZ0406 | `Future` |
++| NZ0407 | `Duplicate parameter` |
++| NZ0501 | `without a 'return'` |
++| NZ0502 | `Return type mismatch` |
++| NZ0503 | `cannot return a value` |
++| NZ0504 | `must return a` |
++| NZ0505 | `outside of a loop` |
++| NZ0506 | `try` |
++| NZ0507 | `'throw'` |
++| NZ0508 | `catch variable` |
++| NZ0509 | `'static'` |
++| NZ0510 | `'var' requires` |
++| NZ0511 | `'main' is no longer` |
++| NZ0601 | `cannot find package` |
++| NZ0602 | `cannot find imported file` |
++| NZ0603 | `circular import` |
++| NZ0604 | `nothing to run` |
++| NZ0605 | `only allowed at the top level` |
++| NZ0606 | `was renamed` |
++| NZ0607 | `not found` |
++| NZ0129 | `to end the class body` |
++| NZ0130 | `to end the block` |
++| NZ0131 | `after the index` |
++| NZ0132 | `to end the array literal` |
++| NZ0133 | `after the expression` |
++| NZ0229 | `Cannot initialize field` |
++| NZ0230 | `Cannot modify const` |
++| NZ0231 | `Base.` |
++| NZ0232 | `expects a value of type` |
++| NZ0233 | `removeAt()` |
++| NZ0234 | `Cannot add ` |
++| NZ0235 | `Cannot insert ` |
++| NZ0236 | `the elements are` |
++| NZ0237 | `Arrays have no` |
++| NZ0238 | `on 2D arrays` |
++| NZ0239 | `not a constructible type` |
++| NZ0240 | `Duplicate key` |
++| NZ0321 | `but interface ` |
++| NZ0322 | `No matching method` |
++| NZ0408 | `.remove()` |
++| NZ0409 | `was removed` |
++| NZ0241 | `length is a method on string` |
+diff -ruaN /tmp/o/examples/04_full_syntax_tour/main.nz ./examples/04_full_syntax_tour/main.nz
+--- /tmp/o/examples/04_full_syntax_tour/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/04_full_syntax_tour/main.nz	2026-12-25 08:08:28.274905932 +0000
+@@ -213,7 +213,7 @@
+     double none = 0.0;
+     int unset = 0;
+     write("unset={unset} text=[{text}] none={none}");
+-    write("text vide ? {text.length == 0}");
++    write("text vide ? {text.length() == 0}");
+     unset = 7;
+     write("unset après affectation = {unset}");
+ 
+@@ -262,7 +262,7 @@
+     banner("3. Chaînes");
+     string s = "  Bonjour NZ Academy  ";
+     string t = s.trim();
+-    write("trim=[{t}] length={t.length}");
++    write("trim=[{t}] length={t.length()}");
+     write("upper={t.toUpperCase()} lower={t.toLowerCase()}");
+     write("startsWith={t.startsWith('Bonjour')} endsWith={t.endsWith('Academy')}");
+     write("contains(NZ)={t.contains('NZ')} indexOf(NZ)={t.indexOf('NZ')}");
+diff -ruaN /tmp/o/examples/bitwise/main.nz ./examples/bitwise/main.nz
+--- /tmp/o/examples/bitwise/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/bitwise/main.nz	2026-12-25 08:05:23.432470072 +0000
+@@ -25,7 +25,7 @@
+ write(x);
+ 
+ string open = "{";
+-write(open.length);  // 1
++write(open.length());  // 1
+ string s = "<a><b>";
+ write(s.indexOf("<", 1));  // 3
+ write(s.indexOf("<", 4));  // -1
+diff -ruaN /tmp/o/examples/defaults/main.nz ./examples/defaults/main.nz
+--- /tmp/o/examples/defaults/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/defaults/main.nz	2026-12-25 08:05:23.432561829 +0000
+@@ -35,8 +35,8 @@
+ 
+ string s;               // "" (empty, length 0)
+ write("String: {s} \n");
+-write("Size: {s.length} \n");   // == 0
+-write("global string: [{gs}] {gs.length}");
++write("Size: {s.length()} \n");   // == 0
++write("global string: [{gs}] {gs.length()}");
+ 
+ mametraka();
+ mametraka();       // static double keeps its value between calls
+@@ -46,4 +46,4 @@
+ mametrakaBool();
+ 
+ string local;      // "" as well
+-write("local string size = {local.length}");
++write("local string size = {local.length()}");
+diff -ruaN /tmp/o/examples/files/main.nz ./examples/files/main.nz
+--- /tmp/o/examples/files/main.nz	2026-12-24 18:31:36.000000000 +0000
++++ ./examples/files/main.nz	2026-12-25 08:06:12.383396718 +0000
+@@ -19,7 +19,7 @@
+ if (rakitra.isExists()) {
+     string votoatiny = rakitra.readAsString();
+     write(votoatiny);
+-    write("Halavany (octets) : " + votoatiny.length.toString());
++    write("Halavany (octets) : " + nzByteLength(votoatiny).toString());
+ }
+ 
+ // 4. Binary stream (int[] of bytes 0..255)
+diff -ruaN /tmp/o/examples/null_reference/main.nz ./examples/null_reference/main.nz
+--- /tmp/o/examples/null_reference/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/null_reference/main.nz	2026-12-25 08:07:27.057016627 +0000
+@@ -10,7 +10,7 @@
+ bool b;           // global -> false
+ string s;         // global -> "" (empty, not null)
+ write(a);
+-write("x={x} b={b} s=[{s}] length={s.length}");
++write("x={x} b={b} s=[{s}] length={s.length()}");
+ 
+ Olona o = Olona();
+ write("taona={o.taona} anarana=[{o.anarana}]");   // fields start at 0 and ""
+diff -ruaN /tmp/o/examples/nullable/main.nz ./examples/nullable/main.nz
+--- /tmp/o/examples/nullable/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/nullable/main.nz	2026-12-25 08:07:27.055617480 +0000
+@@ -31,7 +31,7 @@
+     return sb;
+ }
+ 
+-write("String default: [{gs}] length={gs.length}");
++write("String default: [{gs}] length={gs.length()}");
+ 
+ mametraka();
+ mametrakaInt();
+diff -ruaN /tmp/o/examples/nz_string_utils/main.nz ./examples/nz_string_utils/main.nz
+--- /tmp/o/examples/nz_string_utils/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/nz_string_utils/main.nz	2026-12-25 08:08:28.275276136 +0000
+@@ -3,19 +3,19 @@
+ 
+ string left(string s, int n) {
+     if (n <= 0) return "";
+-    if (n >= s.length) return s;
++    if (n >= s.length()) return s;
+     return s.substring(0, n);
+ }
+ 
+ string right(string s, int n) {
+     if (n <= 0) return "";
+-    if (n >= s.length) return s;
+-    return s.substring(s.length - n);
++    if (n >= s.length()) return s;
++    return s.substring(s.length() - n);
+ }
+ 
+ string[] toChar(string s) {
+     string[] chars = [];
+-    for (int i = 0; i < s.length; i++) {
++    for (int i = 0; i < s.length(); i++) {
+         chars.add(s.substring(i, i + 1));
+     }
+     return chars;
+@@ -23,7 +23,7 @@
+ 
+ string reverse(string s) {
+     string result = "";
+-    for (int i = s.length - 1; i >= 0; i--) {
++    for (int i = s.length() - 1; i >= 0; i--) {
+         result = result + s.substring(i, i + 1);
+     }
+     return result;
+@@ -38,7 +38,7 @@
+     string vowels = "aeiouyàâäéèêëîïôöùûü";
+     string lower  = text.toLowerCase();
+     int count = 0;
+-    for (int i = 0; i < lower.length; i++) {
++    for (int i = 0; i < lower.length(); i++) {
+         string c = lower.substring(i, i + 1);
+         if (vowels.contains(c)) {
+             count++;
+@@ -50,13 +50,13 @@
+ bool isAnagram(string a, string b) {
+     string sa = a.toLowerCase().replace(" ", "");
+     string sb = b.toLowerCase().replace(" ", "");
+-    if (sa.length != sb.length) return false;
++    if (sa.length() != sb.length()) return false;
+ 
+-    for (int i = 0; i < sa.length; i++) {
++    for (int i = 0; i < sa.length(); i++) {
+         string c = sa.substring(i, i + 1);
+         int countA = 0;
+         int countB = 0;
+-        for (int j = 0; j < sa.length; j++) {
++        for (int j = 0; j < sa.length(); j++) {
+             if (sa.substring(j, j + 1) == c) countA++;
+             if (sb.substring(j, j + 1) == c) countB++;
+         }
+@@ -70,13 +70,13 @@
+     string result = "";
+     for (int i = 0; i < words.length; i++) {
+         string w = words[i];
+-        if (w.length == 0) {
++        if (w.length() == 0) {
+             if (i > 0) result = result + " ";
+             continue;
+         }
+         string first = w.substring(0, 1).toUpperCase();
+         string rest  = "";
+-        if (w.length > 1) {
++        if (w.length() > 1) {
+             rest = w.substring(1).toLowerCase();
+         }
+         if (i > 0) result = result + " ";
+diff -ruaN /tmp/o/examples/security/main.nz ./examples/security/main.nz
+--- /tmp/o/examples/security/main.nz	2026-12-24 18:42:52.000000000 +0000
++++ ./examples/security/main.nz	2026-12-25 08:08:28.275698016 +0000
+@@ -88,11 +88,11 @@
+ 
+ string tok = SecureToken.generateDeterministic(12);
+ write("deterministic token = " + tok);
+-assertTrue("deterministic length", tok.length == 12);
++assertTrue("deterministic length", tok.length() == 12);
+ 
+ string tok2 = SecureToken.generate(24, 12345);
+ write("seeded token        = " + tok2);
+-assertTrue("seeded length", tok2.length == 24);
++assertTrue("seeded length", tok2.length() == 24);
+ 
+ string secret = "token-secret-key!";   // 16 bytes
+ string payload = "user=42|role=admin|exp=1735689600";
+diff -ruaN /tmp/o/examples/showcase/main.nz ./examples/showcase/main.nz
+--- /tmp/o/examples/showcase/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/showcase/main.nz	2026-12-25 08:07:27.057776426 +0000
+@@ -55,7 +55,7 @@
+     write("--- 3. String ---");
+     string s = "Hello World";
+     write("  s            = {s}");
+-    write("  length       = {s.length}");
++    write("  length       = {s.length()}");
+     write("  startsWith   = {s.startsWith(\"Hello\")}");
+     write("  endsWith     = {s.endsWith(\"World\")}");
+     write("  substring(6) = {s.substring(6)}");
+diff -ruaN /tmp/o/examples/strings/main.nz ./examples/strings/main.nz
+--- /tmp/o/examples/strings/main.nz	2026-12-24 18:42:54.000000000 +0000
++++ ./examples/strings/main.nz	2026-12-25 08:08:28.273840511 +0000
+@@ -5,19 +5,19 @@
+ 
+ string left(string s, int n) {
+     if (n <= 0) return "";
+-    if (n >= s.length) return s;
++    if (n >= s.length()) return s;
+     return s.substring(0, n);
+ }
+ 
+ string right(string s, int n) {
+     if (n <= 0) return "";
+-    if (n >= s.length) return s;
+-    return s.substring(s.length - n);
++    if (n >= s.length()) return s;
++    return s.substring(s.length() - n);
+ }
+ 
+ string[] toChar(string s) {
+     string[] chars = [];
+-    for (int i = 0; i < s.length; i++) {
++    for (int i = 0; i < s.length(); i++) {
+         chars.add(s.substring(i, i + 1));
+     }
+     return chars;
+@@ -25,7 +25,7 @@
+ 
+ string reverse(string s) {
+     string result = "";
+-    for (int i = s.length - 1; i >= 0; i--) {
++    for (int i = s.length() - 1; i >= 0; i--) {
+         result = result + s.substring(i, i + 1);
+     }
+     return result;
+@@ -40,7 +40,7 @@
+     string vowels = "aeiouyàâäéèêëîïôöùûü";
+     string lower  = text.toLowerCase();
+     int count = 0;
+-    for (int i = 0; i < lower.length; i++) {
++    for (int i = 0; i < lower.length(); i++) {
+         string c = lower.substring(i, i + 1);
+         if (vowels.contains(c)) {
+             count++;
+@@ -52,13 +52,13 @@
+ bool isAnagram(string a, string b) {
+     string sa = a.toLowerCase().replace(" ", "");
+     string sb = b.toLowerCase().replace(" ", "");
+-    if (sa.length != sb.length) return false;
++    if (sa.length() != sb.length()) return false;
+ 
+-    for (int i = 0; i < sa.length; i++) {
++    for (int i = 0; i < sa.length(); i++) {
+         string c = sa.substring(i, i + 1);
+         int countA = 0;
+         int countB = 0;
+-        for (int j = 0; j < sa.length; j++) {
++        for (int j = 0; j < sa.length(); j++) {
+             if (sa.substring(j, j + 1) == c) countA++;
+             if (sb.substring(j, j + 1) == c) countB++;
+         }
+@@ -72,13 +72,13 @@
+     string result = "";
+     for (int i = 0; i < words.length; i++) {
+         string w = words[i];
+-        if (w.length == 0) {
++        if (w.length() == 0) {
+             if (i > 0) result = result + " ";
+             continue;
+         }
+         string first = w.substring(0, 1).toUpperCase();
+         string rest  = "";
+-        if (w.length > 1) {
++        if (w.length() > 1) {
+             rest = w.substring(1).toLowerCase();
+         }
+         if (i > 0) result = result + " ";
+@@ -131,7 +131,7 @@
+ string s = "Hello World";
+ 
+ write("s = {s}");
+-write("length = {s.length}");
++write("length = {s.length()}");
+ write("startsWith Hello? {s.startsWith(\"Hello\")}");
+ write("endsWith World? {s.endsWith(\"World\")}");
+ write("substring(6) = {s.substring(6)}");
+diff -ruaN /tmp/o/examples/strings_extra/main.nz ./examples/strings_extra/main.nz
+--- /tmp/o/examples/strings_extra/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./examples/strings_extra/main.nz	2026-12-25 08:08:28.274364050 +0000
+@@ -24,7 +24,7 @@
+     string vowels = "aeiouyàâäéèêëîïôöùûü";
+     string lower  = text.toLowerCase();
+     int count = 0;
+-    for (int i = 0; i < lower.length; i++) {
++    for (int i = 0; i < lower.length(); i++) {
+         string c = lower.substring(i, i + 1);
+         if (vowels.contains(c)) count++;
+     }
+@@ -34,12 +34,12 @@
+ bool isAnagram(string a, string b) {
+     string sa = a.toLowerCase().replace(" ", "");
+     string sb = b.toLowerCase().replace(" ", "");
+-    if (sa.length != sb.length) return false;
+-    for (int i = 0; i < sa.length; i++) {
++    if (sa.length() != sb.length()) return false;
++    for (int i = 0; i < sa.length(); i++) {
+         string c = sa.substring(i, i + 1);
+         int countA = 0;
+         int countB = 0;
+-        for (int j = 0; j < sa.length; j++) {
++        for (int j = 0; j < sa.length(); j++) {
+             if (sa.substring(j, j + 1) == c) countA++;
+             if (sb.substring(j, j + 1) == c) countB++;
+         }
+@@ -53,9 +53,9 @@
+     string result = "";
+     for (int i = 0; i < words.length; i++) {
+         string w = words[i];
+-        if (w.length == 0) { if (i > 0) result = result + " "; continue; }
++        if (w.length() == 0) { if (i > 0) result = result + " "; continue; }
+         string first = w.substring(0, 1).toUpperCase();
+-        string rest  = w.length > 1 ? w.substring(1).toLowerCase() : "";
++        string rest  = w.length() > 1 ? w.substring(1).toLowerCase() : "";
+         if (i > 0) result = result + " ";
+         result = result + first + rest;
+     }
+diff -ruaN /tmp/o/include/Diagnostics.hpp ./include/Diagnostics.hpp
+--- /tmp/o/include/Diagnostics.hpp	2026-12-23 15:49:52.000000000 +0000
++++ ./include/Diagnostics.hpp	2026-12-25 07:06:47.281867827 +0000
+@@ -9,6 +9,8 @@
+ // once with Diagnostics::registerFile() so that any stage (lexer, parser, semantic analysis)
+ // can print the same, uniform message.
+ #include "Token.hpp"
++#include "ErrorCodes.hpp"
++#include <cstdio>
+ #include <cstdlib>
+ #include <iostream>
+ #include <string>
+@@ -19,15 +21,53 @@
+ 
+ class Diagnostics {
+ public:
+-    // nzc turns this on: the first error ends the process. Off by default so that the
+-    // library (unit tests, fuzzer) keeps its error recovery and collects every error.
+-    static bool& stopAtFirstError() { static bool stop = false; return stop; }
++    // nzc sets the limit (--max-errors, default 1; 0 = no limit). The library keeps 0 so that
++    // unit tests and the fuzzer collect every error.
++    static int& maxErrors() { static int max = 0; return max; }
++    // True when nzc drives: errors are printed as soon as they are found.
++    static bool& immediate() { static bool on = false; return on; }
++    static int& errorCount() { static int n = 0; return n; }
++    static bool& json() { static bool on = false; return on; }
++
++    static void summary() {
++        if (!json())
++            std::cerr << errorCount() << (errorCount() == 1 ? " error" : " errors")
++                      << " - compilation stopped" << std::endl;
++    }
+ 
+     // Call right after an error has been printed.
+     static void errorReported() {
+-        if (!stopAtFirstError()) return;
+-        std::cerr << "1 error - compilation stopped" << std::endl;
+-        std::exit(1);
++        ++errorCount();
++        if (maxErrors() > 0 && errorCount() >= maxErrors()) { summary(); std::exit(1); }
++    }
++
++    static std::string jsonString(const std::string& s) {
++        std::string out = "\"";
++        for (unsigned char c : s) {
++            if (c == '"' || c == '\\') { out += '\\'; out += char(c); }
++            else if (c == '\n') out += "\\n";
++            else if (c < 0x20) { char buf[8]; std::snprintf(buf, sizeof buf, "\\u%04x", c); out += buf; }
++            else out += char(c);
++        }
++        return out + "\"";
++    }
++
++    // One JSON object per line. line / column are 1-based (0 = no position); columns count bytes.
++    static std::string jsonLine(const std::string& file, int line, int column, int span,
++                                const std::string& severity, const std::string& message) {
++        return "{\"file\":" + jsonString(file) + ",\"line\":" + std::to_string(line) +
++               ",\"column\":" + std::to_string(column) +
++               ",\"endColumn\":" + std::to_string(column + span) +
++               ",\"severity\":" + jsonString(severity) +
++               ",\"code\":" + jsonString(severity == "error" ? errorCodeFor(message) : "") +
++               ",\"message\":" + jsonString(message) + "}";
++    }
++
++    // A driver error that has no source position.
++    static std::string plain(const std::string& file, const std::string& message) {
++        if (json()) return jsonLine(file, 0, 0, 0, "error", message);
++        return (file.empty() ? std::string("[nzc]") : file + ":") + (file.empty() ? " " : " ") +
++               "error[" + errorCodeFor(message) + "]: " + message;
+     }
+ 
+     // Registers a source file and returns its id (>= 1). Registering the same path twice
+@@ -66,8 +106,13 @@
+     // "file:line:col: severity: message" (+ source excerpt when the file is registered).
+     static std::string format(const Token& at, const std::string& severity, const std::string& message,
+                               int span = 0) {
++        if (json())
++            return jsonLine(fileName(at.file), at.line, at.column, span > 0 ? span : tokenSpan(at),
++                            severity, message);
++        std::string label = severity;
++        if (severity == "error") label += std::string("[") + errorCodeFor(message) + "]";
+         std::string out = fileName(at.file) + ":" + std::to_string(at.line) + ":" +
+-                          std::to_string(at.column) + ": " + severity + ": " + message;
++                          std::to_string(at.column) + ": " + label + ": " + message;
+         std::string src = sourceLine(at.file, at.line);
+         if (src.empty() && at.type != TokenType::Eof) return out;
+         if (span <= 0) span = tokenSpan(at);
+diff -ruaN /tmp/o/include/ErrorCodes.hpp ./include/ErrorCodes.hpp
+--- /tmp/o/include/ErrorCodes.hpp	1970-01-01 00:00:00.000000000 +0000
++++ ./include/ErrorCodes.hpp	2026-12-25 08:04:10.229884764 +0000
+@@ -0,0 +1,150 @@
++#pragma once
++// Stable diagnostic codes. A message gets the code of the first pattern it contains, so
++// order matters. Never renumber a published code; NZ9999 = not catalogued yet.
++#include <string>
++
++namespace nz {
++
++struct ErrorCode { const char* code; const char* pattern; };
++
++inline const char* errorCodeFor(const std::string& message) {
++    static const ErrorCode table[] = {
++        {"NZ0606", "was renamed"},
++        {"NZ0115", "Missing '}' in string interpolation"},
++        {"NZ0109", "keywords cannot be used"},
++        {"NZ0312", "constructor"},
++        {"NZ0318", "struct '"},
++        {"NZ0605", "only allowed at the top level"},
++        {"NZ0001", "Invalid literal"},
++        {"NZ0002", "Invalid exponent"},
++        {"NZ0003", "Invalid number"},
++        {"NZ0004", "Unterminated string literal"},
++        {"NZ0005", "Unterminated block comment"},
++        {"NZ0006", "typographic"},
++        {"NZ0007", "Unexpected character"},
++        {"NZ0008", "Unexpected control character"},
++        {"NZ0101", "Unknown keyword"},
++        {"NZ0102", "does not exist in .nz"},
++        {"NZ0103", "is not a boolean value"},
++        {"NZ0104", "without a matching"},
++        {"NZ0105", "only allowed inside a switch"},
++        {"NZ0106", "there is no matching"},
++        {"NZ0107", "Invalid initializer"},
++        {"NZ0108", "Invalid assignment target"},
++        {"NZ0110", "Expected expression"},
++        {"NZ0111", "Expected a type"},
++        {"NZ0112", "Expected declaration"},
++        {"NZ0113", "Missing ')'"},
++        {"NZ0114", "Missing ']'"},
++        {"NZ0116", "Missing '}'"},
++        {"NZ0117", "Expected ';'"},
++        {"NZ0118", "Expected ')'"},
++        {"NZ0119", "Expected ']'"},
++        {"NZ0120", "Expected '}'"},
++        {"NZ0121", "Expected '{'"},
++        {"NZ0122", "Expected '('"},
++        {"NZ0123", "Expected ':'"},
++        {"NZ0124", "Expected '>'"},
++        {"NZ0125", "must start with an uppercase"},
++        {"NZ0126", "Unexpected ';'"},
++        {"NZ0127", "nested too deeply"},
++        {"NZ0128", "too deeply nested"},
++        {"NZ0129", "to end the class body"},
++        {"NZ0130", "to end the block"},
++        {"NZ0131", "after the index"},
++        {"NZ0132", "to end the array literal"},
++        {"NZ0133", "after the expression"},
++        {"NZ0229", "Cannot initialize field"},
++        {"NZ0230", "Cannot modify const"},
++        {"NZ0231", "Base."},
++        {"NZ0232", "expects a value of type"},
++        {"NZ0233", "removeAt()"},
++        {"NZ0234", "Cannot add "},
++        {"NZ0235", "Cannot insert "},
++        {"NZ0236", "the elements are"},
++        {"NZ0237", "Arrays have no"},
++        {"NZ0238", "on 2D arrays"},
++        {"NZ0239", "not a constructible type"},
++        {"NZ0240", "Duplicate key"},
++        {"NZ0321", "but interface "},
++        {"NZ0322", "No matching method"},
++        {"NZ0408", ".remove()"},
++        {"NZ0409", "was removed"},
++        {"NZ0241", "length is a method on string"},
++        {"NZ0199", "Expected"},
++        {"NZ0201", "Undefined identifier"},
++        {"NZ0202", "Undefined function"},
++        {"NZ0203", "Unknown type"},
++        {"NZ0204", "Unknown generic type"},
++        {"NZ0205", "Redeclaration of"},
++        {"NZ0206", "Duplicate type name"},
++        {"NZ0207", "is already defined"},
++        {"NZ0208", "Type mismatch"},
++        {"NZ0209", "Cannot assign to const"},
++        {"NZ0210", "must be initialized"},
++        {"NZ0211", "is read-only"},
++        {"NZ0212", "out of range for int"},
++        {"NZ0213", "Cannot compare"},
++        {"NZ0214", "Operator"},
++        {"NZ0215", "Condition of"},
++        {"NZ0216", "Cannot index"},
++        {"NZ0217", "index must be"},
++        {"NZ0218", "Map key"},
++        {"NZ0219", "Map value"},
++        {"NZ0220", "Array elements"},
++        {"NZ0221", "has no member"},
++        {"NZ0222", "has no method"},
++        {"NZ0223", "does not exist"},
++        {"NZ0224", "Cannot assign"},
++        {"NZ0225", "has no variant"},
++        {"NZ0226", "immutable"},
++        {"NZ0227", "generic type parameter"},
++        {"NZ0228", "type argument"},
++        {"NZ0301", "Base class"},
++        {"NZ0302", "is not a class"},
++        {"NZ0303", "is not an interface"},
++        {"NZ0304", "Interface '"},
++        {"NZ0305", "Cyclic"},
++        {"NZ0306", "'override'"},
++        {"NZ0307", "does not override"},
++        {"NZ0308", "Missing 'override'"},
++        {"NZ0309", "does not implement"},
++        {"NZ0310", "must implement abstract"},
++        {"NZ0311", "abstract class"},
++        {"NZ0313", "private"},
++        {"NZ0314", "protected"},
++        {"NZ0315", "'this'"},
++        {"NZ0316", "Duplicate field"},
++        {"NZ0317", "Duplicate method"},
++        {"NZ0319", "Duplicate enum variant"},
++        {"NZ0320", "has no variants"},
++        {"NZ0401", "Too many arguments"},
++        {"NZ0402", "Missing argument"},
++        {"NZ0403", "No overload"},
++        {"NZ0404", "has type"},
++        {"NZ0407", "Duplicate parameter"},
++        {"NZ0405", "argument"},
++        {"NZ0406", "Future"},
++        {"NZ0501", "without a 'return'"},
++        {"NZ0502", "Return type mismatch"},
++        {"NZ0503", "cannot return a value"},
++        {"NZ0504", "must return a"},
++        {"NZ0505", "outside of a loop"},
++        {"NZ0506", "try"},
++        {"NZ0507", "'throw'"},
++        {"NZ0508", "catch variable"},
++        {"NZ0509", "'static'"},
++        {"NZ0510", "'var' requires"},
++        {"NZ0511", "'main' is no longer"},
++        {"NZ0601", "cannot find package"},
++        {"NZ0602", "cannot find imported file"},
++        {"NZ0603", "circular import"},
++        {"NZ0604", "nothing to run"},
++        {"NZ0607", "not found"},
++    };
++    for (const auto& e : table)
++        if (message.find(e.pattern) != std::string::npos) return e.code;
++    return "NZ9999";
++}
++
++} // namespace nz
+diff -ruaN /tmp/o/include/Interpolation.hpp ./include/Interpolation.hpp
+--- /tmp/o/include/Interpolation.hpp	2026-12-23 15:49:52.000000000 +0000
++++ ./include/Interpolation.hpp	2026-12-25 06:35:38.013758391 +0000
+@@ -7,7 +7,8 @@
+ 
+ namespace nz {
+ 
+-inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s) {
++inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s,
++                                                                bool* unterminated = nullptr) {
+     std::vector<std::pair<bool, std::string>> parts;
+     std::string cur;
+     int depth = 0;
+@@ -48,6 +49,8 @@
+             } else cur.push_back(ch);
+         }
+     }
++    // `{a` never closed is an error; a lone "{" (possibly followed by blanks) stays plain text
++    if (unterminated) *unterminated = depth > 0 && cur.find_first_not_of(" \t\r\n") != std::string::npos;
+     if (!cur.empty() || depth > 0) parts.push_back({false, (depth ? "{" : "") + cur});
+     return parts;
+ }
+diff -ruaN /tmp/o/include/SemanticAnalyzer.hpp ./include/SemanticAnalyzer.hpp
+--- /tmp/o/include/SemanticAnalyzer.hpp	2026-12-23 15:49:52.000000000 +0000
++++ ./include/SemanticAnalyzer.hpp	2026-12-25 08:04:10.228858889 +0000
+@@ -78,6 +78,7 @@
+             ? " (" + n + " is part of the package nz.system: add 'import nz.system;' at the top of the file)" : "";
+     }
+     void checkFutureConstruct(ConstructExpr* n);
++    const Expr* calleeNode_ = nullptr;    // callee of the call being analysed
+     bool calleeContext_ = false;        // analysing the callee of a call: "Undefined function"
+     int loopDepth_ = 0;
+     int switchDepth_ = 0;
+diff -ruaN /tmp/o/lib/nz/io.nz ./lib/nz/io.nz
+--- /tmp/o/lib/nz/io.nz	2026-12-24 15:51:42.000000000 +0000
++++ ./lib/nz/io.nz	2026-12-25 08:05:23.429479702 +0000
+@@ -101,7 +101,7 @@
+     string extension() {
+         string name = this.fileName();
+         int dot = name.lastIndexOf(".");
+-        if (dot <= 0 || dot >= name.length - 1) return "";
++        if (dot <= 0 || dot >= name.length() - 1) return "";
+         return name.substring(dot);
+     }
+ 
+@@ -213,9 +213,9 @@
+         string n = this.normalize();
+         if (n == "/") return true;
+         // Windows drive roots: "C:" or "C:/"
+-        if (n.length == 2 || n.length == 3) {
++        if (n.length() == 2 || n.length() == 3) {
+             string up = n.toUpperCase();
+-            if (up.length >= 2 && up.substring(1, 2) == ":") return true;
++            if (up.length() >= 2 && up.substring(1, 2) == ":") return true;
+         }
+         return false;
+     }
+diff -ruaN /tmp/o/lib/nz/json.nz ./lib/nz/json.nz
+--- /tmp/o/lib/nz/json.nz	2026-12-24 15:51:42.000000000 +0000
++++ ./lib/nz/json.nz	2026-12-25 08:07:27.059878365 +0000
+@@ -41,28 +41,28 @@
+     static bool digit(string c) { return "0123456789".indexOf(c) >= 0; }
+     static bool hex(string c) { return "0123456789abcdefABCDEF".indexOf(c) >= 0; }
+     static bool ws(string c) {
+-        if (c.length != 1) return false;
++        if (c.length() != 1) return false;
+         int code = nzCharCode(c, 0);
+         return code == 32 || code == 10 || code == 13 || code == 9;  // space \n \r \t
+     }
+     static int skipWs(string s, int i) {
+-        while (i < s.length && ws(ch(s, i))) i = i + 1;
++        while (i < s.length() && ws(ch(s, i))) i = i + 1;
+         return i;
+     }
+     static int scanString(string s, int i) {
+-        if (i >= s.length || ch(s, i) != "\"") throw "JsonException: expected string";
++        if (i >= s.length() || ch(s, i) != "\"") throw "JsonException: expected string";
+         i = i + 1;
+-        while (i < s.length) {
++        while (i < s.length()) {
+             string c = ch(s, i);
+             if (c == "\"") return i + 1;
+             if (c == "\\") {
+                 i = i + 1;
+-                if (i >= s.length) throw "JsonException: incomplete escape";
++                if (i >= s.length()) throw "JsonException: incomplete escape";
+                 string e = ch(s, i);
+                 if (e == "\"" || e == "\\" || e == "/" || e == "b" || e == "f" || e == "n" || e == "r" || e == "t") {
+                     i = i + 1;
+                 } else if (e == "u") {
+-                    if (i + 4 >= s.length) throw "JsonException: incomplete unicode escape";
++                    if (i + 4 >= s.length()) throw "JsonException: incomplete unicode escape";
+                     int j = i + 1;
+                     while (j <= i + 4) {
+                         if (!hex(ch(s, j))) throw "JsonException: invalid unicode escape";
+@@ -72,7 +72,7 @@
+                 } else throw "JsonException: invalid escape sequence";
+             } else {
+                 // RFC 8259 forbids unescaped U+0000..U+001F control characters.
+-                int code = nzCharCode(s, i);
++                int code = nzCharCode(c, 0);
+                 if (code < 32) throw "JsonException: unescaped control character";
+                 i = i + 1;
+             }
+@@ -81,7 +81,7 @@
+         return i;
+     }
+     static int scanNumber(string s, int i) {
+-        int n = s.length;
++        int n = s.length();
+         if (ch(s, i) == "-") i = i + 1;
+         if (i >= n) throw "JsonException: incomplete number";
+         if (ch(s, i) == "0") {
+@@ -106,32 +106,32 @@
+     }
+     static int scanValue(string s, int i) {
+         i = skipWs(s, i);
+-        if (i >= s.length) throw "JsonException: expected value";
++        if (i >= s.length()) throw "JsonException: expected value";
+         string c = ch(s, i);
+         if (c == "\"") return scanString(s, i);
+         if (c == "{") {
+             i = skipWs(s, i + 1);
+-            if (i < s.length && ch(s, i) == "}") return i + 1;
++            if (i < s.length() && ch(s, i) == "}") return i + 1;
+             while (true) {
+                 i = skipWs(s, i);
+                 i = scanString(s, i);
+                 i = skipWs(s, i);
+-                if (i >= s.length || ch(s, i) != ":") throw "JsonException: expected ':'";
++                if (i >= s.length() || ch(s, i) != ":") throw "JsonException: expected ':'";
+                 i = scanValue(s, i + 1);
+                 i = skipWs(s, i);
+-                if (i < s.length && ch(s, i) == "}") return i + 1;
+-                if (i >= s.length || ch(s, i) != ",") throw "JsonException: expected ',' or '}'";
++                if (i < s.length() && ch(s, i) == "}") return i + 1;
++                if (i >= s.length() || ch(s, i) != ",") throw "JsonException: expected ',' or '}'";
+                 i = i + 1;
+             }
+         }
+         if (c == "[") {
+             i = skipWs(s, i + 1);
+-            if (i < s.length && ch(s, i) == "]") return i + 1;
++            if (i < s.length() && ch(s, i) == "]") return i + 1;
+             while (true) {
+                 i = scanValue(s, i);
+                 i = skipWs(s, i);
+-                if (i < s.length && ch(s, i) == "]") return i + 1;
+-                if (i >= s.length || ch(s, i) != ",") throw "JsonException: expected ',' or ']'";
++                if (i < s.length() && ch(s, i) == "]") return i + 1;
++                if (i >= s.length() || ch(s, i) != ",") throw "JsonException: expected ',' or ']'";
+                 i = i + 1;
+             }
+         }
+@@ -145,7 +145,7 @@
+     static JsonValue parse(string text) {
+         int end = scanValue(text, 0);
+         end = skipWs(text, end);
+-        if (end != text.length) throw "JsonException: trailing characters after JSON value";
++        if (end != text.length()) throw "JsonException: trailing characters after JSON value";
+         return JsonValue(text.trim());
+     }
+     static bool isValid(string text) {
+@@ -155,7 +155,7 @@
+     }
+     static string typeOf(string raw) {
+         string s = raw.trim();
+-        if (s.length == 0) return "invalid";
++        if (s.length() == 0) return "invalid";
+         string c = ch(s, 0);
+         if (c == "{") return "object";
+         if (c == "[") return "array";
+@@ -172,7 +172,7 @@
+         string s = text.trim();
+         if (typeOf(s) != "object") throw "JsonException: get(key) requires an object";
+         int i = skipWs(s, 1);
+-        while (i < s.length && ch(s, i) != "}") {
++        while (i < s.length() && ch(s, i) != "}") {
+             int keyEnd = scanString(s, i);
+             string encodedKey = s.substring(i, keyEnd);
+             string decodedKey = unescape(s.substring(i + 1, keyEnd - 1));
+@@ -182,7 +182,7 @@
+             int valueEnd = scanValue(s, valueStart);
+             if (decodedKey == key) return JsonValue(s.substring(valueStart, valueEnd).trim());
+             i = skipWs(s, valueEnd);
+-            if (i < s.length && ch(s, i) == ",") i = skipWs(s, i + 1);
++            if (i < s.length() && ch(s, i) == ",") i = skipWs(s, i + 1);
+             else break;
+         }
+         throw "JsonException: property not found: " + key;
+@@ -199,12 +199,12 @@
+         if (index < 0) throw "JsonException: negative array index";
+         int i = skipWs(s, 1);
+         int current = 0;
+-        while (i < s.length && ch(s, i) != "]") {
++        while (i < s.length() && ch(s, i) != "]") {
+             int end = scanValue(s, i);
+             if (current == index) return JsonValue(s.substring(i, end).trim());
+             current = current + 1;
+             i = skipWs(s, end);
+-            if (i < s.length && ch(s, i) == ",") i = skipWs(s, i + 1);
++            if (i < s.length() && ch(s, i) == ",") i = skipWs(s, i + 1);
+             else break;
+         }
+         throw "JsonException: array index out of range";
+@@ -212,16 +212,16 @@
+     }
+     static int length(string text) {
+         string s = text.trim();
+-        if (typeOf(s) == "string") return unicodeLength(unescape(s.substring(1, s.length - 1)));
++        if (typeOf(s) == "string") return unescape(s.substring(1, s.length() - 1)).length;
+         if (typeOf(s) != "array") throw "JsonException: length requires an array or string";
+         int i = skipWs(s, 1);
+-        if (i < s.length && ch(s, i) == "]") return 0;
++        if (i < s.length() && ch(s, i) == "]") return 0;
+         int count = 0;
+-        while (i < s.length && ch(s, i) != "]") {
++        while (i < s.length() && ch(s, i) != "]") {
+             i = scanValue(s, i);
+             count = count + 1;
+             i = skipWs(s, i);
+-            if (i < s.length && ch(s, i) == ",") i = skipWs(s, i + 1);
++            if (i < s.length() && ch(s, i) == ",") i = skipWs(s, i + 1);
+             else break;
+         }
+         return count;
+@@ -229,7 +229,7 @@
+     static string valueString(string raw) {
+         string s = raw.trim();
+         if (typeOf(s) != "string") throw "JsonException: value is not a string";
+-        return unescape(s.substring(1, s.length - 1));
++        return unescape(s.substring(1, s.length() - 1));
+     }
+     static int valueInt(string raw) {
+         string s = raw.trim();
+@@ -254,8 +254,8 @@
+         string result = "";
+         int i = 0;
+         string hexDigits = "0123456789abcdef";
+-        while (i < value.length) {
+-            int code = nzCharCode(value, i);
++        while (i < value.length()) {
++            int code = nzCharCode(ch(value, i), 0);
+             if (code == 34) {                // "
+                 result = result + "\\\"";
+             } else if (code == 92) {         // \
+@@ -284,10 +284,10 @@
+     }
+     // value of 4 hex digits starting at i
+     static int hex4(string s, int i) {
+-        if (i + 4 > s.length) throw "JsonException: incomplete unicode escape";
++        if (i + 4 > s.length()) throw "JsonException: incomplete unicode escape";
+         int n = 0;
+         for (int k = i; k < i + 4; k = k + 1) {
+-            int c = nzCharCode(s, k);
++            int c = nzCharCode(ch(s, k), 0);
+             if (c >= 48 && c <= 57) n = n * 16 + (c - 48);
+             else if (c >= 97 && c <= 102) n = n * 16 + (c - 87);
+             else if (c >= 65 && c <= 70) n = n * 16 + (c - 55);
+@@ -307,9 +307,9 @@
+     static string unescape(string value) {
+         string result = "";
+         int i = 0;
+-        while (i < value.length) {
++        while (i < value.length()) {
+             string c = ch(value, i);
+-            if (c == "\\" && i + 1 < value.length) {
++            if (c == "\\" && i + 1 < value.length()) {
+                 i = i + 1;
+                 string e = ch(value, i);
+                 if (e == "n") result = result + "\n";
+@@ -321,7 +321,7 @@
+                     int cp = hex4(value, i + 1);
+                     i = i + 4;
+                     // surrogate pair \uD8xx\uDCxx -> one code point (emoji, etc.)
+-                    if (cp >= 55296 && cp <= 56319 && i + 6 < value.length
++                    if (cp >= 55296 && cp <= 56319 && i + 6 < value.length()
+                             && ch(value, i + 1) == "\\" && ch(value, i + 2) == "u") {
+                         int low = hex4(value, i + 3);
+                         if (low >= 56320 && low <= 57343) {
+@@ -340,14 +340,6 @@
+         return result;
+     }
+     // number of Unicode code points (string.length counts UTF-8 bytes)
+-    static int unicodeLength(string value) {
+-        int count = 0;
+-        for (int i = 0; i < value.length; i = i + 1) {
+-            int b = nzCharCode(value, i);
+-            if (b < 128 || b >= 192) count = count + 1;
+-        }
+-        return count;
+-    }
+     static string unit(int n) {
+         string digits = "0123456789abcdef";
+         string out = "\\u";
+@@ -364,16 +356,16 @@
+     static string stringifyUnicode(string value) {
+         string result = "\"";
+         int i = 0;
+-        while (i < value.length) {
+-            int b = nzCharCode(value, i);
++        while (i < value.length()) {
++            string c = ch(value, i);   // one character, 1 to 4 bytes
++            int b = nzCharCode(c, 0);
++            i = i + 1;
+             if (b < 128) {
+-                result = result + escape(ch(value, i));
+-                i = i + 1;
++                result = result + escape(c);
+             } else {
+                 int extra = b >= 240 ? 3 : (b >= 224 ? 2 : 1);
+                 int cp = b >= 240 ? b % 8 : (b >= 224 ? b % 16 : b % 32);
+-                for (int k = 1; k <= extra; k = k + 1) cp = cp * 64 + nzCharCode(value, i + k) % 64;
+-                i = i + extra + 1;
++                for (int k = 1; k <= extra; k = k + 1) cp = cp * 64 + nzCharCode(c, k) % 64;
+                 if (cp < 65536) result = result + unit(cp);
+                 else result = result + unit(55296 + (cp - 65536) / 1024) + unit(56320 + (cp - 65536) % 1024);
+             }
+@@ -394,7 +386,7 @@
+         bool inString = false;
+         bool escaped = false;
+         int i = 0;
+-        while (i < raw.length) {
++        while (i < raw.length()) {
+             string c = ch(raw, i);
+             if (inString) {
+                 result = result + c;
+diff -ruaN /tmp/o/lib/nz/net.nz ./lib/nz/net.nz
+--- /tmp/o/lib/nz/net.nz	2026-12-24 15:51:42.000000000 +0000
++++ ./lib/nz/net.nz	2026-12-25 08:06:12.383016351 +0000
+@@ -171,9 +171,9 @@
+ 
+     int contentLength() {
+         string cl = this.header("Content-Length", "");
+-        if (cl.isEmpty()) return this.body != null ? this.body.length : 0;
++        if (cl.isEmpty()) return this.body != null ? nzByteLength(this.body) : 0;
+         // Prefer body length when header missing or unparsable; keep simple.
+-        return this.body != null ? this.body.length : 0;
++        return this.body != null ? nzByteLength(this.body) : 0;
+     }
+ 
+     string contentType() {
+@@ -322,7 +322,7 @@
+             hdrs = hdrs + this.headerNames[i] + ": " + this.headerValues[i] + "\r\n";
+         }
+         if (!hasLen) {
+-            hdrs = hdrs + "Content-Length: " + this.body.length.toString() + "\r\n";
++            hdrs = hdrs + "Content-Length: " + nzByteLength(this.body).toString() + "\r\n";
+         }
+         string line1 = "HTTP/1.1 " + this.status.toString() + " " + this.reasonPhrase + "\r\n";
+         return line1 + hdrs + "\r\n" + this.body;
+@@ -640,7 +640,7 @@
+             reqHead = reqHead + "Content-Type: text/plain; charset=utf-8\r\n";
+         }
+         if (hasBody || method == "POST" || method == "PUT" || method == "PATCH") {
+-            reqHead = reqHead + "Content-Length: " + body.length.toString() + "\r\n";
++            reqHead = reqHead + "Content-Length: " + nzByteLength(body).toString() + "\r\n";
+         }
+         reqHead = reqHead + "Connection: close\r\n\r\n";
+ 
+@@ -721,10 +721,10 @@
+             } catch (string e2) {
+                 want = -1;
+             }
+-            if (want >= 0 && bodyPart.length > want) {
+-                bodyPart = bodyPart.substring(0, want);
+-            } else if (want >= 0 && bodyPart.length < want) {
+-                this.lastError = "truncated body: got " + bodyPart.length.toString() + " of " + want.toString() + " bytes";
++            if (want >= 0 && nzByteLength(bodyPart) > want) {
++                bodyPart = nzByteLeft(bodyPart, want);   // Content-Length counts bytes
++            } else if (want >= 0 && nzByteLength(bodyPart) < want) {
++                this.lastError = "truncated body: got " + nzByteLength(bodyPart).toString() + " of " + want.toString() + " bytes";
+             }
+         }
+         res.body = bodyPart;
+diff -ruaN /tmp/o/lib/nz/security.nz ./lib/nz/security.nz
+--- /tmp/o/lib/nz/security.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./lib/nz/security.nz	2026-12-25 08:05:23.431832023 +0000
+@@ -11,7 +11,7 @@
+     static int djb2(string value) {
+         int hash = 5381;
+         int i = 0;
+-        while (i < value.length) {
++        while (i < nzByteLength(value)) {
+             int code = nzCharCode(value, i);
+             hash = (hash * 33 + code) % 60000000;
+             if (hash < 0) hash = 0 - hash;
+@@ -39,10 +39,10 @@
+     }
+ 
+     static bool equals(string left, string right) {
+-        if (left.length != right.length) return false;
++        if (nzByteLength(left) != nzByteLength(right)) return false;
+         int difference = 0;
+         int i = 0;
+-        while (i < left.length) {
++        while (i < nzByteLength(left)) {
+             if (nzCharCode(left, i) != nzCharCode(right, i))
+                 difference = difference + 1;
+             i = i + 1;
+@@ -69,7 +69,7 @@
+         while (i < length) {
+             seed = (seed * 33 + 17) % 60000000;
+             if (seed < 0) seed = 0 - seed;
+-            int index = seed % chars.length;
++            int index = seed % chars.length();
+             output = output + chars.substring(index, index + 1);
+             i = i + 1;
+         }
+@@ -87,7 +87,7 @@
+         while (i < length) {
+             s = (s * 1103515245 + 12345) % 2147483647;
+             if (s < 0) s = 0 - s;
+-            int index = s % chars.length;
++            int index = s % chars.length();
+             output = output + chars.substring(index, index + 1);
+             i = i + 1;
+         }
+@@ -112,8 +112,8 @@
+ 
+     // Open a sealed token. The MAC is checked before anything is decrypted.
+     static string open(string tokenHex, string secret) {
+-        if (tokenHex.length < 160) throw "SecurityException: invalid token";
+-        int end = tokenHex.length - 64;
++        if (tokenHex.length() < 160) throw "SecurityException: invalid token";
++        int end = tokenHex.length() - 64;
+         string body = tokenHex.substring(0, end);
+         string keys = nzPbkdf2Hex(secret, body.substring(0, 32), 100000);
+         if (!Hash.equals(nzHmacSha256Hex(keys.substring(64, 128), body), tokenHex.substring(end)))
+@@ -218,7 +218,7 @@
+     static int[] bytesOf(string s) {
+         int[] out = [];
+         int i = 0;
+-        while (i < s.length) {
++        while (i < nzByteLength(s)) {
+             out.add(nzCharCode(s, i) & 0xff);
+             i = i + 1;
+         }
+@@ -238,12 +238,12 @@
+     }
+ 
+     static int[] fromHex(string hex) {
+-        if (hex.length % 2 != 0) throw "SecurityException: invalid hex length";
++        if (hex.length() % 2 != 0) throw "SecurityException: invalid hex length";
+         int[] out = [];
+         string digits = "0123456789abcdef";
+         string DIGITS = "0123456789ABCDEF";
+         int i = 0;
+-        while (i < hex.length) {
++        while (i < hex.length()) {
+             string hi = hex.substring(i, i + 1);
+             string lo = hex.substring(i + 1, i + 2);
+             int h = digits.indexOf(hi);
+@@ -269,7 +269,7 @@
+ 
+     // Derive a 16/24/32-byte key from the password string (repeat / truncate).
+     static int[] normalizeKey(string key) {
+-        int n = key.length;
++        int n = nzByteLength(key);
+         if (n != 16 && n != 24 && n != 32) {
+             // Accept any length: expand to 16 or 32 bytes.
+             int target = 16;
+@@ -713,7 +713,7 @@
+         int[] schedule = [];
+         int state = 5381;
+         int i = 0;
+-        while (i < key.length) {
++        while (i < nzByteLength(key)) {
+             state = mix(state, nzCharCode(key, i));
+             i = i + 1;
+         }
+@@ -729,11 +729,11 @@
+     }
+ 
+     static string encrypt(string plaintext, string key) {
+-        int[] schedule = expandKey(key, plaintext.length);
++        int[] schedule = expandKey(key, nzByteLength(plaintext));
+         string hex = "";
+         string digits = "0123456789abcdef";
+         int i = 0;
+-        while (i < plaintext.length) {
++        while (i < nzByteLength(plaintext)) {
+             int code = nzCharCode(plaintext, i);
+             int x = (code ^ schedule[i]) % 256;
+             if (x < 0) x = 0 - x;
+@@ -757,8 +757,8 @@
+     }
+ 
+     static string decrypt(string hexCipher, string key) {
+-        if (hexCipher.length % 2 != 0) throw "SecurityException: invalid cipher hex length";
+-        int byteLen = hexCipher.length / 2;
++        if (hexCipher.length() % 2 != 0) throw "SecurityException: invalid cipher hex length";
++        int byteLen = hexCipher.length() / 2;
+         int[] schedule = expandKey(key, byteLen);
+         string out = "";
+         int i = 0;
+diff -ruaN /tmp/o/lib/nz/system.nz ./lib/nz/system.nz
+--- /tmp/o/lib/nz/system.nz	2026-12-24 15:51:42.000000000 +0000
++++ ./lib/nz/system.nz	2026-12-25 08:05:23.430722353 +0000
+@@ -98,14 +98,14 @@
+     string format(string fmt) {
+         string out = "";
+         int i = 0;
+-        while (i < fmt.length) {
+-            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
++        while (i < fmt.length()) {
++            if (i + 3 < fmt.length() && fmt.substring(i, i+4) == "yyyy") {
+                 out = out + "{this.year}";
+                 i = i + 4;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "MM") {
+                 out = out + nzPad2(this.month);
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "dd") {
+                 out = out + nzPad2(this.day);
+                 i = i + 2;
+             } else {
+@@ -155,14 +155,14 @@
+     string format(string fmt) {
+         string out = "";
+         int i = 0;
+-        while (i < fmt.length) {
+-            if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
++        while (i < fmt.length()) {
++            if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "HH") {
+                 out = out + nzPad2(this.hour);
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "mm") {
+                 out = out + nzPad2(this.minute);
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "ss") {
+                 out = out + nzPad2(this.second);
+                 i = i + 2;
+             } else {
+@@ -195,23 +195,23 @@
+     string format(string fmt) {
+         string out = "";
+         int i = 0;
+-        while (i < fmt.length) {
+-            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
++        while (i < fmt.length()) {
++            if (i + 3 < fmt.length() && fmt.substring(i, i+4) == "yyyy") {
+                 out = out + "{this.date.getYear()}";
+                 i = i + 4;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "MM") {
+                 out = out + nzPad2(this.date.getMonth());
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "dd") {
+                 out = out + nzPad2(this.date.getDay());
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "HH") {
+                 out = out + nzPad2(this.time.getHour());
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "mm") {
+                 out = out + nzPad2(this.time.getMinute());
+                 i = i + 2;
+-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
++            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "ss") {
+                 out = out + nzPad2(this.time.getSecond());
+                 i = i + 2;
+             } else {
+@@ -255,7 +255,7 @@
+         bool anchored = p.startsWith("^");
+         if (anchored) p = p.substring(1);
+         int n = nzRegexMatchHere(p, text != null ? text : "");
+-        return n >= 0 && n == (text != null ? text.length : 0);
++        return n >= 0 && n == (text != null ? text.length() : 0);
+     }
+ 
+     bool find(string text) {
+@@ -280,7 +280,7 @@
+         // Bounded by the original text length; zero-width matches are copied once.
+         int cursor = 0;
+         string out = "";
+-        while (cursor <= result.length) {
++        while (cursor <= result.length()) {
+             int start = nzRegexFindStart(this.pattern, result.substring(cursor));
+             if (start < 0) return out + result.substring(cursor);
+             string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
+@@ -289,7 +289,7 @@
+             out = out + result.substring(cursor, cursor + start) + repl;
+             cursor = cursor + start + count;
+             if (count == 0) {
+-                if (cursor >= result.length) return out;
++                if (cursor >= result.length()) return out;
+                 out = out + result.substring(cursor, cursor + 1);
+                 cursor = cursor + 1;
+             }
+@@ -302,7 +302,7 @@
+         string source = text != null ? text : "";
+         string[] parts = [];
+         int cursor = 0;
+-        while (cursor <= source.length) {
++        while (cursor <= source.length()) {
+             int start = nzRegexFindStart(this.pattern, source.substring(cursor));
+             if (start < 0) break;
+             string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
+@@ -311,7 +311,7 @@
+             parts.append(source.substring(cursor, cursor + start));
+             cursor = cursor + start + count;
+             if (count == 0) {
+-                if (cursor >= source.length) break;
++                if (cursor >= source.length()) break;
+                 cursor = cursor + 1;
+             }
+             if (this.pattern.startsWith("^")) break;
+@@ -331,14 +331,14 @@
+     if (atom == "\\w") return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_";
+     if (atom == "\\s") return ch == " " || ch == "\t" || ch == "\n" || ch == "\r";
+     if (atom.startsWith("[") && atom.endsWith("]")) {
+-        string body = atom.substring(1, atom.length - 1);
++        string body = atom.substring(1, atom.length() - 1);
+         bool negate = body.startsWith("^");
+         if (negate) body = body.substring(1);
+         bool found = false;
+         int i = 0;
+-        while (i < body.length) {
++        while (i < body.length()) {
+             string first = body.substring(i, i + 1);
+-            if (i + 2 < body.length && body.substring(i + 1, i + 2) == "-") {
++            if (i + 2 < body.length() && body.substring(i + 1, i + 2) == "-") {
+                 string last = body.substring(i + 2, i + 3);
+                 if (ch >= first && ch <= last) found = true;
+                 i = i + 3;
+@@ -358,7 +358,7 @@
+     if (pat.isEmpty()) return 0;
+     if (pat == "$") return text.isEmpty() ? 0 : -1;
+     if (pat.startsWith("$")) {
+-        if (pat.length == 1) return text.isEmpty() ? 0 : -1;
++        if (pat.length() == 1) return text.isEmpty() ? 0 : -1;
+     }
+ 
+     string atom = "";
+@@ -369,7 +369,7 @@
+         if (close < 0) return -1;
+         atomLen = close + 1;
+         atom = pat.substring(0, atomLen);
+-    } else if (first == "\\" && pat.length >= 2) {
++    } else if (first == "\\" && pat.length() >= 2) {
+         atomLen = 2;
+         atom = pat.substring(0, 2);
+     } else {
+@@ -388,7 +388,7 @@
+ 
+     int minCount = quantifier == "+" ? 1 : 0;
+     int maxCount = 0;
+-    while (maxCount < text.length && nzRegexAtomMatches(atom, text.substring(maxCount, maxCount + 1))) {
++    while (maxCount < text.length() && nzRegexAtomMatches(atom, text.substring(maxCount, maxCount + 1))) {
+         maxCount = maxCount + 1;
+     }
+     if (quantifier.isEmpty()) {
+@@ -415,7 +415,7 @@
+     bool anchored = pat.startsWith("^");
+     string p = anchored ? pat.substring(1) : pat;
+     int i = 0;
+-    while (i <= text.length) {
++    while (i <= text.length()) {
+         if (nzRegexMatchHere(p, text.substring(i)) >= 0) return i;
+         if (anchored) return -1;
+         i = i + 1;
+diff -ruaN /tmp/o/lib/nz/xml.nz ./lib/nz/xml.nz
+--- /tmp/o/lib/nz/xml.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./lib/nz/xml.nz	2026-12-25 08:05:23.430354248 +0000
+@@ -51,7 +51,7 @@
+             return "<" + name + ">" + Xml.escape(text) + "</" + name + ">";
+         }
+         string body = "";
+-        if (text.length > 0) body = body + Xml.escape(text);
++        if (text.length() > 0) body = body + Xml.escape(text);
+         int i = 0;
+         while (i < children.length) {
+             body = body + children[i].toString();
+@@ -82,7 +82,7 @@
+     static string escape(string value) {
+         string result = "";
+         int i = 0;
+-        while (i < value.length) {
++        while (i < value.length()) {
+             string c = value.substring(i, i + 1);
+             if (c == "&") result = result + "&amp;";
+             else if (c == "<") result = result + "&lt;";
+@@ -98,7 +98,7 @@
+     static string unescape(string value) {
+         string result = "";
+         int i = 0;
+-        while (i < value.length) {
++        while (i < value.length()) {
+             if (value.substring(i, i + 5) == "&amp;") {
+                 result = result + "&";
+                 i = i + 5;
+@@ -126,7 +126,7 @@
+     // Returns the root node with children filled recursively.
+     static XmlNode parseNode(string source) {
+         string content = source.trim();
+-        if (content.length == 0) throw "XmlException: empty content";
++        if (content.length() == 0) throw "XmlException: empty content";
+ 
+         int open = content.indexOf("<");
+         if (open < 0) throw "XmlException: missing opening tag";
+@@ -138,9 +138,9 @@
+         bool selfClosing = false;
+         if (tagPart.endsWith("/")) {
+             selfClosing = true;
+-            tagPart = tagPart.substring(0, tagPart.length - 1).trim();
++            tagPart = tagPart.substring(0, tagPart.length() - 1).trim();
+         }
+-        if (tagPart.length == 0 || tagPart.startsWith("/"))
++        if (tagPart.length() == 0 || tagPart.startsWith("/"))
+             throw "XmlException: invalid element name";
+         // No attributes in this simplified grammar: name must be a single token.
+         if (tagPart.indexOf(" ") >= 0) tagPart = tagPart.substring(0, tagPart.indexOf(" "));
+@@ -156,10 +156,10 @@
+         // Parse child elements; leftover text becomes node.text
+         string textAcc = "";
+         int pos = 0;
+-        while (pos < inner.length) {
++        while (pos < inner.length()) {
+             int nextOpen = inner.indexOf("<", pos);
+             if (nextOpen < 0) {
+-                textAcc = textAcc + inner.substring(pos, inner.length);
++                textAcc = textAcc + inner.substring(pos, inner.length());
+                 break;
+             }
+             if (nextOpen > pos) {
+@@ -176,7 +176,7 @@
+             bool childSelf = false;
+             if (childTagPart.endsWith("/")) {
+                 childSelf = true;
+-                childTagPart = childTagPart.substring(0, childTagPart.length - 1).trim();
++                childTagPart = childTagPart.substring(0, childTagPart.length() - 1).trim();
+             }
+             if (childTagPart.indexOf(" ") >= 0)
+                 childTagPart = childTagPart.substring(0, childTagPart.indexOf(" "));
+@@ -190,9 +190,9 @@
+             string childEnd = "</" + childTagPart + ">";
+             int childEndPos = inner.indexOf(childEnd, childClose);
+             if (childEndPos < 0) throw "XmlException: missing closing tag for " + childTagPart;
+-            string childSource = inner.substring(nextOpen, childEndPos + childEnd.length);
++            string childSource = inner.substring(nextOpen, childEndPos + childEnd.length());
+             node.addChild(parseNode(childSource));
+-            pos = childEndPos + childEnd.length;
++            pos = childEndPos + childEnd.length();
+         }
+         node.text = unescape(textAcc.trim());
+         return node;
+@@ -202,10 +202,10 @@
+         string content = source.trim();
+         int declarationEnd = content.indexOf("?>");
+         if (content.startsWith("<?xml") && declarationEnd >= 0) {
+-            content = content.substring(declarationEnd + 2, content.length).trim();
++            content = content.substring(declarationEnd + 2, content.length()).trim();
+         }
+         XmlNode root = parseNode(content);
+-        if (root.name.length == 0) throw "XmlException: invalid root";
++        if (root.name.length() == 0) throw "XmlException: invalid root";
+         return XmlDocument(root);
+     }
+ 
+diff -ruaN /tmp/o/runtime/nz_runtime.c ./runtime/nz_runtime.c
+--- /tmp/o/runtime/nz_runtime.c	2026-12-24 15:39:12.000000000 +0000
++++ ./runtime/nz_runtime.c	2026-12-25 08:06:12.384909809 +0000
+@@ -642,8 +642,39 @@
+ #include <errno.h>
+ #include <math.h>
+ 
++/* Strings are UTF-8; lengths and indexes exposed to .nz count Unicode code points
++ * (an invalid byte counts as one). */
++static size_t nz_utf8_step(const char* p);
++
++static int64_t nz_cp_count(const char* s, size_t bytes) {
++    int64_t n = 0;
++    for (size_t i = 0; i < bytes; i += nz_utf8_step(s + i)) n++;
++    return n;
++}
++
++/* Byte offset of code point `index`, clamped to [0, strlen(s)]. */
++static size_t nz_cp_offset(const char* s, int64_t index) {
++    size_t i = 0;
++    for (; index > 0 && s[i]; index--) i += nz_utf8_step(s + i);
++    return i;
++}
++
+ int64_t nz_str_length(const char* s) {
+-    return s ? (int32_t)strlen(s) : 0;
++    return s ? nz_cp_count(s, strlen(s)) : 0;
++}
++
++char* nz_byte_left(const char* s, int64_t n) {
++    if (!s) s = "";
++    size_t len = strlen(s), k = n < 0 ? 0 : (uint64_t)n > len ? len : (size_t)n;
++    char* out = (char*)malloc(k + 1);
++    if (!out) return NULL;
++    memcpy(out, s, k);
++    out[k] = '\0';
++    return out;
++}
++
++int64_t nz_byte_length(const char* s) {
++    return s ? (int64_t)strlen(s) : 0;
+ }
+ 
+ bool nz_str_starts_with(const char* s, const char* prefix) {
+@@ -664,22 +695,18 @@
+ 
+ char* nz_str_substring(const char* s, int64_t beginIndex) {
+     if (!s) s = "";
+-    int32_t len = (int32_t)strlen(s);
+-    if (beginIndex < 0) beginIndex = 0;
+-    if (beginIndex > len) beginIndex = len;
+-    return nz_str_dup(s + beginIndex);
++    return nz_str_dup(s + nz_cp_offset(s, beginIndex));
+ }
+ 
+ char* nz_str_substring2(const char* s, int64_t beginIndex, int64_t endIndex) {
+     if (!s) s = "";
+-    int32_t len = (int32_t)strlen(s);
+     if (beginIndex < 0) beginIndex = 0;
+-    if (endIndex > len) endIndex = len;
+     if (beginIndex > endIndex) beginIndex = endIndex;
+-    int32_t n = endIndex - beginIndex;
+-    char* out = (char*)malloc((size_t)n + 1);
++    size_t from = nz_cp_offset(s, beginIndex);
++    size_t n = nz_cp_offset(s + from, endIndex - beginIndex);
++    char* out = (char*)malloc(n + 1);
+     if (!out) return nz_str_dup("");
+-    memcpy(out, s + beginIndex, (size_t)n);
++    memcpy(out, s + from, n);
+     out[n] = '\0';
+     return out;
+ }
+@@ -689,18 +716,16 @@
+     if (!needle || !needle[0]) return 0;
+     const char* p = strstr(s, needle);
+     if (!p) return -1;
+-    return (int32_t)(p - s);
++    return (int32_t)nz_cp_count(s, (size_t)(p - s));
+ }
+ 
+ int32_t nz_str_index_of_from(const char* s, const char* needle, int64_t from) {
+     if (!s) s = "";
+-    int64_t len = (int64_t)strlen(s);
+-    if (from < 0) from = 0;
+-    if (from > len) from = len;
+-    if (!needle || !needle[0]) return (int32_t)from;
+-    const char* p = strstr(s + from, needle);
++    size_t start = nz_cp_offset(s, from);
++    if (!needle || !needle[0]) return (int32_t)nz_cp_count(s, start);
++    const char* p = strstr(s + start, needle);
+     if (!p) return -1;
+-    return (int32_t)(p - s);
++    return (int32_t)nz_cp_count(s, (size_t)(p - s));
+ }
+ 
+ int32_t nz_str_last_index_of(const char* s, const char* needle) {
+@@ -791,7 +816,7 @@
+ }
+ 
+ char* nz_str_char_at(const char* s, int64_t index) {
+-    if (!s || index < 0 || (uint64_t)index >= strlen(s))
++    if (!s || index < 0 || (uint64_t)index >= (uint64_t)nz_str_length(s))
+         nz_throw_kind("ArrayOutOfBoundsException", "string index out of bounds");
+     return nz_str_substring2(s, index, index + 1);
+ }
+@@ -1634,52 +1659,38 @@
+     return out;
+ }
+ 
+-/* Writes at most `need` bytes of `pad`, repeated, cutting only between UTF-8 characters
+- * (a multi-byte pad such as "é" is never split). Returns the number of bytes written. */
+-static size_t nz_pad_fill(char* dest, size_t need, const char* pad) {
+-    size_t plen = strlen(pad), w = 0, i = 0;
+-    while (w < need) {
+-        size_t clen = 1;
+-        unsigned char c = (unsigned char)pad[i];
+-        if (c >= 0xF0) clen = 4; else if (c >= 0xE0) clen = 3; else if (c >= 0xC0) clen = 2;
+-        if (i + clen > plen) clen = plen - i;              /* malformed tail: copy what is there */
+-        if (w + clen > need) break;                        /* the next character does not fit */
+-        memcpy(dest + w, pad + i, clen);
+-        w += clen;
+-        i += clen;
+-        if (i >= plen) i = 0;
+-    }
+-    return w;
+-}
+-
+-char* nz_str_pad_left(const char* s, int64_t width, const char* pad) {
++/* Pads s with whole characters of `pad`, repeated, up to `width` characters. */
++static char* nz_pad(const char* s, int64_t width, const char* pad, bool left) {
+     if (!s) s = "";
+     if (!pad || !pad[0]) pad = " ";
+-    int32_t len = (int32_t)strlen(s);
++    int64_t len = nz_str_length(s);
+     if (width <= len) return nz_str_dup(s);
+     if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
+-    size_t need = (size_t)(width - len);
+-    char* out = (char*)malloc((size_t)width + 1);
++    size_t need = (size_t)(width - len), slen = strlen(s), plen = strlen(pad);
++    char* out = (char*)malloc(slen + need * 4 + 1);
+     if (!out) return nz_str_dup(s);
+-    size_t w = nz_pad_fill(out, need, pad);
+-    memcpy(out + w, s, (size_t)len);
+-    out[w + (size_t)len] = '\0';
++    char* fill = left ? out : out + slen;
++    size_t w = 0;
++    for (size_t i = 0; need > 0; need--) {
++        size_t step = nz_utf8_step(pad + i);
++        memcpy(fill + w, pad + i, step);
++        w += step;
++        i += step;
++        if (i >= plen) i = 0;
++    }
++    memcpy(left ? out + w : out, s, slen);
++    out[slen + w] = '\0';
+     return out;
+ }
++
++char* nz_str_pad_left(const char* s, int64_t width, const char* pad) {
++    return nz_pad(s, width, pad, true);
++}
++
+ char* nz_str_pad_right(const char* s, int64_t width, const char* pad) {
+-    if (!s) s = "";
+-    if (!pad || !pad[0]) pad = " ";
+-    int32_t len = (int32_t)strlen(s);
+-    if (width <= len) return nz_str_dup(s);
+-    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
+-    size_t need = (size_t)(width - len);
+-    char* out = (char*)malloc((size_t)width + 1);
+-    if (!out) return nz_str_dup(s);
+-    memcpy(out, s, (size_t)len);
+-    size_t w = nz_pad_fill(out + len, need, pad);
+-    out[(size_t)len + w] = '\0';
+-    return out;
++    return nz_pad(s, width, pad, false);
+ }
++
+ char* nz_str_repeat(const char* s, int64_t times) {
+     if (!s || times <= 0) return nz_str_dup("");
+     size_t n = strlen(s);
+@@ -1703,9 +1714,9 @@
+ 
+ char* nz_str_right(const char* s, int64_t n) {
+     if (!s) s = "";
+-    int64_t len = (int64_t)strlen(s);
+     if (n <= 0) return nz_str_dup("");
+-    return nz_str_dup(n >= len ? s : s + (len - n));
++    int64_t len = nz_str_length(s);
++    return nz_str_dup(n >= len ? s : s + nz_cp_offset(s, len - n));
+ }
+ 
+ /* Bytes of the UTF-8 sequence starting at p (1 for ASCII or an invalid byte). */
+diff -ruaN /tmp/o/runtime/nz_runtime.h ./runtime/nz_runtime.h
+--- /tmp/o/runtime/nz_runtime.h	2026-12-24 15:39:12.000000000 +0000
++++ ./runtime/nz_runtime.h	2026-12-25 08:06:12.383703454 +0000
+@@ -85,7 +85,9 @@
+ char* nz_read_line(void);
+ 
+ /* ---- String methods ---- */
+-int64_t     nz_str_length(const char* s);
++int64_t     nz_str_length(const char* s);   /* code points */
++int64_t     nz_byte_length(const char* s);  /* UTF-8 bytes */
++char*       nz_byte_left(const char* s, int64_t n);   /* first n bytes */
+ bool        nz_str_starts_with(const char* s, const char* prefix);
+ bool        nz_str_ends_with(const char* s, const char* suffix);
+ char*       nz_str_substring(const char* s, int64_t beginIndex);
+diff -ruaN /tmp/o/src/Codegen.cpp ./src/Codegen.cpp
+--- /tmp/o/src/Codegen.cpp	2026-12-24 15:39:12.000000000 +0000
++++ ./src/Codegen.cpp	2026-12-25 08:06:12.385514414 +0000
+@@ -157,6 +157,8 @@
+     declare("nz_file_write_bytes", llvm::FunctionType::get(voidT, {i8p, ptrTy(), i32}, false));
+     declare("nz_file_read_bytes", llvm::FunctionType::get(ptrTy(), {i8p}, false));
+     declare("nz_file_size", llvm::FunctionType::get(nzInt, {i8p}, false));
++    declare("nz_byte_left", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
++    declare("nz_byte_length", llvm::FunctionType::get(nzInt, {i8p}, false));
+     declare("nz_char_code", llvm::FunctionType::get(nzInt, {i8p, nzInt}, false));
+     declare("nz_from_char_code", llvm::FunctionType::get(i8p, {nzInt}, false));
+     declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));
+diff -ruaN /tmp/o/src/CodegenExpr.cpp ./src/CodegenExpr.cpp
+--- /tmp/o/src/CodegenExpr.cpp	2026-12-24 15:51:42.000000000 +0000
++++ ./src/CodegenExpr.cpp	2026-12-25 08:07:27.060684774 +0000
+@@ -64,6 +64,11 @@
+         }
+         case ExprKind::Call: {
+             auto* c = static_cast<CallExpr*>(e);
++            if (c->callee->kind == ExprKind::Ident) {
++                const std::string& fn = static_cast<IdentExpr*>(c->callee.get())->name;
++                if (fn == "nzByteLength" || fn == "nzCharCode") return Type(TypeKind::Int);
++                if (fn == "nzByteLeft" || fn == "nzFromCharCode") return Type(TypeKind::String);
++            }
+             if (c->callee->kind == ExprKind::Member) {
+                 auto* m = static_cast<MemberExpr*>(c->callee.get());
+                 Type ot = typeOf(m->object.get());
+@@ -537,7 +542,7 @@
+         case TokenType::BitOr: case TokenType::BitAnd: case TokenType::BitXor:
+         case TokenType::Shl:   case TokenType::Shr: {
+             if (isFP || !L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) {
+-                std::cerr << "error: bitwise/shift operators require integer operands\n";
++                std::cerr << Diagnostics::plain("", "Operator needs an int: bitwise/shift operators require integer operands") << "\n";
+                 failed_ = true;
+                 Diagnostics::errorReported();
+                 return nullptr;
+@@ -690,7 +695,7 @@
+         }
+         case TokenType::BitNot:
+             if (!v->getType()->isIntegerTy()) {
+-                std::cerr << "error at line " << u->location.line << ": '~' requires an integer operand\n";
++                std::cerr << Diagnostics::format(u->location, "error", "Operator '~' needs an int") << "\n";
+                 failed_ = true;
+                 Diagnostics::errorReported();
+                 return nullptr;
+@@ -889,6 +894,11 @@
+             return rt("nz_hmac_sha256_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get())});
+         if (id->name == "nzPbkdf2Hex" && c->args.size() == 3)
+             return rt("nz_pbkdf2_hex", {genExpr(c->args[0].get()), genExpr(c->args[1].get()), genExpr(c->args[2].get())});
++        if (id->name == "nzByteLength" && c->args.size() == 1)
++            return callRuntime(module_->getFunction("nz_byte_length"), {genExpr(c->args[0].get())}, "blen");
++        if (id->name == "nzByteLeft" && c->args.size() == 2)
++            return callRuntime(module_->getFunction("nz_byte_left"),
++                {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "bleft");
+         if (id->name == "nzCharCode" && c->args.size() == 2) {
+             return callRuntime(module_->getFunction("nz_char_code"),
+                 {genExpr(c->args[0].get()), coerceValue(genExpr(c->args[1].get()), intTy())}, "ccode");
+diff -ruaN /tmp/o/src/Lexer.cpp ./src/Lexer.cpp
+--- /tmp/o/src/Lexer.cpp	2026-12-23 15:49:52.000000000 +0000
++++ ./src/Lexer.cpp	2026-12-25 06:35:38.013309827 +0000
+@@ -238,7 +238,7 @@
+         unterminatedComment_ = false;
+         return errorToken("Unterminated block comment", start);
+     }
+-    if (c == '\0') return makeToken(TokenType::Eof, start, pos_);
++    if (c == '\0' && start >= source_.size()) return makeToken(TokenType::Eof, start, pos_);
+ 
+     // Identifiers / keywords
+     if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
+diff -ruaN /tmp/o/src/Parser.cpp ./src/Parser.cpp
+--- /tmp/o/src/Parser.cpp	2026-12-23 15:49:52.000000000 +0000
++++ ./src/Parser.cpp	2026-12-25 07:06:47.283593572 +0000
+@@ -193,7 +193,8 @@
+     ++errorCount_;
+     std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
+     Diagnostics::errorReported();
+-    if (errorCount_ >= 20 && !tooManyErrors_) {
++    if (errorCount_ >= (Diagnostics::immediate() ? Diagnostics::maxErrors() : 20) &&
++        !(Diagnostics::immediate() && Diagnostics::maxErrors() == 0) && !tooManyErrors_) {
+         tooManyErrors_ = true;
+         std::cerr << "error: too many syntax errors (20): stopping here, fix the first ones and compile again\n";
+     }
+@@ -693,6 +694,20 @@
+     }
+ }
+ 
++// Two swapped letters always count; one missing, extra or wrong letter only before a block.
++static bool isMisspelling(const std::string& w, const std::string& k, bool beforeBlock) {
++    if (w == k) return false;
++    size_t i = 0;
++    while (i < w.size() && i < k.size() && w[i] == k[i]) ++i;
++    if (w.size() == k.size() && i + 1 < w.size() && w[i] == k[i + 1] && w[i + 1] == k[i] &&
++        w.compare(i + 2, std::string::npos, k, i + 2, std::string::npos) == 0)
++        return true;
++    if (!beforeBlock || k.size() < 4) return false;
++    const size_t skipW = w.size() >= k.size() ? 1 : 0, skipK = k.size() >= w.size() ? 1 : 0;
++    return i <= w.size() && i <= k.size() &&
++           w.substr(std::min(i + skipW, w.size())) == k.substr(std::min(i + skipK, k.size()));
++}
++
+ StmtPtr Parser::parseStatement() {
+     NestingGuard guard(*this);
+     if (check(TokenType::KwElse))
+@@ -758,8 +773,22 @@
+     if (check(TokenType::LBrace))    return parseBlock();
+ 
+     // Expression statement
+-    auto expr = parseExpr();
+-    consume(TokenType::Semicolon, "Expected ';' after expression");
++    const Token first = current_;
++    ExprPtr expr;
++    try {
++        expr = parseExpr();
++        consume(TokenType::Semicolon, "Expected ';' after expression");
++    } catch (const ParseError& e) {
++        // misspelt keyword: "whlie (x) {", "fro (int i = 0; ...)"
++        if (first.type == TokenType::Ident) {
++            const std::string& w = first.lexeme;
++            for (const std::string k : {"if", "while", "for", "switch"}) {
++                if (!isMisspelling(w, k, check(TokenType::LBrace))) continue;
++                error(first, "Unknown keyword '" + w + "': did you mean '" + k + "'?");
++            }
++        }
++        throw;
++    }
+     return std::make_unique<ExprStmt>(previous_, std::move(expr));
+ }
+ 
+diff -ruaN /tmp/o/src/SemanticAnalyzer.cpp ./src/SemanticAnalyzer.cpp
+--- /tmp/o/src/SemanticAnalyzer.cpp	2026-12-24 15:51:42.000000000 +0000
++++ ./src/SemanticAnalyzer.cpp	2026-12-25 08:06:12.386829281 +0000
+@@ -23,7 +23,7 @@
+     // typeOf() can be evaluated several times for the same expression: report each problem once
+     if (!diagKeys_.insert(diagKey("E", loc, msg)).second) return;
+     errors_.push_back({loc, msg});
+-    if (Diagnostics::stopAtFirstError() && msg.find("[note]") == std::string::npos) {
++    if (Diagnostics::immediate() && msg.find("[note]") == std::string::npos) {
+         std::cerr << errors_.back().format("error") << "\n";
+         Diagnostics::errorReported();
+     }
+@@ -499,7 +499,7 @@
+             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
+             {"nzRandomHex", TypeKind::String}, {"nzHmacSha256Hex", TypeKind::String},
+             {"nzPbkdf2Hex", TypeKind::String},
+-            {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
++            {"nzByteLength", TypeKind::Int}, {"nzByteLeft", TypeKind::String}, {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
+             // Path (nz.io)
+             {"nzPathNormalize", TypeKind::String}, {"nzPathJoin", TypeKind::String},
+             {"nzPathParent", TypeKind::String}, {"nzPathFileName", TypeKind::String},
+diff -ruaN /tmp/o/src/SemanticExpr.cpp ./src/SemanticExpr.cpp
+--- /tmp/o/src/SemanticExpr.cpp	2026-12-24 15:51:42.000000000 +0000
++++ ./src/SemanticExpr.cpp	2026-12-25 08:04:10.229596384 +0000
+@@ -21,7 +21,11 @@
+             if (lit->litKind != LiteralExpr::LitKind::String) break;      // already typed
+             if (!lit->interpolationParsed) {
+                 lit->interpolationParsed = true;
+-                for (auto& [isExpr, text] : splitInterpolation(lit->value)) {
++                bool unterminated = false;
++                const auto parts = splitInterpolation(lit->value, &unterminated);
++                if (unterminated)
++                    error(lit->location, "Missing '}' in string interpolation (write \\{ for a literal '{')");
++                for (auto& [isExpr, text] : parts) {
+                     if (!isExpr) continue;
+                     // pad the source so that diagnostics point at the line of the literal
+                     const std::string src = std::string(std::max(lit->location.line, 1) - 1, '\n') +
+@@ -249,7 +253,11 @@
+                     calleeDone = true;
+                 }
+             }
+-            if (!calleeDone) analyzeExpr(c->callee.get());
++            if (!calleeDone) {
++                calleeNode_ = c->callee.get();
++                analyzeExpr(c->callee.get());
++                calleeNode_ = nullptr;
++            }
+             if (c->callee->kind == ExprKind::Member) {       // const Map: read only
+                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
+                 if (cm->object->kind == ExprKind::Ident &&
+@@ -419,6 +427,8 @@
+                     break;
+                 }
+             }
++            if (m->member == "length" && calleeNode_ != expr && typeOf(m->object.get()).kind == TypeKind::String)
++                error(m->location, "length is a method on string: write length()");
+             {   // arrays: length, isEmpty, add, remove
+                 Type at = typeOf(m->object.get());
+                 if (at.kind == TypeKind::Array) {
+diff -ruaN /tmp/o/tests/compile_fail/error_code.nz ./tests/compile_fail/error_code.nz
+--- /tmp/o/tests/compile_fail/error_code.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/compile_fail/error_code.nz	2026-12-25 07:07:54.695596406 +0000
+@@ -0,0 +1,2 @@
++// EXPECT: error[NZ0202]
++foo();
+diff -ruaN /tmp/o/tests/compile_fail/misspelt_keyword.nz ./tests/compile_fail/misspelt_keyword.nz
+--- /tmp/o/tests/compile_fail/misspelt_keyword.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/compile_fail/misspelt_keyword.nz	2026-12-25 06:35:38.015030982 +0000
+@@ -0,0 +1,3 @@
++// EXPECT: did you mean 'while'?
++whlie (true) {
++}
+diff -ruaN /tmp/o/tests/compile_fail/nul_byte.nz ./tests/compile_fail/nul_byte.nz
+--- /tmp/o/tests/compile_fail/nul_byte.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/compile_fail/nul_byte.nz	2026-12-25 06:35:38.014999386 +0000
+@@ -0,0 +1,3 @@
++// EXPECT: Unexpected control character
++int x = 1;
++  @@@
+diff -ruaN /tmp/o/tests/compile_fail/string_length_property.nz ./tests/compile_fail/string_length_property.nz
+--- /tmp/o/tests/compile_fail/string_length_property.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/compile_fail/string_length_property.nz	2026-12-25 08:09:13.854618219 +0000
+@@ -0,0 +1,2 @@
++// EXPECT: error[NZ0241]
++write('qwerty'.length);
+diff -ruaN /tmp/o/tests/compile_fail/unclosed_interpolation.nz ./tests/compile_fail/unclosed_interpolation.nz
+--- /tmp/o/tests/compile_fail/unclosed_interpolation.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/compile_fail/unclosed_interpolation.nz	2026-12-25 06:35:38.015016845 +0000
+@@ -0,0 +1,3 @@
++// EXPECT: Missing '}' in string interpolation
++int a = 1;
++write("{a");
+diff -ruaN /tmp/o/tests/diagnostics_cli.sh ./tests/diagnostics_cli.sh
+--- /tmp/o/tests/diagnostics_cli.sh	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/diagnostics_cli.sh	2026-12-25 07:07:54.695657780 +0000
+@@ -0,0 +1,19 @@
++#!/bin/sh
++# usage: diagnostics_cli.sh <nzc>
++nzc=$1
++dir=$(mktemp -d) || exit 1
++trap 'rm -rf "$dir"' EXIT
++cd "$dir" || exit 1
++printf 'foo();\nbar();\nbaz();\n' > main.nz
++check() { # <expected number of errors> <options...>
++    want=$1; shift
++    "$nzc" --check main.nz "$@" >/dev/null 2>err.txt
++    code=$?
++    got=$(grep -c NZ0202 err.txt)
++    [ "$code" = 1 ] && [ "$got" = "$want" ] || { echo "FAIL $*: exit=$code errors=$got"; cat err.txt; exit 1; }
++}
++check 1
++check 2 --max-errors=2
++check 3 --max-errors=0
++check 3 --max-errors=0 --diagnostics=json
++if grep -v '^{.*}$' err.txt; then echo "FAIL: non-JSON line on stderr"; exit 1; fi
+diff -ruaN /tmp/o/tests/run/memory/main.nz ./tests/run/memory/main.nz
+--- /tmp/o/tests/run/memory/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./tests/run/memory/main.nz	2026-12-25 08:05:23.433069042 +0000
+@@ -14,4 +14,4 @@
+     Node t = new Node();
+     t.name = "n{i}";
+ }
+-write("{s.length} {keep.v} {keep.name} {list[2]}");
++write("{s.length()} {keep.v} {keep.name} {list[2]}");
+diff -ruaN /tmp/o/tests/run/sealed_token/main.nz ./tests/run/sealed_token/main.nz
+--- /tmp/o/tests/run/sealed_token/main.nz	2026-12-23 15:49:52.000000000 +0000
++++ ./tests/run/sealed_token/main.nz	2026-12-25 08:05:23.432984026 +0000
+@@ -7,10 +7,10 @@
+ write("{same}");
+ string back = SecureToken.open(a, "motdepasse");
+ write(back);
+-string last = a.substring(a.length - 1);
++string last = a.substring(a.length() - 1);
+ string flip = "0";
+ if (last == "0") flip = "1";
+-try { write(SecureToken.open(a.substring(0, a.length - 1) + flip, "motdepasse")); }
++try { write(SecureToken.open(a.substring(0, a.length() - 1) + flip, "motdepasse")); }
+ catch (string e) { write("rejected"); }
+ try { write(SecureToken.open(a, "autre")); }
+ catch (string e) { write("rejected"); }
+diff -ruaN /tmp/o/tests/run/unicode/expected.txt ./tests/run/unicode/expected.txt
+--- /tmp/o/tests/run/unicode/expected.txt	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/run/unicode/expected.txt	2026-12-25 08:07:27.061360399 +0000
+@@ -0,0 +1,10 @@
++6
++6
++7
++é
++😀
++2
++o 😀
++😀 olléh ··héllo 😀
++11
++"h\u00e9llo \ud83d\ude00"
+diff -ruaN /tmp/o/tests/run/unicode/main.nz ./tests/run/unicode/main.nz
+--- /tmp/o/tests/run/unicode/main.nz	1970-01-01 00:00:00.000000000 +0000
++++ ./tests/run/unicode/main.nz	2026-12-25 08:07:27.061360399 +0000
+@@ -0,0 +1,13 @@
++import nz.json;
++string text = 'qwerty'; // Unicode
++write(text.length());
++write('qwerty'.length());
++string u = 'héllo 😀';
++write(u.length());
++write(u[1]);
++write(u.substring(6));
++write(u.indexOf('l'));
++write(u.right(3));
++write("{u.reverse()} {u.padLeft(9, '·')}");
++write(nzByteLength(u).toString());
++write(JSON.stringifyUnicode(u));
+diff -ruaN /tmp/o/tests/test_runtime.c ./tests/test_runtime.c
+--- /tmp/o/tests/test_runtime.c	2026-12-23 15:49:52.000000000 +0000
++++ ./tests/test_runtime.c	2026-12-25 08:06:12.397596727 +0000
+@@ -247,11 +247,11 @@
+     const char* text = "h\xC3\xA9llo w\xC3\xB6rld \xE2\x82\xAC \xF0\x9F\x98\x80";   /* héllo wörld € 😀 */
+     CHECK_STR(nz_str_dup(text), text);
+     CHECK_STR(nz_str_concat("\xC3\xA9", "\xE2\x82\xAC"), "\xC3\xA9\xE2\x82\xAC");
+-    CHECK(nz_str_length("\xC3\xA9") == 2);                                            /* lengths are in bytes */
++    CHECK(nz_str_length("\xC3\xA9") == 1 && nz_byte_length("\xC3\xA9") == 2);           /* length counts characters */
+     CHECK_STR(nz_str_to_upper("h\xC3\xA9llo"), "H\xC3\xA9LLO");                      /* non-ASCII bytes untouched */
+     CHECK_STR(nz_str_to_lower("H\xC3\x89LLO"), "h\xC3\x89llo");
+     CHECK(nz_str_contains(text, "\xE2\x82\xAC") && nz_str_starts_with(text, "h\xC3\xA9"));
+-    CHECK(nz_str_ends_with(text, "\xF0\x9F\x98\x80") && nz_str_index_of(text, "\xE2\x82\xAC") == 14);
++    CHECK(nz_str_ends_with(text, "\xF0\x9F\x98\x80") && nz_str_index_of(text, "\xE2\x82\xAC") == 12);
+     CHECK_STR(nz_str_replace_all(text, "\xC3\xB6", "oe"), "h\xC3\xA9llo woerld \xE2\x82\xAC \xF0\x9F\x98\x80");
+     CHECK_STR(nz_str_trim("  \xC3\xA9  "), "\xC3\xA9");
+ 
+@@ -263,10 +263,13 @@
+     nz_release((NzObject*)parts);
+ 
+     /* padding with a multi-byte character never cuts it in half */
+-    char* l = nz_str_pad_left("x", 6, "\xC3\xA9");
++    char* l = nz_str_pad_left("x", 3, "\xC3\xA9");
+     CHECK(l && valid_utf8((unsigned char*)l) && strcmp(l, "\xC3\xA9\xC3\xA9x") == 0); free(l);
+-    char* r = nz_str_pad_right("x", 5, "\xE2\x82\xAC");
++    char* r = nz_str_pad_right("x", 2, "\xE2\x82\xAC");
+     CHECK(r && valid_utf8((unsigned char*)r) && strcmp(r, "x\xE2\x82\xAC") == 0); free(r);
++    CHECK_STR(nz_str_substring2(text, 1, 5), "\xC3\xA9llo");
++    CHECK_STR(nz_str_char_at(text, 14), "\xF0\x9F\x98\x80");
++    CHECK_STR(nz_str_right(text, 3), "\xE2\x82\xAC \xF0\x9F\x98\x80");
+     CHECK_STR(nz_str_pad_left("ab", 5, "0"), "000ab");
+     CHECK_STR(nz_str_pad_right("ab", 5, "xy"), "abxyx");
+ 
+diff -ruaN /tmp/o/tools/nzc.cpp ./tools/nzc.cpp
+--- /tmp/o/tools/nzc.cpp	2026-12-24 08:31:46.000000000 +0000
++++ ./tools/nzc.cpp	2026-12-25 07:08:31.381415068 +0000
+@@ -159,7 +159,7 @@
+         for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
+             if (fs::exists(root / "lib" / "system.nz", ec))
+                 return load(root / "lib" / "system.nz", false, true);
+-        std::cerr << "[nzc] error: lib/system.nz (package nz.system) not found next to nzc\n";
++        std::cerr << Diagnostics::plain("", "lib/system.nz (package nz.system) not found next to nzc") << "\n";
+         return false;
+     }
+ 
+@@ -168,9 +168,9 @@
+         const std::string key = fs::weakly_canonical(file, ec).string();
+ 
+         if (std::find(stack.begin(), stack.end(), key) != stack.end()) {
+-            std::cerr << "[nzc] error: circular import: ";
+-            for (auto& f : stack) std::cerr << fs::path(f).filename().string() << " -> ";
+-            std::cerr << file.filename().string() << "\n";
++            std::string cycle = "circular import: ";
++            for (auto& f : stack) cycle += fs::path(f).filename().string() + " -> ";
++            std::cerr << Diagnostics::plain("", cycle + file.filename().string()) << "\n";
+             return false;
+         }
+         if (done.count(key)) return true;   // already loaded (diamond import)
+@@ -206,8 +206,9 @@
+             syntaxErrors = 1;
+         }
+         if (!unit) {
+-            std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
+-                      << " - compilation stopped\n";
++            if (!Diagnostics::json())
++                std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
++                          << " - compilation stopped\n";
+             return false;
+         }
+ 
+@@ -314,6 +315,8 @@
+               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
+               << "  -run          Compile and run immediately (legacy; prefer: nzc run ...)\n"
+               << "  --check       Only check the program (syntax + semantic), do not build\n"
++              << "  --max-errors=N      Stop after N errors (default 1, 0 = no limit)\n"
++              << "  --diagnostics=json  One JSON diagnostic per line on stderr\n"
+               << "  --version     Print version (" NZC_VERSION ") and exit\n"
+               << "  -h, --help    Show this help\n"
+               << "\n"
+@@ -503,6 +506,7 @@
+ }
+ 
+ int main(int argc, char** argv) {
++    Diagnostics::maxErrors() = 1;   // --max-errors overrides
+     std::string inputPath;
+     std::string outputName;
+     std::string targetTriple;
+@@ -549,6 +553,15 @@
+             emitObj = true;
+         } else if (arg == "-run") {
+             runAfter = true;
++        } else if (arg.rfind("--max-errors=", 0) == 0) {
++            const std::string n = arg.substr(13);
++            if (n.empty() || n.size() > 6 || n.find_first_not_of("0123456789") != std::string::npos) {
++                std::cerr << "[nzc] error: --max-errors expects a number (0 = no limit)\n";
++                return 1;
++            }
++            Diagnostics::maxErrors() = std::stoi(n);
++        } else if (arg == "--diagnostics=json") {
++            Diagnostics::json() = true;
+         } else if (arg == "--check") {
+             checkOnly = true;
+         } else if (!arg.empty() && arg[0] != '-') {
+@@ -603,7 +616,7 @@
+             return 1;
+         }
+         if (fs::path(inputPath).filename() != "main.nz") {
+-            std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
++            if (!Diagnostics::json()) std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
+                       << inputPath << ")\n";
+         }
+     }
+@@ -643,7 +656,7 @@
+         return cmd;
+     };
+ 
+-    Diagnostics::stopAtFirstError() = true;
++    Diagnostics::immediate() = true;
+     try {
+         UnitLoader loader;
+         loader.installDir = binDir;
+@@ -688,8 +701,7 @@
+             std::stable_sort(sorted.begin(), sorted.end(), byPos);
+             for (const auto& e : sorted) {
+                 if (e.message.find("[note]") != std::string::npos) continue;
+-                std::cerr << e.format("error") << "\n";
+-                ++semaErrors;
++                ++semaErrors;   // already printed by the analyzer as it was found
+             }
+         }
+                 // Free-function keys are "name#type#type"; the synthetic entry is still "main" or "main#..."
+@@ -698,11 +710,12 @@
+             if (kv.first == "main" || kv.first.compare(0, 5, "main#") == 0) { hasMain = true; break; }
+         }
+         if (!hasMain) {
+-            std::cerr << inputPath << ": error: nothing to run: a .nz program is the list of statements written at the top\n"
+-                      << "  level of main.nz (there is no main()), e.g.  write(\"Hello\");\n";
++            std::cerr << Diagnostics::plain(inputPath, "nothing to run: a .nz program is the list of statements "
++                         "written at the top level of main.nz (there is no main()), e.g.  write(\"Hello\");") << "\n";
+             ++semaErrors;
+         }
+         if (semaErrors > 0) {
++            if (Diagnostics::json()) return 1;
+             std::cerr << semaErrors << " error" << (semaErrors == 1 ? "" : "s");
+             if (!shownWarnings.empty()) std::cerr << " and " << shownWarnings.size() << " warning" << (shownWarnings.size() == 1 ? "" : "s");
+             std::cerr << " - compilation stopped\n";

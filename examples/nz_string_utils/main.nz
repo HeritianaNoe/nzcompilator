@@ -3,19 +3,19 @@
 
 string left(string s, int n) {
     if (n <= 0) return "";
-    if (n >= s.length) return s;
+    if (n >= s.length()) return s;
     return s.substring(0, n);
 }
 
 string right(string s, int n) {
     if (n <= 0) return "";
-    if (n >= s.length) return s;
-    return s.substring(s.length - n);
+    if (n >= s.length()) return s;
+    return s.substring(s.length() - n);
 }
 
 string[] toChar(string s) {
     string[] chars = [];
-    for (int i = 0; i < s.length; i++) {
+    for (int i = 0; i < s.length(); i++) {
         chars.add(s.substring(i, i + 1));
     }
     return chars;
@@ -23,7 +23,7 @@ string[] toChar(string s) {
 
 string reverse(string s) {
     string result = "";
-    for (int i = s.length - 1; i >= 0; i--) {
+    for (int i = s.length() - 1; i >= 0; i--) {
         result = result + s.substring(i, i + 1);
     }
     return result;
@@ -38,7 +38,7 @@ int countVowels(string text) {
     string vowels = "aeiouyàâäéèêëîïôöùûü";
     string lower  = text.toLowerCase();
     int count = 0;
-    for (int i = 0; i < lower.length; i++) {
+    for (int i = 0; i < lower.length(); i++) {
         string c = lower.substring(i, i + 1);
         if (vowels.contains(c)) {
             count++;
@@ -50,13 +50,13 @@ int countVowels(string text) {
 bool isAnagram(string a, string b) {
     string sa = a.toLowerCase().replace(" ", "");
     string sb = b.toLowerCase().replace(" ", "");
-    if (sa.length != sb.length) return false;
+    if (sa.length() != sb.length()) return false;
 
-    for (int i = 0; i < sa.length; i++) {
+    for (int i = 0; i < sa.length(); i++) {
         string c = sa.substring(i, i + 1);
         int countA = 0;
         int countB = 0;
-        for (int j = 0; j < sa.length; j++) {
+        for (int j = 0; j < sa.length(); j++) {
             if (sa.substring(j, j + 1) == c) countA++;
             if (sb.substring(j, j + 1) == c) countB++;
         }
@@ -70,13 +70,13 @@ string capitalizeWords(string text) {
     string result = "";
     for (int i = 0; i < words.length; i++) {
         string w = words[i];
-        if (w.length == 0) {
+        if (w.length() == 0) {
             if (i > 0) result = result + " ";
             continue;
         }
         string first = w.substring(0, 1).toUpperCase();
         string rest  = "";
-        if (w.length > 1) {
+        if (w.length() > 1) {
             rest = w.substring(1).toLowerCase();
         }
         if (i > 0) result = result + " ";

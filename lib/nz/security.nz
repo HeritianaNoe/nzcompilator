@@ -11,7 +11,7 @@ class Hash {
     static int djb2(string value) {
         int hash = 5381;
         int i = 0;
-        while (i < value.length) {
+        while (i < nzByteLength(value)) {
             int code = nzCharCode(value, i);
             hash = (hash * 33 + code) % 60000000;
             if (hash < 0) hash = 0 - hash;
@@ -39,10 +39,10 @@ class Hash {
     }
 
     static bool equals(string left, string right) {
-        if (left.length != right.length) return false;
+        if (nzByteLength(left) != nzByteLength(right)) return false;
         int difference = 0;
         int i = 0;
-        while (i < left.length) {
+        while (i < nzByteLength(left)) {
             if (nzCharCode(left, i) != nzCharCode(right, i))
                 difference = difference + 1;
             i = i + 1;
@@ -69,7 +69,7 @@ class SecureToken {
         while (i < length) {
             seed = (seed * 33 + 17) % 60000000;
             if (seed < 0) seed = 0 - seed;
-            int index = seed % chars.length;
+            int index = seed % chars.length();
             output = output + chars.substring(index, index + 1);
             i = i + 1;
         }
@@ -87,7 +87,7 @@ class SecureToken {
         while (i < length) {
             s = (s * 1103515245 + 12345) % 2147483647;
             if (s < 0) s = 0 - s;
-            int index = s % chars.length;
+            int index = s % chars.length();
             output = output + chars.substring(index, index + 1);
             i = i + 1;
         }
@@ -112,8 +112,8 @@ class SecureToken {
 
     // Open a sealed token. The MAC is checked before anything is decrypted.
     static string open(string tokenHex, string secret) {
-        if (tokenHex.length < 160) throw "SecurityException: invalid token";
-        int end = tokenHex.length - 64;
+        if (tokenHex.length() < 160) throw "SecurityException: invalid token";
+        int end = tokenHex.length() - 64;
         string body = tokenHex.substring(0, end);
         string keys = nzPbkdf2Hex(secret, body.substring(0, 32), 100000);
         if (!Hash.equals(nzHmacSha256Hex(keys.substring(64, 128), body), tokenHex.substring(end)))
@@ -218,7 +218,7 @@ class Aes {
     static int[] bytesOf(string s) {
         int[] out = [];
         int i = 0;
-        while (i < s.length) {
+        while (i < nzByteLength(s)) {
             out.add(nzCharCode(s, i) & 0xff);
             i = i + 1;
         }
@@ -238,12 +238,12 @@ class Aes {
     }
 
     static int[] fromHex(string hex) {
-        if (hex.length % 2 != 0) throw "SecurityException: invalid hex length";
+        if (hex.length() % 2 != 0) throw "SecurityException: invalid hex length";
         int[] out = [];
         string digits = "0123456789abcdef";
         string DIGITS = "0123456789ABCDEF";
         int i = 0;
-        while (i < hex.length) {
+        while (i < hex.length()) {
             string hi = hex.substring(i, i + 1);
             string lo = hex.substring(i + 1, i + 2);
             int h = digits.indexOf(hi);
@@ -269,7 +269,7 @@ class Aes {
 
     // Derive a 16/24/32-byte key from the password string (repeat / truncate).
     static int[] normalizeKey(string key) {
-        int n = key.length;
+        int n = nzByteLength(key);
         if (n != 16 && n != 24 && n != 32) {
             // Accept any length: expand to 16 or 32 bytes.
             int target = 16;
@@ -713,7 +713,7 @@ class Cipher {
         int[] schedule = [];
         int state = 5381;
         int i = 0;
-        while (i < key.length) {
+        while (i < nzByteLength(key)) {
             state = mix(state, nzCharCode(key, i));
             i = i + 1;
         }
@@ -729,11 +729,11 @@ class Cipher {
     }
 
     static string encrypt(string plaintext, string key) {
-        int[] schedule = expandKey(key, plaintext.length);
+        int[] schedule = expandKey(key, nzByteLength(plaintext));
         string hex = "";
         string digits = "0123456789abcdef";
         int i = 0;
-        while (i < plaintext.length) {
+        while (i < nzByteLength(plaintext)) {
             int code = nzCharCode(plaintext, i);
             int x = (code ^ schedule[i]) % 256;
             if (x < 0) x = 0 - x;
@@ -757,8 +757,8 @@ class Cipher {
     }
 
     static string decrypt(string hexCipher, string key) {
-        if (hexCipher.length % 2 != 0) throw "SecurityException: invalid cipher hex length";
-        int byteLen = hexCipher.length / 2;
+        if (hexCipher.length() % 2 != 0) throw "SecurityException: invalid cipher hex length";
+        int byteLen = hexCipher.length() / 2;
         int[] schedule = expandKey(key, byteLen);
         string out = "";
         int i = 0;

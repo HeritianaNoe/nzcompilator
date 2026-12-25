@@ -98,14 +98,14 @@ class Date {
     string format(string fmt) {
         string out = "";
         int i = 0;
-        while (i < fmt.length) {
-            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
+        while (i < fmt.length()) {
+            if (i + 3 < fmt.length() && fmt.substring(i, i+4) == "yyyy") {
                 out = out + "{this.year}";
                 i = i + 4;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "MM") {
                 out = out + nzPad2(this.month);
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "dd") {
                 out = out + nzPad2(this.day);
                 i = i + 2;
             } else {
@@ -155,14 +155,14 @@ class Time {
     string format(string fmt) {
         string out = "";
         int i = 0;
-        while (i < fmt.length) {
-            if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
+        while (i < fmt.length()) {
+            if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "HH") {
                 out = out + nzPad2(this.hour);
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "mm") {
                 out = out + nzPad2(this.minute);
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "ss") {
                 out = out + nzPad2(this.second);
                 i = i + 2;
             } else {
@@ -195,23 +195,23 @@ class DateTime {
     string format(string fmt) {
         string out = "";
         int i = 0;
-        while (i < fmt.length) {
-            if (i + 3 < fmt.length && fmt.substring(i, i+4) == "yyyy") {
+        while (i < fmt.length()) {
+            if (i + 3 < fmt.length() && fmt.substring(i, i+4) == "yyyy") {
                 out = out + "{this.date.getYear()}";
                 i = i + 4;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "MM") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "MM") {
                 out = out + nzPad2(this.date.getMonth());
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "dd") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "dd") {
                 out = out + nzPad2(this.date.getDay());
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "HH") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "HH") {
                 out = out + nzPad2(this.time.getHour());
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "mm") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "mm") {
                 out = out + nzPad2(this.time.getMinute());
                 i = i + 2;
-            } else if (i + 1 < fmt.length && fmt.substring(i, i+2) == "ss") {
+            } else if (i + 1 < fmt.length() && fmt.substring(i, i+2) == "ss") {
                 out = out + nzPad2(this.time.getSecond());
                 i = i + 2;
             } else {
@@ -255,7 +255,7 @@ class Regex {
         bool anchored = p.startsWith("^");
         if (anchored) p = p.substring(1);
         int n = nzRegexMatchHere(p, text != null ? text : "");
-        return n >= 0 && n == (text != null ? text.length : 0);
+        return n >= 0 && n == (text != null ? text.length() : 0);
     }
 
     bool find(string text) {
@@ -280,7 +280,7 @@ class Regex {
         // Bounded by the original text length; zero-width matches are copied once.
         int cursor = 0;
         string out = "";
-        while (cursor <= result.length) {
+        while (cursor <= result.length()) {
             int start = nzRegexFindStart(this.pattern, result.substring(cursor));
             if (start < 0) return out + result.substring(cursor);
             string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
@@ -289,7 +289,7 @@ class Regex {
             out = out + result.substring(cursor, cursor + start) + repl;
             cursor = cursor + start + count;
             if (count == 0) {
-                if (cursor >= result.length) return out;
+                if (cursor >= result.length()) return out;
                 out = out + result.substring(cursor, cursor + 1);
                 cursor = cursor + 1;
             }
@@ -302,7 +302,7 @@ class Regex {
         string source = text != null ? text : "";
         string[] parts = [];
         int cursor = 0;
-        while (cursor <= source.length) {
+        while (cursor <= source.length()) {
             int start = nzRegexFindStart(this.pattern, source.substring(cursor));
             if (start < 0) break;
             string p = this.pattern.startsWith("^") ? this.pattern.substring(1) : this.pattern;
@@ -311,7 +311,7 @@ class Regex {
             parts.append(source.substring(cursor, cursor + start));
             cursor = cursor + start + count;
             if (count == 0) {
-                if (cursor >= source.length) break;
+                if (cursor >= source.length()) break;
                 cursor = cursor + 1;
             }
             if (this.pattern.startsWith("^")) break;
@@ -331,14 +331,14 @@ bool nzRegexAtomMatches(string atom, string ch) {
     if (atom == "\\w") return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_";
     if (atom == "\\s") return ch == " " || ch == "\t" || ch == "\n" || ch == "\r";
     if (atom.startsWith("[") && atom.endsWith("]")) {
-        string body = atom.substring(1, atom.length - 1);
+        string body = atom.substring(1, atom.length() - 1);
         bool negate = body.startsWith("^");
         if (negate) body = body.substring(1);
         bool found = false;
         int i = 0;
-        while (i < body.length) {
+        while (i < body.length()) {
             string first = body.substring(i, i + 1);
-            if (i + 2 < body.length && body.substring(i + 1, i + 2) == "-") {
+            if (i + 2 < body.length() && body.substring(i + 1, i + 2) == "-") {
                 string last = body.substring(i + 2, i + 3);
                 if (ch >= first && ch <= last) found = true;
                 i = i + 3;
@@ -358,7 +358,7 @@ int nzRegexMatchHere(string pat, string text) {
     if (pat.isEmpty()) return 0;
     if (pat == "$") return text.isEmpty() ? 0 : -1;
     if (pat.startsWith("$")) {
-        if (pat.length == 1) return text.isEmpty() ? 0 : -1;
+        if (pat.length() == 1) return text.isEmpty() ? 0 : -1;
     }
 
     string atom = "";
@@ -369,7 +369,7 @@ int nzRegexMatchHere(string pat, string text) {
         if (close < 0) return -1;
         atomLen = close + 1;
         atom = pat.substring(0, atomLen);
-    } else if (first == "\\" && pat.length >= 2) {
+    } else if (first == "\\" && pat.length() >= 2) {
         atomLen = 2;
         atom = pat.substring(0, 2);
     } else {
@@ -388,7 +388,7 @@ int nzRegexMatchHere(string pat, string text) {
 
     int minCount = quantifier == "+" ? 1 : 0;
     int maxCount = 0;
-    while (maxCount < text.length && nzRegexAtomMatches(atom, text.substring(maxCount, maxCount + 1))) {
+    while (maxCount < text.length() && nzRegexAtomMatches(atom, text.substring(maxCount, maxCount + 1))) {
         maxCount = maxCount + 1;
     }
     if (quantifier.isEmpty()) {
@@ -415,7 +415,7 @@ int nzRegexFindStart(string pat, string text) {
     bool anchored = pat.startsWith("^");
     string p = anchored ? pat.substring(1) : pat;
     int i = 0;
-    while (i <= text.length) {
+    while (i <= text.length()) {
         if (nzRegexMatchHere(p, text.substring(i)) >= 0) return i;
         if (anchored) return -1;
         i = i + 1;

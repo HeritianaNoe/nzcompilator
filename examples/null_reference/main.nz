@@ -10,7 +10,7 @@ double x;         // global -> 0.0
 bool b;           // global -> false
 string s;         // global -> "" (empty, not null)
 write(a);
-write("x={x} b={b} s=[{s}] length={s.length}");
+write("x={x} b={b} s=[{s}] length={s.length()}");
 
 Olona o = Olona();
 write("taona={o.taona} anarana=[{o.anarana}]");   // fields start at 0 and ""

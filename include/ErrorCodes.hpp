@@ -70,6 +70,7 @@ inline const char* errorCodeFor(const std::string& message) {
         {"NZ0322", "No matching method"},
         {"NZ0408", ".remove()"},
         {"NZ0409", "was removed"},
+        {"NZ0241", "length is a method on string"},
         {"NZ0199", "Expected"},
         {"NZ0201", "Undefined identifier"},
         {"NZ0202", "Undefined function"},

@@ -213,7 +213,7 @@ void section01() {
     double none = 0.0;
     int unset = 0;
     write("unset={unset} text=[{text}] none={none}");
-    write("text vide ? {text.length == 0}");
+    write("text vide ? {text.length() == 0}");
     unset = 7;
     write("unset après affectation = {unset}");
 
@@ -262,7 +262,7 @@ void section03() {
     banner("3. Chaînes");
     string s = "  Bonjour NZ Academy  ";
     string t = s.trim();
-    write("trim=[{t}] length={t.length}");
+    write("trim=[{t}] length={t.length()}");
     write("upper={t.toUpperCase()} lower={t.toLowerCase()}");
     write("startsWith={t.startsWith('Bonjour')} endsWith={t.endsWith('Academy')}");
     write("contains(NZ)={t.contains('NZ')} indexOf(NZ)={t.indexOf('NZ')}");

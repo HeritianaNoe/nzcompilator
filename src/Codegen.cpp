@@ -157,6 +157,8 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_file_write_bytes", llvm::FunctionType::get(voidT, {i8p, ptrTy(), i32}, false));
     declare("nz_file_read_bytes", llvm::FunctionType::get(ptrTy(), {i8p}, false));
     declare("nz_file_size", llvm::FunctionType::get(nzInt, {i8p}, false));
+    declare("nz_byte_left", llvm::FunctionType::get(i8p, {i8p, nzInt}, false));
+    declare("nz_byte_length", llvm::FunctionType::get(nzInt, {i8p}, false));
     declare("nz_char_code", llvm::FunctionType::get(nzInt, {i8p, nzInt}, false));
     declare("nz_from_char_code", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));

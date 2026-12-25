@@ -1,0 +1,13 @@
+import nz.json;
+string text = 'qwerty'; // Unicode
+write(text.length());
+write('qwerty'.length());
+string u = 'héllo 😀';
+write(u.length());
+write(u[1]);
+write(u.substring(6));
+write(u.indexOf('l'));
+write(u.right(3));
+write("{u.reverse()} {u.padLeft(9, '·')}");
+write(nzByteLength(u).toString());
+write(JSON.stringifyUnicode(u));

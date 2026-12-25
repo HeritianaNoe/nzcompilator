@@ -1,0 +1,2 @@
+// EXPECT: error[NZ0241]
+write('qwerty'.length);

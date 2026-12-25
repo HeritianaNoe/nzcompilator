@@ -85,7 +85,9 @@ void nz_write(const char* s);
 char* nz_read_line(void);
 
 /* ---- String methods ---- */
-int64_t     nz_str_length(const char* s);
+int64_t     nz_str_length(const char* s);   /* code points */
+int64_t     nz_byte_length(const char* s);  /* UTF-8 bytes */
+char*       nz_byte_left(const char* s, int64_t n);   /* first n bytes */
 bool        nz_str_starts_with(const char* s, const char* prefix);
 bool        nz_str_ends_with(const char* s, const char* suffix);
 char*       nz_str_substring(const char* s, int64_t beginIndex);

@@ -64,3 +64,9 @@ A command is required: `nzc main.nz -o main` is now an error.
 
 In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
 `defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
+
+## Strings
+
+Strings are UTF-8. `length()`, indexes (`s[i]`, `substring`, `indexOf`, `left`, `right`) and pad widths count
+Unicode code points: `'qwerty'.length()` is 6, `'é'.length()` is 1. `length` without `()` is an error on a string
+(arrays keep the `length` property). For bytes (I/O, network, crypto) use `nzByteLength(s)`.

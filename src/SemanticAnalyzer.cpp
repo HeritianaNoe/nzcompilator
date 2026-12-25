@@ -499,7 +499,7 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
             {"nzFileWriteBytes", TypeKind::Void}, {"nzFileSize", TypeKind::Int},
             {"nzRandomHex", TypeKind::String}, {"nzHmacSha256Hex", TypeKind::String},
             {"nzPbkdf2Hex", TypeKind::String},
-            {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
+            {"nzByteLength", TypeKind::Int}, {"nzByteLeft", TypeKind::String}, {"nzCharCode", TypeKind::Int}, {"nzFromCharCode", TypeKind::String},
             // Path (nz.io)
             {"nzPathNormalize", TypeKind::String}, {"nzPathJoin", TypeKind::String},
             {"nzPathParent", TypeKind::String}, {"nzPathFileName", TypeKind::String},

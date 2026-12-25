@@ -642,8 +642,39 @@ int64_t nz_rand_range(int64_t lo, int64_t hi) {
 #include <errno.h>
 #include <math.h>
 
+/* Strings are UTF-8; lengths and indexes exposed to .nz count Unicode code points
+ * (an invalid byte counts as one). */
+static size_t nz_utf8_step(const char* p);
+
+static int64_t nz_cp_count(const char* s, size_t bytes) {
+    int64_t n = 0;
+    for (size_t i = 0; i < bytes; i += nz_utf8_step(s + i)) n++;
+    return n;
+}
+
+/* Byte offset of code point `index`, clamped to [0, strlen(s)]. */
+static size_t nz_cp_offset(const char* s, int64_t index) {
+    size_t i = 0;
+    for (; index > 0 && s[i]; index--) i += nz_utf8_step(s + i);
+    return i;
+}
+
 int64_t nz_str_length(const char* s) {
-    return s ? (int32_t)strlen(s) : 0;
+    return s ? nz_cp_count(s, strlen(s)) : 0;
+}
+
+char* nz_byte_left(const char* s, int64_t n) {
+    if (!s) s = "";
+    size_t len = strlen(s), k = n < 0 ? 0 : (uint64_t)n > len ? len : (size_t)n;
+    char* out = (char*)malloc(k + 1);
+    if (!out) return NULL;
+    memcpy(out, s, k);
+    out[k] = '\0';
+    return out;
+}
+
+int64_t nz_byte_length(const char* s) {
+    return s ? (int64_t)strlen(s) : 0;
 }
 
 bool nz_str_starts_with(const char* s, const char* prefix) {
@@ -664,22 +695,18 @@ bool nz_str_ends_with(const char* s, const char* suffix) {
 
 char* nz_str_substring(const char* s, int64_t beginIndex) {
     if (!s) s = "";
-    int32_t len = (int32_t)strlen(s);
-    if (beginIndex < 0) beginIndex = 0;
-    if (beginIndex > len) beginIndex = len;
-    return nz_str_dup(s + beginIndex);
+    return nz_str_dup(s + nz_cp_offset(s, beginIndex));
 }
 
 char* nz_str_substring2(const char* s, int64_t beginIndex, int64_t endIndex) {
     if (!s) s = "";
-    int32_t len = (int32_t)strlen(s);
     if (beginIndex < 0) beginIndex = 0;
-    if (endIndex > len) endIndex = len;
     if (beginIndex > endIndex) beginIndex = endIndex;
-    int32_t n = endIndex - beginIndex;
-    char* out = (char*)malloc((size_t)n + 1);
+    size_t from = nz_cp_offset(s, beginIndex);
+    size_t n = nz_cp_offset(s + from, endIndex - beginIndex);
+    char* out = (char*)malloc(n + 1);
     if (!out) return nz_str_dup("");
-    memcpy(out, s + beginIndex, (size_t)n);
+    memcpy(out, s + from, n);
     out[n] = '\0';
     return out;
 }
@@ -689,18 +716,16 @@ int32_t nz_str_index_of(const char* s, const char* needle) {
     if (!needle || !needle[0]) return 0;
     const char* p = strstr(s, needle);
     if (!p) return -1;
-    return (int32_t)(p - s);
+    return (int32_t)nz_cp_count(s, (size_t)(p - s));
 }
 
 int32_t nz_str_index_of_from(const char* s, const char* needle, int64_t from) {
     if (!s) s = "";
-    int64_t len = (int64_t)strlen(s);
-    if (from < 0) from = 0;
-    if (from > len) from = len;
-    if (!needle || !needle[0]) return (int32_t)from;
-    const char* p = strstr(s + from, needle);
+    size_t start = nz_cp_offset(s, from);
+    if (!needle || !needle[0]) return (int32_t)nz_cp_count(s, start);
+    const char* p = strstr(s + start, needle);
     if (!p) return -1;
-    return (int32_t)(p - s);
+    return (int32_t)nz_cp_count(s, (size_t)(p - s));
 }
 
 int32_t nz_str_last_index_of(const char* s, const char* needle) {
@@ -791,7 +816,7 @@ double nz_parse_double(const char* s) {
 }
 
 char* nz_str_char_at(const char* s, int64_t index) {
-    if (!s || index < 0 || (uint64_t)index >= strlen(s))
+    if (!s || index < 0 || (uint64_t)index >= (uint64_t)nz_str_length(s))
         nz_throw_kind("ArrayOutOfBoundsException", "string index out of bounds");
     return nz_str_substring2(s, index, index + 1);
 }
@@ -1634,52 +1659,38 @@ char* nz_str_join(NzStrArray* parts, const char* delim) {
     return out;
 }
 
-/* Writes at most `need` bytes of `pad`, repeated, cutting only between UTF-8 characters
- * (a multi-byte pad such as "é" is never split). Returns the number of bytes written. */
-static size_t nz_pad_fill(char* dest, size_t need, const char* pad) {
-    size_t plen = strlen(pad), w = 0, i = 0;
-    while (w < need) {
-        size_t clen = 1;
-        unsigned char c = (unsigned char)pad[i];
-        if (c >= 0xF0) clen = 4; else if (c >= 0xE0) clen = 3; else if (c >= 0xC0) clen = 2;
-        if (i + clen > plen) clen = plen - i;              /* malformed tail: copy what is there */
-        if (w + clen > need) break;                        /* the next character does not fit */
-        memcpy(dest + w, pad + i, clen);
-        w += clen;
-        i += clen;
+/* Pads s with whole characters of `pad`, repeated, up to `width` characters. */
+static char* nz_pad(const char* s, int64_t width, const char* pad, bool left) {
+    if (!s) s = "";
+    if (!pad || !pad[0]) pad = " ";
+    int64_t len = nz_str_length(s);
+    if (width <= len) return nz_str_dup(s);
+    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
+    size_t need = (size_t)(width - len), slen = strlen(s), plen = strlen(pad);
+    char* out = (char*)malloc(slen + need * 4 + 1);
+    if (!out) return nz_str_dup(s);
+    char* fill = left ? out : out + slen;
+    size_t w = 0;
+    for (size_t i = 0; need > 0; need--) {
+        size_t step = nz_utf8_step(pad + i);
+        memcpy(fill + w, pad + i, step);
+        w += step;
+        i += step;
         if (i >= plen) i = 0;
     }
-    return w;
+    memcpy(left ? out + w : out, s, slen);
+    out[slen + w] = '\0';
+    return out;
 }
 
 char* nz_str_pad_left(const char* s, int64_t width, const char* pad) {
-    if (!s) s = "";
-    if (!pad || !pad[0]) pad = " ";
-    int32_t len = (int32_t)strlen(s);
-    if (width <= len) return nz_str_dup(s);
-    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
-    size_t need = (size_t)(width - len);
-    char* out = (char*)malloc((size_t)width + 1);
-    if (!out) return nz_str_dup(s);
-    size_t w = nz_pad_fill(out, need, pad);
-    memcpy(out + w, s, (size_t)len);
-    out[w + (size_t)len] = '\0';
-    return out;
+    return nz_pad(s, width, pad, true);
 }
+
 char* nz_str_pad_right(const char* s, int64_t width, const char* pad) {
-    if (!s) s = "";
-    if (!pad || !pad[0]) pad = " ";
-    int32_t len = (int32_t)strlen(s);
-    if (width <= len) return nz_str_dup(s);
-    if (width > INT32_MAX) nz_throw("OutOfMemoryException: padded string would be too long");
-    size_t need = (size_t)(width - len);
-    char* out = (char*)malloc((size_t)width + 1);
-    if (!out) return nz_str_dup(s);
-    memcpy(out, s, (size_t)len);
-    size_t w = nz_pad_fill(out + len, need, pad);
-    out[(size_t)len + w] = '\0';
-    return out;
+    return nz_pad(s, width, pad, false);
 }
+
 char* nz_str_repeat(const char* s, int64_t times) {
     if (!s || times <= 0) return nz_str_dup("");
     size_t n = strlen(s);
@@ -1703,9 +1714,9 @@ char* nz_str_left(const char* s, int64_t n) {
 
 char* nz_str_right(const char* s, int64_t n) {
     if (!s) s = "";
-    int64_t len = (int64_t)strlen(s);
     if (n <= 0) return nz_str_dup("");
-    return nz_str_dup(n >= len ? s : s + (len - n));
+    int64_t len = nz_str_length(s);
+    return nz_str_dup(n >= len ? s : s + nz_cp_offset(s, len - n));
 }
 
 /* Bytes of the UTF-8 sequence starting at p (1 for ASCII or an invalid byte). */

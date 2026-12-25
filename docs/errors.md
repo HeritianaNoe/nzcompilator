@@ -133,3 +133,4 @@
 | NZ0322 | `No matching method` |
 | NZ0408 | `.remove()` |
 | NZ0409 | `was removed` |
+| NZ0241 | `length is a method on string` |

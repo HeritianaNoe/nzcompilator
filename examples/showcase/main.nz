@@ -55,7 +55,7 @@ void demoStrings() {
     write("--- 3. String ---");
     string s = "Hello World";
     write("  s            = {s}");
-    write("  length       = {s.length}");
+    write("  length       = {s.length()}");
     write("  startsWith   = {s.startsWith(\"Hello\")}");
     write("  endsWith     = {s.endsWith(\"World\")}");
     write("  substring(6) = {s.substring(6)}");

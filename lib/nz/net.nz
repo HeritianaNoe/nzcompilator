@@ -171,9 +171,9 @@ class HttpRequest {
 
     int contentLength() {
         string cl = this.header("Content-Length", "");
-        if (cl.isEmpty()) return this.body != null ? this.body.length : 0;
+        if (cl.isEmpty()) return this.body != null ? nzByteLength(this.body) : 0;
         // Prefer body length when header missing or unparsable; keep simple.
-        return this.body != null ? this.body.length : 0;
+        return this.body != null ? nzByteLength(this.body) : 0;
     }
 
     string contentType() {
@@ -322,7 +322,7 @@ class HttpResponse {
             hdrs = hdrs + this.headerNames[i] + ": " + this.headerValues[i] + "\r\n";
         }
         if (!hasLen) {
-            hdrs = hdrs + "Content-Length: " + this.body.length.toString() + "\r\n";
+            hdrs = hdrs + "Content-Length: " + nzByteLength(this.body).toString() + "\r\n";
         }
         string line1 = "HTTP/1.1 " + this.status.toString() + " " + this.reasonPhrase + "\r\n";
         return line1 + hdrs + "\r\n" + this.body;
@@ -640,7 +640,7 @@ class HttpClient {
             reqHead = reqHead + "Content-Type: text/plain; charset=utf-8\r\n";
         }
         if (hasBody || method == "POST" || method == "PUT" || method == "PATCH") {
-            reqHead = reqHead + "Content-Length: " + body.length.toString() + "\r\n";
+            reqHead = reqHead + "Content-Length: " + nzByteLength(body).toString() + "\r\n";
         }
         reqHead = reqHead + "Connection: close\r\n\r\n";
 
@@ -721,10 +721,10 @@ class HttpClient {
             } catch (string e2) {
                 want = -1;
             }
-            if (want >= 0 && bodyPart.length > want) {
-                bodyPart = bodyPart.substring(0, want);
-            } else if (want >= 0 && bodyPart.length < want) {
-                this.lastError = "truncated body: got " + bodyPart.length.toString() + " of " + want.toString() + " bytes";
+            if (want >= 0 && nzByteLength(bodyPart) > want) {
+                bodyPart = nzByteLeft(bodyPart, want);   // Content-Length counts bytes
+            } else if (want >= 0 && nzByteLength(bodyPart) < want) {
+                this.lastError = "truncated body: got " + nzByteLength(bodyPart).toString() + " of " + want.toString() + " bytes";
             }
         }
         res.body = bodyPart;

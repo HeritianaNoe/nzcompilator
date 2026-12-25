@@ -88,11 +88,11 @@ write("=== SecureToken ===");
 
 string tok = SecureToken.generateDeterministic(12);
 write("deterministic token = " + tok);
-assertTrue("deterministic length", tok.length == 12);
+assertTrue("deterministic length", tok.length() == 12);
 
 string tok2 = SecureToken.generate(24, 12345);
 write("seeded token        = " + tok2);
-assertTrue("seeded length", tok2.length == 24);
+assertTrue("seeded length", tok2.length() == 24);
 
 string secret = "token-secret-key!";   // 16 bytes
 string payload = "user=42|role=admin|exp=1735689600";
