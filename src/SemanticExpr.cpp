@@ -21,7 +21,11 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (lit->litKind != LiteralExpr::LitKind::String) break;      // already typed
             if (!lit->interpolationParsed) {
                 lit->interpolationParsed = true;
-                for (auto& [isExpr, text] : splitInterpolation(lit->value)) {
+                bool unterminated = false;
+                const auto parts = splitInterpolation(lit->value, &unterminated);
+                if (unterminated)
+                    error(lit->location, "Missing '}' in string interpolation (write \\{ for a literal '{')");
+                for (auto& [isExpr, text] : parts) {
                     if (!isExpr) continue;
                     // pad the source so that diagnostics point at the line of the literal
                     const std::string src = std::string(std::max(lit->location.line, 1) - 1, '\n') +

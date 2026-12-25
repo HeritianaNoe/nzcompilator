@@ -238,7 +238,7 @@ Token Lexer::nextToken() {
         unterminatedComment_ = false;
         return errorToken("Unterminated block comment", start);
     }
-    if (c == '\0') return makeToken(TokenType::Eof, start, pos_);
+    if (c == '\0' && start >= source_.size()) return makeToken(TokenType::Eof, start, pos_);
 
     // Identifiers / keywords
     if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {

@@ -1,0 +1,3 @@
+// EXPECT: Missing '}' in string interpolation
+int a = 1;
+write("{a");

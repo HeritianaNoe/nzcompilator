@@ -693,6 +693,20 @@ bool Parser::isTopLevelStatementStart() {
     }
 }
 
+// Two swapped letters always count; one missing, extra or wrong letter only before a block.
+static bool isMisspelling(const std::string& w, const std::string& k, bool beforeBlock) {
+    if (w == k) return false;
+    size_t i = 0;
+    while (i < w.size() && i < k.size() && w[i] == k[i]) ++i;
+    if (w.size() == k.size() && i + 1 < w.size() && w[i] == k[i + 1] && w[i + 1] == k[i] &&
+        w.compare(i + 2, std::string::npos, k, i + 2, std::string::npos) == 0)
+        return true;
+    if (!beforeBlock || k.size() < 4) return false;
+    const size_t skipW = w.size() >= k.size() ? 1 : 0, skipK = k.size() >= w.size() ? 1 : 0;
+    return i <= w.size() && i <= k.size() &&
+           w.substr(std::min(i + skipW, w.size())) == k.substr(std::min(i + skipK, k.size()));
+}
+
 StmtPtr Parser::parseStatement() {
     NestingGuard guard(*this);
     if (check(TokenType::KwElse))
@@ -758,8 +772,22 @@ StmtPtr Parser::parseStatement() {
     if (check(TokenType::LBrace))    return parseBlock();
 
     // Expression statement
-    auto expr = parseExpr();
-    consume(TokenType::Semicolon, "Expected ';' after expression");
+    const Token first = current_;
+    ExprPtr expr;
+    try {
+        expr = parseExpr();
+        consume(TokenType::Semicolon, "Expected ';' after expression");
+    } catch (const ParseError& e) {
+        // misspelt keyword: "whlie (x) {", "fro (int i = 0; ...)"
+        if (first.type == TokenType::Ident) {
+            const std::string& w = first.lexeme;
+            for (const std::string k : {"if", "while", "for", "switch"}) {
+                if (!isMisspelling(w, k, check(TokenType::LBrace))) continue;
+                error(first, "Unknown keyword '" + w + "': did you mean '" + k + "'?");
+            }
+        }
+        throw;
+    }
     return std::make_unique<ExprStmt>(previous_, std::move(expr));
 }
 

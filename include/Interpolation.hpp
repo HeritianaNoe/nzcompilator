@@ -7,7 +7,8 @@
 
 namespace nz {
 
-inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s) {
+inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s,
+                                                                bool* unterminated = nullptr) {
     std::vector<std::pair<bool, std::string>> parts;
     std::string cur;
     int depth = 0;
@@ -48,6 +49,8 @@ inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
             } else cur.push_back(ch);
         }
     }
+    // `{a` never closed is an error; a lone "{" (possibly followed by blanks) stays plain text
+    if (unterminated) *unterminated = depth > 0 && cur.find_first_not_of(" \t\r\n") != std::string::npos;
     if (!cur.empty() || depth > 0) parts.push_back({false, (depth ? "{" : "") + cur});
     return parts;
 }
