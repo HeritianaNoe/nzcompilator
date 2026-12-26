@@ -12,6 +12,7 @@ on:
       - 'examples/ui/**'
       - '.github/workflows/build-ui.yml'
       - 'scripts/embed_assets.sh'
+      - 'scripts/package-ui-sdk.sh'
   pull_request:
     paths:
       - 'bridge/**'
@@ -34,21 +35,10 @@ jobs:
       - name: Embed assets smoke
         run: bash scripts/embed_assets.sh sdk/js/nz-ui.js sdk/css/nz-ui.css | head -5
       - name: Package UI SDK
-        shell: bash
-        run: |
-          mkdir -p dist/lib dist/include
-          find build -name '*nz_ui_bridge.a' -exec cp {} dist/lib/ \;
-          find build -name 'nz_ui_bridge.lib' -exec cp {} dist/lib/ \;
-          test -n "$(ls dist/lib)"
-          cp bridge/include/*.h dist/include/
-          cp -R sdk dist/sdk
-          cp lib/nz/ui.nz dist/
+        run: CFLAGS=-fPIC bash scripts/package-ui-sdk.sh linux-x64 dist
       - name: Upload UI SDK
         uses: actions/upload-artifact@v4
-        with:
-          name: nz-ui-sdk-linux
-          path: dist/
-          if-no-files-found: error
+        with: { name: nz-ui-sdk-linux-x64, path: dist/nz-ui-sdk-linux-x64.zip, if-no-files-found: error }
 
   ui-macos:
     runs-on: macos-latest
@@ -61,21 +51,10 @@ jobs:
         run: cmake --build build --config Release --target nz_ui_bridge
 
       - name: Package UI SDK
-        shell: bash
-        run: |
-          mkdir -p dist/lib dist/include
-          find build -name '*nz_ui_bridge.a' -exec cp {} dist/lib/ \;
-          find build -name 'nz_ui_bridge.lib' -exec cp {} dist/lib/ \;
-          test -n "$(ls dist/lib)"
-          cp bridge/include/*.h dist/include/
-          cp -R sdk dist/sdk
-          cp lib/nz/ui.nz dist/
+        run: CFLAGS="-arch x86_64 -arch arm64" bash scripts/package-ui-sdk.sh macos-universal dist
       - name: Upload UI SDK
         uses: actions/upload-artifact@v4
-        with:
-          name: nz-ui-sdk-macos
-          path: dist/
-          if-no-files-found: error
+        with: { name: nz-ui-sdk-macos-universal, path: dist/nz-ui-sdk-macos-universal.zip, if-no-files-found: error }
 
   ui-windows:
     runs-on: windows-latest
@@ -88,19 +67,3 @@ jobs:
       - name: Build bridge
         run: cmake --build build --config Release --target nz_ui_bridge
 
-      - name: Package UI SDK
-        shell: bash
-        run: |
-          mkdir -p dist/lib dist/include
-          find build -name '*nz_ui_bridge.a' -exec cp {} dist/lib/ \;
-          find build -name 'nz_ui_bridge.lib' -exec cp {} dist/lib/ \;
-          test -n "$(ls dist/lib)"
-          cp bridge/include/*.h dist/include/
-          cp -R sdk dist/sdk
-          cp lib/nz/ui.nz dist/
-      - name: Upload UI SDK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nz-ui-sdk-windows
-          path: dist/
-          if-no-files-found: error

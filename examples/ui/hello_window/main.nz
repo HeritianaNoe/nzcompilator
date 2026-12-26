@@ -17,15 +17,16 @@ string html = Shell.basic("Hello NZ UI",
   + "<p id=\"status\">Native window</p>"
   + "<button id=\"btn\" class=\"nz-btn\">Click</button>");
 
+void onReady(Window w) {
+    write("Window ready");
+    w.eval("document.getElementById('status').textContent = 'Ready from NZ';");
+}
+
 Window win = Window.create("NZ UI Demo", 640, 480);
 win.setHtml(html);
 
-win.on("ready", () => {
-    write("Window ready");
-    win.eval("document.getElementById('status').textContent = 'Ready from NZ';");
-});
-
 win.show();
+onReady(win);
 
 if (!UI.webviewAvailable()) {
     write("WebView not available on this build — UI is a stub.");

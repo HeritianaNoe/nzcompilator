@@ -52,13 +52,15 @@ examples/ui/     working demos
 import nz.ui;
 import nz.system;
 
-void main() {   // or top-level statements
+void onReady(Window w) {
+    w.eval("document.getElementById('title').textContent = 'Ready';");
+}
+
+void main() {
     Window win = Window.create("Hello NZ", 800, 600);
     win.setHtml(UI.asset("index.html"));
-    win.on("ready", () => {
-        win.eval("document.getElementById('title').textContent = 'Ready';");
-    });
     win.show();
+    onReady(win);
     UI.run();   // event loop
 }
 ```

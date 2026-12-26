@@ -34,9 +34,6 @@ class Window {
     void setHtml(string html) { /* load document */ }
     void setUrl(string url) { /* assets:// or http */ }
     void eval(string js) { /* fire-and-forget */ }
-
-    // Register event listener (ready, close, ipc, ...)
-    void on(string event, void callback()) { /* bridge */ }
 }
 
 class UI {
