@@ -22,8 +22,8 @@ enum Piece {
 }
 
 class Move {
-    int from;
-    int to;
+    public int from;
+    public int to;
 
     Move(int from, int to) {
         this.from = from;
@@ -42,8 +42,8 @@ class FanoronaBoard {
     static const int SIZE = 3;
     static const int TOTAL = 9;
 
-    Piece[] cells;
-    Piece currentPlayer;
+    public Piece[] cells;
+    public Piece currentPlayer;
 
     FanoronaBoard() {
         this.cells = [];
