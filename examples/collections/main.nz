@@ -45,6 +45,25 @@ write("contains Aina? {names.contains(\"Aina\")}");
 
 write("");
 write("=== Map<string, int> ===");
+string[] teny = ["aina", "noe", "aina", "heritiana", "aina"];
+Map<string, int> isa = Map<string, int>();
+
+for (string t : teny) {
+    int efa = isa.containsKey(t) ? isa.get(t) : 0;
+    isa.put(t, efa + 1);
+}
+
+write(isa.toString());
+
+import nz.collections;
+
+Map<string, string> kaody = Map<string, string>();
+kaody.put("MG", "Madagascar");
+kaody.put("FR", "France");
+kaody.put("JP", "Japan");
+
+write(kaody.get("MG"));
+
 Map<string, int> ages = Map<string, int>();
 ages.put("Aina", 18);
 ages.put("Heritiana", 25);

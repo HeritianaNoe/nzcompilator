@@ -1,0 +1,100 @@
+// Tic-tac-toe ho an'ny mpilalao 2 (X sy O), amin'ny console
+
+class Board {
+    string[] cells;
+
+    Board() {
+        this.cells = [];
+        this.reset();
+    }
+
+    void reset() {
+        while (this.cells.length() > 0) this.cells.removeAt(0);
+        for (int i = 0; i < 9; i++) this.cells.add((i + 1).toString());
+    }
+
+    void print() {
+        write("");
+        for (int r = 0; r < 3; r++) {
+            int i = r * 3;
+            write(" " + this.cells[i] + " | " + this.cells[i + 1] + " | " + this.cells[i + 2]);
+            if (r < 2) write("---+---+---");
+        }
+        write("");
+    }
+
+    bool isFree(int i) {
+        return this.cells[i] != "X" && this.cells[i] != "O";
+    }
+
+    void play(int i, string player) {
+        this.cells[i] = player;
+    }
+
+    bool line(int a, int b, int c, string p) {
+        return this.cells[a] == p && this.cells[b] == p && this.cells[c] == p;
+    }
+
+    bool wins(string p) {
+        for (int i = 0; i < 3; i++) {
+            if (this.line(i * 3, i * 3 + 1, i * 3 + 2, p)) return true;   // andalana
+            if (this.line(i, i + 3, i + 6, p)) return true;               // tsanganana
+        }
+        return this.line(0, 4, 8, p) || this.line(2, 4, 6, p);            // diagonaly
+    }
+
+    bool isFull() {
+        for (int i = 0; i < 9; i++) {
+            if (this.isFree(i)) return false;
+        }
+        return true;
+    }
+}
+
+// "1".."9" -> 0..8, raha tsy izany -> -1
+int toIndex(string s) {
+    for (int i = 0; i < 9; i++) {
+        if (s == (i + 1).toString()) return i;
+    }
+    return -1;
+}
+
+Board board = Board();
+string player = "X";
+
+write("=== TIC-TAC-TOE ===");
+write("Safidio ny laharana 1-9. 'q' na andalana foana = mivoaka.");
+
+while (true) {
+    board.print();
+    write("Anjaran'i " + player + ":");
+    string input = readLine().trim();
+
+    if (input == "q" || input == "") break;
+
+    int i = toIndex(input);
+    if (i < 0) {
+        write("Tsy mety: soraty ny 1 hatramin'ny 9.");
+        continue;
+    }
+    if (!board.isFree(i)) {
+        write("Efa misy io toerana io.");
+        continue;
+    }
+
+    board.play(i, player);
+
+    if (board.wins(player)) {
+        board.print();
+        write("Nandresy i " + player + "!");
+        break;
+    }
+    if (board.isFull()) {
+        board.print();
+        write("Sahala!");
+        break;
+    }
+
+    if (player == "X") player = "O";
+    else player = "X";
+}

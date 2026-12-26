@@ -263,79 +263,64 @@ class MinimaxAI {
     Move findBestMove(FanoronaBoard board) {
         int bestScore = -999999;
         Move bestMove = Move(-1, -1);
-        bool hasBest = false;
+        int ties = 0;
 
         Move[] moves = board.legalMovesFor(this.aiPlayer);
         for (int i = 0; i < moves.length(); i++) {
-            Move move = moves[i];
             FanoronaBoard cloned = board.clone();
-            cloned.applyMove(move);
-            int score = this.minimax(cloned, this.maxDepth - 1, false);
+            cloned.applyMove(moves[i]);
+            int score = this.minimax(cloned, this.maxDepth - 1, -999999, 999999, false);
 
-            if (!hasBest || score > bestScore) {
+            if (score > bestScore) {
                 bestScore = score;
-                bestMove = move;
-                hasBest = true;
+                bestMove = moves[i];
+                ties = 1;
+            } else if (score == bestScore) {
+                // safidy kisendrasendra amin'ny hetsika mitovy lanja
+                ties++;
+                if (Math.random() * ties < 1.0) bestMove = moves[i];
             }
         }
         return bestMove;
     }
 
-    int minimax(FanoronaBoard board, int depth, bool maximizing) {
-        if (depth == 0 || board.isGameOver()) {
-            return this.evaluate(board);
-        }
+    // alpha-beta; ny "depth" sisa dia ahafahana misafidy ny fandresena haingana indrindra
+    int minimax(FanoronaBoard board, int depth, int alpha, int beta, bool maximizing) {
+        Piece w = board.winner();
+        if (w == this.aiPlayer) return 100000 + depth;
+        if (w != Piece.EMPTY) return -100000 - depth;
+        if (depth == 0) return this.evaluate(board);
 
-        Piece player;
-        if (maximizing) {
-            player = this.aiPlayer;
-        } else {
-            player = board.opponentOf(this.aiPlayer);
-        }
-        Move[] moves = board.legalMovesFor(player);
+        Move[] moves = board.legalMovesFor(board.currentPlayer);
+        int best = 999999;
+        if (maximizing) best = -999999;
 
-        if (moves.length() == 0) {
-            return this.evaluate(board);
-        }
-
-        if (maximizing) {
-            int best = -100000;
-            for (int i = 0; i < moves.length(); i++) {
-                FanoronaBoard cloned = board.clone();
-                cloned.applyMove(moves[i]);
-                int score = this.minimax(cloned, depth - 1, false);
+        for (int i = 0; i < moves.length(); i++) {
+            FanoronaBoard cloned = board.clone();
+            cloned.applyMove(moves[i]);
+            // fikarohana amin'ny window feno eo amin'ny fakany, ka marina ny fitoviana
+            int score = this.minimax(cloned, depth - 1, alpha, beta, !maximizing);
+            if (maximizing) {
                 if (score > best) best = score;
-            }
-            return best;
-        } else {
-            int best = 100000;
-            for (int i = 0; i < moves.length(); i++) {
-                FanoronaBoard cloned = board.clone();
-                cloned.applyMove(moves[i]);
-                int score = this.minimax(cloned, depth - 1, true);
+                if (best > alpha) alpha = best;
+            } else {
                 if (score < best) best = score;
+                if (best < beta) beta = best;
             }
-            return best;
+            if (alpha >= beta) break;
         }
+        return best;
     }
 
     int evaluate(FanoronaBoard board) {
         Piece opp = board.opponentOf(this.aiPlayer);
-
-        Piece w = board.winner();
-        if (w == this.aiPlayer) return 100000;
-        if (w == opp) return -100000;
-
         int score = 0;
-
         if (board.cells[4] == this.aiPlayer) score += 30;
         if (board.cells[4] == opp) score -= 30;
 
         int myMob = board.legalMovesFor(this.aiPlayer).length();
         int oppMob = board.legalMovesFor(opp).length();
-        score += (myMob - oppMob) * 5;
-
-        return score;
+        return score + (myMob - oppMob) * 5;
     }
 }
 
@@ -360,39 +345,22 @@ string trimStr(string s) {
     return s.substring(start, end);
 }
 
+// "0".."8" -> 0..8, raha tsy isa -> -1 (tsy manipy exception)
+int digit(string ch) {
+    return "012345678".indexOf(ch);
+}
+
 int parseIndex(string s) {
     s = trimStr(s);
-    if (s.length() == 0) return -1;
+    if (s.length() == 1) return digit(s);
 
-    // "0".."8"
-    if (s.length() == 1) {
-        int v = s.parseInt();
-        if (v >= 0 && v <= 8) return v;
-        return -1;
-    }
-
-    // "r c" na "r,c" na "r-c"
-    string[] parts = [];
-    string cur = "";
-    for (int i = 0; i < s.length(); i++) {
-        string ch = s.substring(i, i + 1);
-        if (ch == " " || ch == "," || ch == "-") {
-            if (cur.length() > 0) {
-                parts.add(cur);
-                cur = "";
-            }
-        } else {
-            cur = cur + ch;
-        }
-    }
-    if (cur.length() > 0) parts.add(cur);
-
-    if (parts.length() == 2) {
-        int r = parts[0].parseInt();
-        int c = parts[1].parseInt();
-        if (r >= 0 && r < 3 && c >= 0 && c < 3) {
-            return FanoronaBoard.indexOf(r, c);
-        }
+    // "r c", "r,c" na "r-c"
+    if (s.length() == 3) {
+        string sep = s.substring(1, 2);
+        if (sep != " " && sep != "," && sep != "-") return -1;
+        int r = digit(s.substring(0, 1));
+        int c = digit(s.substring(2, 3));
+        if (r >= 0 && r < 3 && c >= 0 && c < 3) return FanoronaBoard.indexOf(r, c);
     }
     return -1;
 }
@@ -416,13 +384,22 @@ write("  6 7 8");
 write("");
 
 FanoronaBoard board = FanoronaBoard();
-MinimaxAI ai = MinimaxAI(Piece.BLACK, 6);
+write("Iza no manomboka? 1 = ianao, 2 = AI");
+if (trimStr(readLine()) == "2") board.currentPlayer = Piece.BLACK;
+write("Haavon'ny AI: 1 = mora, 2 = antonony, 3 = sarotra");
+string level = trimStr(readLine());
+int depth = 4;
+if (level == "1") depth = 1;
+if (level == "3") depth = 8;
+MinimaxAI ai = MinimaxAI(Piece.BLACK, depth);
 
-write("Ianao = Fotsy (O). AI = Mainty (X).");
-write("Manomboka ianao.");
+write("Ianao = Fotsy (O). AI = Mainty (X).  'q' = mivoaka.");
 write("");
 
-while (!board.isGameOver()) {
+bool quit = false;
+int turns = 0;
+
+while (!quit && !board.isGameOver() && turns < 60) {
     board.printBoard();
     write("Mpifaninana ankehitriny: {board.playerName(board.currentPlayer)}");
 
@@ -443,14 +420,16 @@ while (!board.isGameOver()) {
         bool valid = false;
         while (!valid) {
             write("Avy aiza (from 0-8 na 'r c') ?");
-            string sFrom = readLine();
+            string sFrom = trimStr(readLine());
+            if (sFrom == "q" || sFrom == "") { quit = true; break; }
             from = parseIndex(sFrom);
             if (from < 0) {
                 write("Tsy marina. Andramo indray.");
                 continue;
             }
             write("Ho aiza (to 0-8 na 'r c') ?");
-            string sTo = readLine();
+            string sTo = trimStr(readLine());
+            if (sTo == "q" || sTo == "") { quit = true; break; }
             to = parseIndex(sTo);
             if (to < 0) {
                 write("Tsy marina. Andramo indray.");
@@ -468,9 +447,12 @@ while (!board.isGameOver()) {
             }
         }
 
+        if (quit) break;
+
         Move humanMove = Move(from, to);
         board.applyMove(humanMove);
         write("Nifindra ianao: {from} -> {to}");
+        turns++;
     } else {
         write("AI (Minimax) mieritreritra...");
         Move aiMove = ai.findBestMove(board);
@@ -480,6 +462,7 @@ while (!board.isGameOver()) {
         }
         board.applyMove(aiMove);
         write("AI nifindra: {aiMove.from} -> {aiMove.to}");
+        turns++;
     }
 }
 
@@ -490,7 +473,8 @@ if (w == Piece.WHITE) {
 } else if (w == Piece.BLACK) {
     write("*** NANDRESY NY AI (Mainty / X) ! ***");
 } else {
-    write("*** Lalao tapitra ***");
+    if (quit) write("*** Nijanona ny lalao ***");
+    else write("*** Sahala! (60 hetsika) ***");
 }
 write("");
 write("Misaotra nanao Fanorona 3 amin'ny NZ!");

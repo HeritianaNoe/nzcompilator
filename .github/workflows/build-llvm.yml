@@ -93,9 +93,22 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path toolchain-stage | Out-Null
           Copy-Item -Recurse llvm-mingw toolchain-stage\toolchain
-          foreach ($d in "aarch64-w64-mingw32","armv7-w64-mingw32","i686-w64-mingw32") {
-            Remove-Item -Recurse -Force "toolchain-stage\toolchain\$d" -ErrorAction SilentlyContinue }
-          Get-ChildItem toolchain-stage\toolchain\bin -Include "aarch64-*","armv7-*","i686-*" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+          $tc = "toolchain-stage\toolchain"
+          # C only, x86_64 only: no Python, no LLDB, no C++ headers/libs, no dev tools.
+          # bin\libc++.dll and bin\libunwind.dll stay: clang.exe and lld may load them.
+          $drop = @(
+            "python", "share", "include\c++",
+            "aarch64-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32",
+            "bin\aarch64-*", "bin\armv7-*", "bin\i686-*", "bin\*uwp*",
+            "bin\*lldb*", "bin\*python*", "bin\*clang++*", "bin\*g++*", "bin\*c++.exe",
+            "bin\clangd.exe", "bin\clang-tidy.exe", "bin\clang-format.exe",
+            "bin\run-clang-tidy", "bin\git-clang-format",
+            "bin\scan-build-py", "bin\analyze-build", "bin\intercept-build",
+            "x86_64-w64-mingw32\lib\libc++*"
+          )
+          foreach ($p in $drop) {
+            Remove-Item -Path "$tc\$p" -Recurse -Force -ErrorAction SilentlyContinue }
+          if (Test-Path "$tc\python") { throw "python is still in the toolchain" }
           tar -a -cf dist\nz-toolchain-windows-x64.zip -C toolchain-stage toolchain
 
       - name: Verify the packaged archives on a clean PATH (no LLVM, no clang, no Visual Studio)

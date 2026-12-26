@@ -1,0 +1,327 @@
+// Fanoron-tsivy (9x5) amin'ny console, miaraka amin'ny AI (negamax + alpha-beta)
+// X = fotsy (1, manomboka), O = mainty (-1)
+
+class Step {
+    public int from;
+    public int to;
+    public int kind;   // 0 = paika, 1 = manatona, 2 = mihataka
+
+    Step(int from, int to, int kind) {
+        this.from = from;
+        this.to = to;
+        this.kind = kind;
+    }
+}
+
+class Game {
+    public int[] cells;
+    public int nodes;
+    public Step[] best;     // [0] = safidin'ny AI; foana = mijanona
+
+    Game() {
+        this.cells = [];
+        this.best = [];
+        this.nodes = 0;
+        int[] mid = [-1, 1, -1, 1, 0, -1, 1, -1, 1];
+        for (int i = 0; i < 45; i++) {
+            int r = i / 9;
+            if (r < 2) this.cells.add(-1);
+            else if (r > 2) this.cells.add(1);
+            else this.cells.add(mid[i % 9]);
+        }
+    }
+
+    void print() {
+        write("");
+        write("    a   b   c   d   e   f   g   h   i");
+        for (int r = 0; r < 5; r++) {
+            string row = " " + (5 - r).toString() + "  ";
+            for (int c = 0; c < 9; c++) {
+                int v = this.cells[r * 9 + c];
+                if (v == 1) row = row + "X";
+                else if (v == -1) row = row + "O";
+                else row = row + ".";
+                if (c < 8) row = row + "---";
+            }
+            write(row);
+            if (r == 0 || r == 2) write("    | \\ | / | \\ | / | \\ | / | \\ | / |");
+            if (r == 1 || r == 3) write("    | / | \\ | / | \\ | / | \\ | / | \\ |");
+        }
+        write("");
+    }
+
+    // index an'ilay toerana manaraka, -1 raha mivoaka ny tabilao
+    int shift(int i, int dr, int dc) {
+        int r = i / 9 + dr;
+        int c = i % 9 + dc;
+        if (r < 0 || r > 4 || c < 0 || c > 8) return -1;
+        return r * 9 + c;
+    }
+
+    // vato ho lany raha manomboka eo amin'ny 'start' amin'ny lalana (dr, dc)
+    int[] line(int start, int dr, int dc, int enemy) {
+        int[] out = [];
+        int p = start;
+        while (p >= 0) {
+            if (this.cells[p] != enemy) break;
+            out.add(p);
+            p = this.shift(p, dr, dc);
+        }
+        return out;
+    }
+
+    int[] victims(Step s, int side) {
+        int[] none = [];
+        if (s.kind == 0) return none;
+        int dr = s.to / 9 - s.from / 9;
+        int dc = s.to % 9 - s.from % 9;
+        if (s.kind == 1) return this.line(this.shift(s.to, dr, dc), dr, dc, -side);
+        return this.line(this.shift(s.from, -dr, -dc), -dr, -dc, -side);
+    }
+
+    void addSteps(int from, int side, Step[] out, bool captures, int seen, int lastDir) {
+        for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+                if (dr == 0 && dc == 0) continue;
+                // diagonaly: amin'ny toerana "matanjaka" ihany
+                if (dr != 0 && dc != 0 && (from / 9 + from % 9) % 2 != 0) continue;
+                int to = this.shift(from, dr, dc);
+                if (to < 0) continue;
+                if (this.cells[to] != 0) continue;
+                if (!captures) {
+                    out.add(Step(from, to, 0));
+                    continue;
+                }
+                if ((seen & (1 << to)) != 0) continue;   // toerana efa nandalovana
+                if (to - from == lastDir) continue;      // lalana mitovy misesy
+                for (int kind = 1; kind <= 2; kind++) {
+                    Step s = Step(from, to, kind);
+                    if (this.victims(s, side).length() > 0) out.add(s);
+                }
+            }
+        }
+    }
+
+    // chain = -1: fanombohan'ny anjara; raha tsy izany dia ilay vato manohy mihinana
+    Step[] legal(int side, int chain, int seen, int lastDir) {
+        Step[] out = [];
+        if (chain >= 0) {
+            this.addSteps(chain, side, out, true, seen, lastDir);
+            return out;
+        }
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) this.addSteps(i, side, out, true, 0, 0);
+        }
+        if (out.length() > 0) return out;       // tsy maintsy mihinana
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) this.addSteps(i, side, out, false, 0, 0);
+        }
+        return out;
+    }
+
+    int[] apply(Step s, int side) {
+        int[] taken = this.victims(s, side);
+        for (int i = 0; i < taken.length(); i++) this.cells[taken[i]] = 0;
+        this.cells[s.to] = side;
+        this.cells[s.from] = 0;
+        return taken;
+    }
+
+    void undo(Step s, int side, int[] taken) {
+        this.cells[s.from] = side;
+        this.cells[s.to] = 0;
+        for (int i = 0; i < taken.length(); i++) this.cells[taken[i]] = -side;
+    }
+
+    int count(int side) {
+        int n = 0;
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) n++;
+        }
+        return n;
+    }
+
+    int evaluate(int side) {
+        int score = 0;
+        for (int i = 0; i < 45; i++) {
+            int v = this.cells[i];
+            if (v == 0) continue;
+            int w = 100;
+            if ((i / 9 + i % 9) % 2 == 0) w = 105;   // toerana matanjaka
+            score = score + v * w;
+        }
+        return score * side;
+    }
+
+    int search(int side, int depth, int alpha, int beta, int chain, int seen, int lastDir, bool root) {
+        this.nodes++;
+        if (this.count(side) == 0) return -100000 - depth;
+        if (chain < 0 && (depth <= 0 || this.nodes > 150000) && !root) return this.evaluate(side);
+
+        Step[] steps = this.legal(side, chain, seen, lastDir);
+        if (chain < 0 && steps.length() == 0) return -100000 - depth;
+
+        int bestScore = -1000000;
+        // mandritra ny chain dia azo atao ny mijanona
+        if (chain >= 0) {
+            bestScore = -this.search(-side, depth - 1, -beta, -alpha, -1, 0, 0, false);
+            if (root) this.best = [];
+            if (bestScore > alpha) alpha = bestScore;
+        }
+
+        for (int i = 0; i < steps.length(); i++) {
+            if (alpha >= beta) break;
+            Step s = steps[i];
+            int[] taken = this.apply(s, side);
+            int nextSeen = seen | (1 << s.from) | (1 << s.to);
+            bool more = false;
+            if (s.kind != 0) more = this.legal(side, s.to, nextSeen, s.to - s.from).length() > 0;
+            int score = 0;
+            if (more) score = this.search(side, depth, alpha, beta, s.to, nextSeen, s.to - s.from, false);
+            else score = -this.search(-side, depth - 1, -beta, -alpha, -1, 0, 0, false);
+            this.undo(s, side, taken);
+
+            if (score > bestScore) {
+                bestScore = score;
+                if (root) {
+                    this.best = [];
+                    this.best.add(s);
+                }
+            }
+            if (score > alpha) alpha = score;
+        }
+        return bestScore;
+    }
+}
+
+int parsePoint(string s) {
+    if (s.length() != 2) return -1;
+    int c = "abcdefghi".indexOf(s.substring(0, 1));
+    int r = "54321".indexOf(s.substring(1, 2));
+    if (c < 0 || r < 0) return -1;
+    return r * 9 + c;
+}
+
+string pointName(int i) {
+    return "abcdefghi".substring(i % 9, i % 9 + 1) + (5 - i / 9).toString();
+}
+
+string kindName(int kind) {
+    if (kind == 1) return " (manatona)";
+    if (kind == 2) return " (mihataka)";
+    return "";
+}
+
+// ---------------- lalao ----------------
+write("=== FANORON-TSIVY ===");
+write("Safidio: 1 = ianao X (manomboka), 2 = ianao O");
+int human = 1;
+if (readLine().trim() == "2") human = -1;
+
+write("Haavon'ny AI: 1 = mora, 2 = antonony, 3 = sarotra");
+string lv = readLine().trim();
+int depth = 3;
+if (lv == "1") depth = 1;
+if (lv == "3") depth = 5;
+
+Game game = Game();
+int side = 1;
+int chain = -1;
+int seen = 0;
+int lastDir = 0;
+int quiet = 0;
+
+while (true) {
+    if (chain < 0) game.print();
+    if (game.count(side) == 0 || (chain < 0 && game.legal(side, -1, 0, 0).length() == 0)) {
+        if (side == human) write("Nandresy ny AI!");
+        else write("Nandresy ianao!");
+        break;
+    }
+    if (quiet >= 60) {
+        write("Sahala!");
+        break;
+    }
+
+    Step[] steps = game.legal(side, chain, seen, lastDir);
+    bool stop = false;
+    int pick = -1;
+
+    if (side != human) {
+        game.nodes = 0;
+        game.best = [];
+        game.search(side, depth, -1000000, 1000000, chain, seen, lastDir, true);
+        if (game.best.length() == 0) stop = true;
+        else {
+            Step b = game.best[0];
+            for (int i = 0; i < steps.length(); i++) {
+                if (steps[i].from == b.from && steps[i].to == b.to && steps[i].kind == b.kind) pick = i;
+            }
+            write("AI: " + pointName(b.from) + " " + pointName(b.to) + kindName(b.kind));
+        }
+    } else {
+        if (chain >= 0) {
+            game.print();
+            write("Mbola afaka mihinana ny " + pointName(chain) + " ('s' = mijanona)");
+        }
+        write("Anjaranao (ohatra: e2 e3, 'q' = mivoaka):");
+        string input = readLine().trim().toLowerCase();
+        if (input == "q" || input == "") break;
+
+        if (input == "s" && chain >= 0) stop = true;
+        else {
+            int from = -1;
+            int to = -1;
+            if (input.length() == 5) {
+                from = parsePoint(input.substring(0, 2));
+                to = parsePoint(input.substring(3, 5));
+            }
+            int matches = 0;
+            for (int i = 0; i < steps.length(); i++) {
+                if (steps[i].from == from && steps[i].to == to) {
+                    pick = i;
+                    matches++;
+                }
+            }
+            if (matches == 0) {
+                write("Tsy azo atao. Ireto no azo atao:");
+                string list = "";
+                for (int i = 0; i < steps.length(); i++) {
+                    list = list + " " + pointName(steps[i].from) + "-" + pointName(steps[i].to);
+                }
+                write(list);
+                continue;
+            }
+            if (matches == 2) {
+                write("a = manatona, w = mihataka ?");
+                string a = readLine().trim().toLowerCase();
+                int want = 1;
+                if (a == "w") want = 2;
+                else if (a != "a") continue;
+                for (int i = 0; i < steps.length(); i++) {
+                    if (steps[i].from == from && steps[i].to == to && steps[i].kind == want) pick = i;
+                }
+            }
+        }
+    }
+
+    if (!stop) {
+        Step s = steps[pick];
+        int[] taken = game.apply(s, side);
+        if (s.kind == 0) quiet++;
+        else {
+            quiet = 0;
+            write("Vato lany: " + taken.length().toString());
+            seen = seen | (1 << s.from) | (1 << s.to);
+            lastDir = s.to - s.from;
+            if (game.legal(side, s.to, seen, lastDir).length() > 0) {
+                chain = s.to;
+                continue;
+            }
+        }
+    }
+    chain = -1;
+    seen = 0;
+    lastDir = 0;
+    side = -side;
+}
