@@ -1,0 +1,2 @@
+// EXPECT: :2:16: error[NZ0201]
+write("Aina = {nope}");

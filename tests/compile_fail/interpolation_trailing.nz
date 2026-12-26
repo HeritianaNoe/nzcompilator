@@ -1,0 +1,2 @@
+// EXPECT: Invalid expression in string interpolation {a b}
+write("v={a b}");

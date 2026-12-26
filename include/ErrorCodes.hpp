@@ -11,6 +11,7 @@ inline const char* errorCodeFor(const std::string& message) {
     static const ErrorCode table[] = {
         {"NZ0606", "was renamed"},
         {"NZ0115", "Missing '}' in string interpolation"},
+        {"NZ0134", "Invalid expression in string interpolation"},
         {"NZ0109", "keywords cannot be used"},
         {"NZ0312", "constructor"},
         {"NZ0318", "struct '"},

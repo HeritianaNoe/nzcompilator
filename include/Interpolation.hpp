@@ -8,7 +8,8 @@
 namespace nz {
 
 inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::string& s,
-                                                                bool* unterminated = nullptr) {
+                                                                bool* unterminated = nullptr,
+                                                                std::vector<size_t>* exprOffsets = nullptr) {
     std::vector<std::pair<bool, std::string>> parts;
     std::string cur;
     int depth = 0;
@@ -45,6 +46,7 @@ inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
             if (ch == '{' && !jsonBrace) {
                 if (!cur.empty()) { parts.push_back({false, cur}); cur.clear(); }
                 depth = 1;
+                if (exprOffsets) exprOffsets->push_back(i + 1);  // position of the source in `s`
             } else {
                 cur.push_back(ch);
             }

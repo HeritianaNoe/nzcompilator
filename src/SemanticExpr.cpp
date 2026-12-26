@@ -22,21 +22,34 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (!lit->interpolationParsed) {
                 lit->interpolationParsed = true;
                 bool unterminated = false;
-                const auto parts = splitInterpolation(lit->value, &unterminated);
+                std::vector<size_t> offsets;
+                const auto parts = splitInterpolation(lit->value, &unterminated, &offsets);
                 if (unterminated)
                     error(lit->location, "Missing '}' in string interpolation (write \\{ for a literal '{')");
+                size_t exprIndex = 0;
                 for (auto& [isExpr, text] : parts) {
                     if (!isExpr) continue;
-                    // pad the source so that diagnostics point at the line of the literal
+                    // pad the source so that diagnostics point at the expression inside the literal
+                    // (location.column is the opening quote)
+                    const size_t column = std::max(lit->location.column, 1) + offsets.at(exprIndex++);
                     const std::string src = std::string(std::max(lit->location.line, 1) - 1, '\n') +
-                                            std::string(std::max(lit->location.column, 1), ' ') + text;
+                                            std::string(column, ' ') + text;
                     ExprPtr parsed;
+                    Token where = lit->location;
+                    where.column = static_cast<int>(column) + 1;
+                    std::string why;
                     try {
                         Lexer lx(src, lit->location.file);
                         Parser ps(lx);
                         parsed = ps.parseExpression();
-                        if (!ps.atEnd()) parsed = nullptr;
-                    } catch (...) { parsed = nullptr; }
+                        if (!ps.atEnd()) { parsed = nullptr; why = "unexpected text after the expression"; }
+                    } catch (const ParseError& e) {
+                        where.column = e.token.column;
+                        why = e.token.type == TokenType::Eof ? "the expression is incomplete" : e.message;
+                    } catch (const std::exception& e) { why = e.what(); }
+                    if (!parsed)
+                        error(where, "Invalid expression in string interpolation {" + text + "}: " + why +
+                                     " (write \\{ for a literal '{')");
                     lit->interpolated.push_back(std::move(parsed));
                 }
             }

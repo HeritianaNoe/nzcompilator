@@ -41,7 +41,7 @@ names.add("Aina");
 names.add("Heritiana");
 names.add("Noé");
 write(names.toString());
-write("contains Aina? {names.contains(\"Aina\")}");
+write("contains Aina? {names.contains("Aina")}");
 
 write("");
 write("=== Map<string, int> ===");
@@ -69,12 +69,12 @@ ages.put("Aina", 18);
 ages.put("Heritiana", 25);
 ages.put("Noé", 22);
 write(ages.toString());
-write("Aina age = {ages.get(\"Aina\")}");
-write("getOrDefault missing = {ages.getOrDefault(\"X\", -1)}");
+write("Aina age = {ages.get("Aina")}");
+write("getOrDefault missing = {ages.getOrDefault("X", -1)}");
 ages.put("Aina", 19);
 write("after update = {ages.toString()}");
 ages.remove("Noé");
-write("containsKey Aina = {ages.containsKey(\"Aina\")}");
+write("containsKey Aina = {ages.containsKey("Aina")}");
 write("containsValue 19 = {ages.containsValue(19)}");
 write("keyAt(0) = {ages.keyAt(0)}, valueAt(0) = {ages.valueAt(0)}");
 write("after remove = {ages.toString()}");
@@ -91,12 +91,7 @@ cfg.put("host", "localhost");
 cfg.put("port", "8080");
 cfg.put("lang", "mg");
 write(cfg.toString());
-write("host = {cfg.get(\"host\")}");
-
-write("");
-write("=== identity<T> ===");
-write("identity(42) = {identity(42)}");
-write("identity(\"NZ\") = {identity(\"NZ\")}");
+write("host = {cfg.get("host")}");
 
 write("");
 write("generics example done");
@@ -106,7 +101,7 @@ write("=== Set<string> ===");
 Set<string> a = Set<string>();
 a.add("Aina");
 a.add("Soa");
-write("add duplicate = {a.add(\"Aina\")}");
+write("add duplicate = {a.add("Aina")}");
 Set<string> b = Set<string>();
 b.add("Soa");
 b.add("Noé");
@@ -145,8 +140,6 @@ small.add(1);
 small.add(2);
 write("union = {evens.union(small).toString()}");
 write("subset? {evens.intersection(small).isSubsetOf(evens)}");
-
-
 
 const Map<string, string> renivohitra = {
   "Madagasikara": "Antananarivo",
