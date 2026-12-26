@@ -40,7 +40,7 @@ mametrakaBool();
 // Arrays use add() (no push / pop)
 int[] nums = [1, 2];
 nums.add(3);
-write("nums length={nums.length} last={nums[nums.length - 1]}");
+write("nums length={nums.length()} last={nums[nums.length() - 1]}");
 
 string[] anarana = [];
 anarana.add("Rabe");

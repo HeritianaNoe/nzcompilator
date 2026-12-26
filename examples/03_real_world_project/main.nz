@@ -101,7 +101,7 @@ string jsonText = makeJsonPreview();
 write("JSON output: {jsonText}");
 
 // File I/O: create, write, read and inspect.
-string reportText = "NZ project report\nTasks created: {tasks.length}\n{jsonText}";
+string reportText = "NZ project report\nTasks created: {tasks.length()}\n{jsonText}";
 try {
     saveReport("nz-project-report.txt", reportText);
     File report = File("nz-project-report.txt");
@@ -123,6 +123,6 @@ write("Time: {now}");
 string phrase = "  NZ compiler workflow  ";
 write("trimmed: {phrase.trim()}");
 write("uppercase: {phrase.toUpperCase()}");
-write("task count as text: {tasks.length.toString()}");
+write("task count as text: {tasks.length().toString()}");
 
 write("========== END EXAMPLE 03 ==========");

@@ -1,0 +1,78 @@
+// arrays/main.nz – tableaux 1D de plusieurs types + for-each
+// Multi-dimensionnel (jusqu'à 3D) : support partiel via nested literals (voir TODO codegen)
+
+// int[]
+int[] nums;
+nums = [];              // tableau vide
+nums.add(10);
+nums.add(20);
+nums.add(30);
+write(nums);    
+
+int[] odd = [1, 3, 5];  // avec valeurs
+
+write(nums.length());     // 3
+write(nums[0]);         // 10
+nums[1] = 99;
+write(nums[1]);         // 99
+
+// string[]
+string[] names = [];
+names.add("Rakoto");
+names.add('Rasoa');
+names.add("Mamy");
+write(names.length());    // 3
+
+// remove(T) removes the first matching value (Python list semantics)
+nums.remove(99);          // nums = [10, 30]
+nums.add(40);            // nums = [10, 30, 40]
+// removeAt(index) removes by position
+nums.removeAt(1);         // enlève 30 -> nums = [10, 40]
+write(nums.length());     // 2
+write(nums[0]);         // 10
+write(nums[1]);         // 40
+
+names.remove("Rakoto");
+names.removeAt(0);
+write(names.length());    // 1
+write(names[0]);        // Mamy
+
+// for-each over array (enhanced for) – int
+int[] values = [0, 1, 2, 3, 4, 5];
+for (int b : values) {
+    write("value: {b}");
+}
+
+// for-each string[]
+string[] fruits = ["vary", "tsaramaso", "saosisy"];
+for (string f : fruits) {
+    write("fruit: {f}");
+}
+
+// for-each over an array literal (no intermediate variable)
+for (string f : ["vary", "tsaramaso", "saosisy"]) {
+    write("fruit: {f}");
+}
+
+// for-each bool[]
+bool[] flags = [true, false, true];
+for (bool flag : flags) {
+    write("flag: {flag}");
+}
+
+// for-each double[]
+double[] prices = [1.5, 2.75, 10.0];
+for (double p : prices) {
+    write("price: {p}");
+}
+
+// Nested array literals (syntax accepted; full multi-dim runtime limited to 3 dims)
+// int[][] matrix = [[1, 2], [3, 4]];   // TODO: full support
+write("arrays example done");
+
+// Element-wise arithmetic: array op scalar
+int[] a = [1, 2, 3];
+write(a * 2);   // [2, 4, 6]
+write(a + 2);   // [3, 4, 5]
+write(a - 1);   // [0, 1, 2]
+write([10, 20, 30] / 10);  // [1, 2, 3]

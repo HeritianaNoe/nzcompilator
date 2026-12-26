@@ -212,7 +212,7 @@ class JSON {
     }
     static int length(string text) {
         string s = text.trim();
-        if (typeOf(s) == "string") return unescape(s.substring(1, s.length() - 1)).length;
+        if (typeOf(s) == "string") return unescape(s.substring(1, s.length() - 1)).length();
         if (typeOf(s) != "array") throw "JsonException: length requires an array or string";
         int i = skipWs(s, 1);
         if (i < s.length() && ch(s, i) == "]") return 0;
@@ -339,7 +339,7 @@ class JSON {
         }
         return result;
     }
-    // number of Unicode code points (string.length counts UTF-8 bytes)
+    // number of Unicode code points (string.length() counts UTF-8 bytes)
     static string unit(int n) {
         string digits = "0123456789abcdef";
         string out = "\\u";

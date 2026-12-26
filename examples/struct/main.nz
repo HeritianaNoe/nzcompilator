@@ -28,7 +28,7 @@ u.name = "Rakoto";
 u.scores = [];
 u.scores.add(15);
 u.scores.add(18);
-write("{u.name} age={u.age} scores={u.scores.length}");
+write("{u.name} age={u.age} scores={u.scores.length()}");
 
 
 const Point[] pts = [

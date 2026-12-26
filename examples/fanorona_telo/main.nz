@@ -108,7 +108,7 @@ class FanoronaBoard {
             [-1, 0], [1, 0], [0, -1], [0, 1],
             [-1, -1], [-1, 1], [1, -1], [1, 1]
         ];
-        for (int i = 0; i < dirs.length; i++) {
+        for (int i = 0; i < dirs.length(); i++) {
             int dr = dirs[i][0];
             int dc = dirs[i][1];
             bool isDiagonal = (dr != 0 && dc != 0);
@@ -132,7 +132,7 @@ class FanoronaBoard {
         int r = rowOf(from);
         int c = colOf(from);
         int[][] dirs = this.directionsFrom(from);
-        for (int i = 0; i < dirs.length; i++) {
+        for (int i = 0; i < dirs.length(); i++) {
             int nr = r + dirs[i][0];
             int nc = c + dirs[i][1];
             if (!inBounds(nr, nc)) continue;
@@ -149,7 +149,7 @@ class FanoronaBoard {
         for (int i = 0; i < TOTAL; i++) {
             if (this.cells[i] != player) continue;
             Move[] fromMoves = this.simpleMovesFrom(i);
-            for (int j = 0; j < fromMoves.length; j++) {
+            for (int j = 0; j < fromMoves.length(); j++) {
                 moves.add(fromMoves[j]);
             }
         }
@@ -163,7 +163,7 @@ class FanoronaBoard {
     }
 
     bool hasAnyMoves(Piece player) {
-        return this.legalMovesFor(player).length > 0;
+        return this.legalMovesFor(player).length() > 0;
     }
 
     int countPieces(Piece player) {
@@ -266,7 +266,7 @@ class MinimaxAI {
         bool hasBest = false;
 
         Move[] moves = board.legalMovesFor(this.aiPlayer);
-        for (int i = 0; i < moves.length; i++) {
+        for (int i = 0; i < moves.length(); i++) {
             Move move = moves[i];
             FanoronaBoard cloned = board.clone();
             cloned.applyMove(move);
@@ -294,13 +294,13 @@ class MinimaxAI {
         }
         Move[] moves = board.legalMovesFor(player);
 
-        if (moves.length == 0) {
+        if (moves.length() == 0) {
             return this.evaluate(board);
         }
 
         if (maximizing) {
             int best = -100000;
-            for (int i = 0; i < moves.length; i++) {
+            for (int i = 0; i < moves.length(); i++) {
                 FanoronaBoard cloned = board.clone();
                 cloned.applyMove(moves[i]);
                 int score = this.minimax(cloned, depth - 1, false);
@@ -309,7 +309,7 @@ class MinimaxAI {
             return best;
         } else {
             int best = 100000;
-            for (int i = 0; i < moves.length; i++) {
+            for (int i = 0; i < moves.length(); i++) {
                 FanoronaBoard cloned = board.clone();
                 cloned.applyMove(moves[i]);
                 int score = this.minimax(cloned, depth - 1, true);
@@ -331,8 +331,8 @@ class MinimaxAI {
         if (board.cells[4] == this.aiPlayer) score += 30;
         if (board.cells[4] == opp) score -= 30;
 
-        int myMob = board.legalMovesFor(this.aiPlayer).length;
-        int oppMob = board.legalMovesFor(opp).length;
+        int myMob = board.legalMovesFor(this.aiPlayer).length();
+        int oppMob = board.legalMovesFor(opp).length();
         score += (myMob - oppMob) * 5;
 
         return score;
@@ -387,7 +387,7 @@ int parseIndex(string s) {
     }
     if (cur.length() > 0) parts.add(cur);
 
-    if (parts.length == 2) {
+    if (parts.length() == 2) {
         int r = parts[0].parseInt();
         int c = parts[1].parseInt();
         if (r >= 0 && r < 3 && c >= 0 && c < 3) {
@@ -428,13 +428,13 @@ while (!board.isGameOver()) {
 
     if (board.currentPlayer == Piece.WHITE) {
         Move[] legal = board.legalMovesFor(Piece.WHITE);
-        if (legal.length == 0) {
+        if (legal.length() == 0) {
             write("Tsy manana lalana intsony ianao!");
             break;
         }
 
         write("Lalana azo:");
-        for (int i = 0; i < legal.length; i++) {
+        for (int i = 0; i < legal.length(); i++) {
             write("  {legal[i].from} -> {legal[i].to}");
         }
 
@@ -457,7 +457,7 @@ while (!board.isGameOver()) {
                 continue;
             }
 
-            for (int i = 0; i < legal.length; i++) {
+            for (int i = 0; i < legal.length(); i++) {
                 if (legal[i].from == from && legal[i].to == to) {
                     valid = true;
                     break;

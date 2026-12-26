@@ -1,2 +1,3 @@
 // EXPECT: error[NZ0241]
+// length is a method: property access must fail
 write('qwerty'.length);

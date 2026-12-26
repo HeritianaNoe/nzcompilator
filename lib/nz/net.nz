@@ -96,7 +96,7 @@ class HttpRequest {
     string header(string name, string fallback = "") {
         if (name == null) return fallback;
         string target = name.toLowerCase();
-        int n = this.headerNames.length;
+        int n = this.headerNames.length();
         for (int i = 0; i < n; i++) {
             if (this.headerNames[i].toLowerCase() == target) {
                 return this.headerValues[i];
@@ -108,7 +108,7 @@ class HttpRequest {
     bool hasHeader(string name) {
         if (name == null) return false;
         string target = name.toLowerCase();
-        int n = this.headerNames.length;
+        int n = this.headerNames.length();
         for (int i = 0; i < n; i++) {
             if (this.headerNames[i].toLowerCase() == target) return true;
         }
@@ -118,7 +118,7 @@ class HttpRequest {
     void setHeader(string name, string value) {
         if (name == null || name.isEmpty()) return;
         string target = name.toLowerCase();
-        for (int i = 0; i < this.headerNames.length; i++) {
+        for (int i = 0; i < this.headerNames.length(); i++) {
             if (this.headerNames[i].toLowerCase() == target) {
                 this.headerValues[i] = value != null ? value : "";
                 return;
@@ -131,7 +131,7 @@ class HttpRequest {
     string param(string key, string fallback = "") {
         if (this.query == null || this.query.isEmpty() || key == null) return fallback;
         string[] parts = this.query.split("&");
-        for (int i = 0; i < parts.length; i++) {
+        for (int i = 0; i < parts.length(); i++) {
             string kv = parts[i];
             int eq = kv.indexOf("=");
             if (eq >= 0) {
@@ -148,7 +148,7 @@ class HttpRequest {
     string form(string key, string fallback = "") {
         if (this.body == null || this.body.isEmpty() || key == null) return fallback;
         string[] parts = this.body.split("&");
-        for (int i = 0; i < parts.length; i++) {
+        for (int i = 0; i < parts.length(); i++) {
             string kv = parts[i];
             int eq = kv.indexOf("=");
             if (eq >= 0) {
@@ -184,7 +184,7 @@ class HttpRequest {
         string raw = this.header("Cookie", "");
         if (raw.isEmpty() || name == null) return fallback;
         string[] parts = raw.split(";");
-        for (int i = 0; i < parts.length; i++) {
+        for (int i = 0; i < parts.length(); i++) {
             string p = parts[i].trim();
             int eq = p.indexOf("=");
             if (eq > 0) {
@@ -214,7 +214,7 @@ class HttpResponse {
     void setHeader(string name, string value) {
         if (name == null || name.isEmpty()) return;
         string target = name.toLowerCase();
-        for (int i = 0; i < this.headerNames.length; i++) {
+        for (int i = 0; i < this.headerNames.length(); i++) {
             if (this.headerNames[i].toLowerCase() == target) {
                 this.headerValues[i] = value != null ? value : "";
                 return;
@@ -227,7 +227,7 @@ class HttpResponse {
     string header(string name, string fallback = "") {
         if (name == null) return fallback;
         string target = name.toLowerCase();
-        for (int i = 0; i < this.headerNames.length; i++) {
+        for (int i = 0; i < this.headerNames.length(); i++) {
             if (this.headerNames[i].toLowerCase() == target) return this.headerValues[i];
         }
         return fallback;
@@ -317,7 +317,7 @@ class HttpResponse {
     string serialize() {
         string hdrs = "";
         bool hasLen = false;
-        for (int i = 0; i < this.headerNames.length; i++) {
+        for (int i = 0; i < this.headerNames.length(); i++) {
             if (this.headerNames[i].toLowerCase() == "content-length") hasLen = true;
             hdrs = hdrs + this.headerNames[i] + ": " + this.headerValues[i] + "\r\n";
         }
@@ -389,7 +389,7 @@ class HttpServer {
         }
 
         string[] lines = headPart.split("\r\n");
-        if (lines.length > 0) {
+        if (lines.length() > 0) {
             string reqLine = lines[0];
             int sp1 = reqLine.indexOf(" ");
             if (sp1 > 0) {
@@ -409,7 +409,7 @@ class HttpServer {
             }
         }
 
-        for (int i = 1; i < lines.length; i++) {
+        for (int i = 1; i < lines.length(); i++) {
             string ln = lines[i];
             int colon = ln.indexOf(":");
             if (colon > 0) {
@@ -509,7 +509,7 @@ class HttpClient {
 
     int indexOfHeader(string[] names, string name) {
         string target = name.toLowerCase();
-        for (int i = 0; i < names.length; i++) {
+        for (int i = 0; i < names.length(); i++) {
             if (names[i].toLowerCase() == target) return i;
         }
         return -1;
@@ -606,12 +606,12 @@ class HttpClient {
         // ---- assemble headers: defaults, then per-request overrides ----
         string[] names = [];
         string[] values = [];
-        for (int i = 0; i < this.defaultHeaderNames.length; i++) {
+        for (int i = 0; i < this.defaultHeaderNames.length(); i++) {
             names.append(this.defaultHeaderNames[i]);
             values.append(this.defaultHeaderValues[i]);
         }
         if (headerNames != null && headerValues != null) {
-            int n = headerNames.length < headerValues.length ? headerNames.length : headerValues.length;
+            int n = headerNames.length() < headerValues.length() ? headerNames.length() : headerValues.length();
             for (int j = 0; j < n; j++) {
                 if (headerNames[j] == null || headerNames[j].isEmpty()) continue;
                 int at = this.indexOfHeader(names, headerNames[j]);
@@ -627,7 +627,7 @@ class HttpClient {
         string hostHeader = portNum == 80 ? hostName : hostName + ":" + portNum.toString();
         string reqHead = method + " " + path + " HTTP/1.1\r\n";
         reqHead = reqHead + "Host: " + hostHeader + "\r\n";
-        for (int k = 0; k < names.length; k++) {
+        for (int k = 0; k < names.length(); k++) {
             string lname = names[k].toLowerCase();
             // managed by the client itself
             if (lname == "host" || lname == "connection" || lname == "content-length") continue;
@@ -693,7 +693,7 @@ class HttpClient {
         if (reasonText.isEmpty()) {
             res.reasonPhrase = HttpStatus.reason(code);
         }
-        for (int i = 1; i < lines.length; i++) {
+        for (int i = 1; i < lines.length(); i++) {
             string ln = lines[i];
             int colon = ln.indexOf(":");
             if (colon > 0) {

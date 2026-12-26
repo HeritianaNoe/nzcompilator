@@ -1,0 +1,179 @@
+// board.nz - lalàn'ny Fanorona 5 (avy amin'ny lib/models/board.dart)
+
+// int fa tsy enum : mbola tsy zakan'ny nzc ny array enum (int[])
+const int EMPTY = 0;
+const int WHITE = 1;
+const int BLACK = 2;
+
+const int SIZE = 5;
+const int TOTAL = 25;
+
+class Move {
+    public int from;
+    public int to;
+    public int[] captured;     // index-n'ny vato voababo
+
+    Move(int from, int to, int[] captured) {
+        this.from = from;
+        this.to = to;
+        this.captured = captured;
+    }
+
+    bool isCapture() { return this.captured.length() > 0; }
+}
+
+int rowOf(int i) { return i / SIZE; }
+int colOf(int i) { return i % SIZE; }
+int indexOf(int r, int c) { return r * SIZE + c; }
+bool inBounds(int r, int c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+
+int opponentOf(int p) {
+    if (p == WHITE) return BLACK;
+    return WHITE;
+}
+
+// Lalana 8 : orthogonal (0..3) sy diagonal (4..7)
+const int[] DR = [-1, 1, 0, 0, -1, -1, 1, 1];
+const int[] DC = [0, 0, -1, 1, -1, 1, -1, 1];
+
+class Board {
+    public int[] cells;
+    public int currentPlayer;
+
+    Board() {
+        this.cells = [];
+        this.currentPlayer = WHITE;
+        // andalana 0-1 = fotsy, andalana 3-4 = mainty
+        for (int i = 0; i < TOTAL; i++) {
+            if (i < 10) this.cells.add(WHITE);
+            else if (i >= 15) this.cells.add(BLACK);
+            else this.cells.add(EMPTY);
+        }
+        // andalana afovoany : foana ny center
+        this.cells[indexOf(2, 0)] = BLACK;
+        this.cells[indexOf(2, 1)] = WHITE;
+        this.cells[indexOf(2, 3)] = BLACK;
+        this.cells[indexOf(2, 4)] = WHITE;
+    }
+
+    Board clone() {
+        Board b = Board();
+        for (int i = 0; i < TOTAL; i++) b.cells[i] = this.cells[i];
+        b.currentPlayer = this.currentPlayer;
+        return b;
+    }
+
+    // Ny teboka (r + c) tsiroa ihany no manana diagonal
+    bool hasDirection(int from, int d) {
+        int r = rowOf(from);
+        int c = colOf(from);
+        if (d >= 4 && (r + c) % 2 != 0) return false;
+        return inBounds(r + DR[d], c + DC[d]);
+    }
+
+    // Vato mpanohitra mifanesy manomboka amin'ny (r, c) mankany (dr, dc)
+    int[] line(int r, int c, int dr, int dc, int opp) {
+        int[] found = [];
+        while (inBounds(r, c) && this.cells[indexOf(r, c)] == opp) {
+            found.add(indexOf(r, c));
+            r += dr;
+            c += dc;
+        }
+        return found;
+    }
+
+    // lastDr = lastDc = 0 : tsy misy lalana voarara
+    Move[] captureMovesFrom(int from, int lastDr = 0, int lastDc = 0) {
+        Move[] moves = [];
+        int r = rowOf(from);
+        int c = colOf(from);
+        int opp = opponentOf(this.cells[from]);
+
+        for (int d = 0; d < 8; d++) {
+            if (!this.hasDirection(from, d)) continue;
+            int dr = DR[d];
+            int dc = DC[d];
+            // Raràna ny lalana mitovy na mifanohitra amin'ilay vao nampiasaina
+            if ((dr == lastDr && dc == lastDc) || (dr == -lastDr && dc == -lastDc)) continue;
+
+            int tr = r + dr;
+            int tc = c + dc;
+            int to = indexOf(tr, tc);
+            if (this.cells[to] != EMPTY) continue;
+
+            int[] approach = this.line(tr + dr, tc + dc, dr, dc, opp);
+            int[] withdraw = this.line(r - dr, c - dc, -dr, -dc, opp);
+            if (approach.length() > 0) moves.add(Move(from, to, approach));
+            if (withdraw.length() > 0) moves.add(Move(from, to, withdraw));
+        }
+        return moves;
+    }
+
+    Move[] simpleMovesFrom(int from) {
+        Move[] moves = [];
+        for (int d = 0; d < 8; d++) {
+            if (!this.hasDirection(from, d)) continue;
+            int to = indexOf(rowOf(from) + DR[d], colOf(from) + DC[d]);
+            if (this.cells[to] == EMPTY) {
+                int[] none = [];
+                moves.add(Move(from, to, none));
+            }
+        }
+        return moves;
+    }
+
+    // Raha misy fisamborana dia tsy maintsy misambotra
+    Move[] legalMovesFor(int player) {
+        Move[] captures = [];
+        Move[] simples = [];
+        for (int i = 0; i < TOTAL; i++) {
+            if (this.cells[i] != player) continue;
+            for (Move m : this.captureMovesFrom(i)) captures.add(m);
+            for (Move s : this.simpleMovesFrom(i)) simples.add(s);
+        }
+        if (captures.length() > 0) return captures;
+        return simples;
+    }
+
+    void applyMove(Move move) {
+        this.cells[move.to] = this.cells[move.from];
+        this.cells[move.from] = EMPTY;
+        for (int i : move.captured) this.cells[i] = EMPTY;
+    }
+
+    // Tohin'ny fisamborana misesy
+    Move[] continuationCaptures(Move last, int[] visited) {
+        int dr = rowOf(last.to) - rowOf(last.from);
+        int dc = colOf(last.to) - colOf(last.from);
+        Move[] result = [];
+        for (Move m : this.captureMovesFrom(last.to, dr, dc)) {
+            bool seen = false;
+            for (int v : visited) {
+                if (v == m.to) seen = true;
+            }
+            if (!seen) result.add(m);
+        }
+        return result;
+    }
+
+    int countPieces(int player) {
+        int n = 0;
+        for (int p : this.cells) {
+            if (p == player) n++;
+        }
+        return n;
+    }
+
+    bool isGameOver() {
+        return this.countPieces(WHITE) == 0
+            || this.countPieces(BLACK) == 0
+            || this.legalMovesFor(this.currentPlayer).length() == 0;
+    }
+
+    // Antsoina rehefa isGameOver() ihany
+    int winner() {
+        if (this.countPieces(WHITE) == 0) return BLACK;
+        if (this.countPieces(BLACK) == 0) return WHITE;
+        return opponentOf(this.currentPlayer);
+    }
+}

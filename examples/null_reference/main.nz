@@ -29,9 +29,9 @@ write(nobody == null);
 
 int[] nums = [1, 2];
 nums.add(3);
-write("length={nums.length} last={nums[nums.length - 1]}");
-nums.removeAt(nums.length - 1);
-write("length={nums.length}");
+write("length={nums.length()} last={nums[nums.length() - 1]}");
+nums.removeAt(nums.length() - 1);
+write("length={nums.length()}");
 
 string[] anarana = [];
 anarana.add("Rabe");

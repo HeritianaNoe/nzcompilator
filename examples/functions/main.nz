@@ -64,7 +64,7 @@ printCountries("USA", "Russie");
 
 int[] data = [42, 7, 19, 3, 88, 15, 1, 64, 27, 10]; 
 write("Avant : {data}");
-qsort(data, 0, data.length - 1);
+qsort(data, 0, data.length() - 1);
 write("Apres : {data}");
 
 int fr = fibRec(10);

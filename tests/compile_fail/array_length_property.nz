@@ -1,0 +1,4 @@
+// EXPECT: error
+// length is a method on arrays: write length()
+int[] a = [1, 2, 3];
+write(a.length);

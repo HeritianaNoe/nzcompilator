@@ -1,29 +1,47 @@
 // NZ 2D arrays: nested, dynamically-sized arrays (Python-list style).
 // NZ remains statically typed: int[][] is an array of int[] rows.
+// Access: matrice[row][col]  — use .length() for size (no .rows / .cols).
 
+int[][] matrice = [
+    [1, 2, 3],   // andalana 0
+    [4, 5, 6],   // andalana 1
+    [7, 8, 9]    // andalana 2
+];
+
+// Maka sanda: [andalana][tsanganana]
+write(matrice[0][1]);   // 2
+write(matrice[2][0]);   // 7
+
+// Manova sanda
+matrice[1][2] = 60;
+write(matrice[1]);      // [4, 5, 60]
+
+for (int i = 0; i < matrice.length(); i++) {
+    for (int j = 0; j < matrice[i].length(); j++) {
+        write("{matrice[i][j]} ");
+    }
+    write('\n');
+}
+
+// Dynamic build
 int[][] matrix = [];
-matrix = [];  //clear
 matrix.append([1, 2]);
 matrix.append([3, 4]);
 matrix.append([5, 6]);
-write("Rows: {matrix.length}"); // 3 rows
-write(matrix); 
-
-for(var x = 0; x < matrix.cols; x++){  //matrix.cols
-    for(var y = 0; y < matrix.rows; y++)  //matrix.rows
-        write("Value: {matrix[y][x]}");
-}
+write("Rows: {matrix.length()}"); // 3
+write(matrix);
 
 int[][] grid = [
     [1, 2, 3],
     [4, 5, 6]
 ];
 grid.append([7, 8, 9]);
-write(grid.length); // 3 rows
+write(grid.length()); // 3
 
 grid[0].append(99);
 grid[1].append(100);
-write(grid[0][3]); // 99\nwrite(grid[1][3]); // 100
+write(grid[0][3]); // 99
+write(grid[1][3]); // 100
 
 int[][] tabilao = [[10, 20, 30], [40, 50, 60]];
 write(tabilao[1][2]); // 60
@@ -32,7 +50,7 @@ write(tabilao[0]); // [10, 25, 30]
 
 int[][] values = [[10, 20, 30], [40, 20, 60]];
 values[0].remove(20); // remove first matching VALUE in row 0
-write(values[0].length); // 2
+write(values[0].length()); // 2
 
 // Remove by position in a row
 values[1].removeAt(0);
@@ -40,11 +58,12 @@ write(values[1][0]); // 20
 
 // Remove a whole row from the outer 2D array by index
 values.removeAt(0);
-write(values.length); // 1
+write(values.length()); // 1
 write(values[0][0]); // 20
 
 // read the last element, then remove it with removeAt() (arrays have no pop()).
-int[] lastRow = grid[grid.length - 1];
-grid.removeAt(grid.length - 1);
+int[] lastRow = grid[grid.length() - 1];
+grid.removeAt(grid.length() - 1);
 write(lastRow);
 
+write("arrays2d done");

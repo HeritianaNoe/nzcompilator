@@ -20,7 +20,7 @@ write("digits found: {digits.find(\"order-2048\")}");
 
 Regex words = Regex("[,;]+");
 string[] fields = words.split("red,green;blue");
-write("split count: {fields.length}");
+write("split count: {fields.length()}");
 write("split first: {fields[0]}");
 
 Regex spaces = Regex(" +");

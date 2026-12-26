@@ -68,7 +68,7 @@ bool isAnagram(string a, string b) {
 string capitalizeWords(string text) {
     string[] words = text.split(" ");
     string result = "";
-    for (int i = 0; i < words.length; i++) {
+    for (int i = 0; i < words.length(); i++) {
         string w = words[i];
         if (w.length() == 0) {
             if (i > 0) result = result + " ";
@@ -98,7 +98,7 @@ write("right(6) : [{right(str, 6)}]");
 write("reverse  : [{reverse(str)}]");
 
 string[] chars = toChar(str);
-write("toChar length = {chars.length}");
+write("toChar length = {chars.length()}");
 for (string c : chars) {
     write("  '{c}'");
 }

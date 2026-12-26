@@ -26,7 +26,7 @@ nums.add(4);
 nums.add(5);
 nums.add(6);
 int sum = 0;
-for (int j = 0; j < nums.length; j++) {
+for (int j = 0; j < nums.length(); j++) {
     sum = sum + nums[j];
 }
 write("sum = {sum}");

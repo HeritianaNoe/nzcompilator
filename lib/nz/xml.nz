@@ -25,7 +25,7 @@ class XmlNode {
     }
 
     bool hasChildren() {
-        return children.length > 0;
+        return children.length() > 0;
     }
 
     XmlNode childAt(int index) {
@@ -33,13 +33,13 @@ class XmlNode {
     }
 
     int childCount() {
-        return children.length;
+        return children.length();
     }
 
     // Find first direct child by name (null-like empty name if missing).
     XmlNode findChild(string childName) {
         int i = 0;
-        while (i < children.length) {
+        while (i < children.length()) {
             if (children[i].name == childName) return children[i];
             i = i + 1;
         }
@@ -47,13 +47,13 @@ class XmlNode {
     }
 
     string toString() {
-        if (children.length == 0) {
+        if (children.length() == 0) {
             return "<" + name + ">" + Xml.escape(text) + "</" + name + ">";
         }
         string body = "";
         if (text.length() > 0) body = body + Xml.escape(text);
         int i = 0;
-        while (i < children.length) {
+        while (i < children.length()) {
             body = body + children[i].toString();
             i = i + 1;
         }

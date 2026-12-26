@@ -18,8 +18,8 @@ bool isEven(int value) {
 }
 
 void showArray(int[] values) {
-    write("Array length = {values.length}");
-    for (int i = 0; i < values.length; i++) {
+    write("Array length = {values.length()}");
+    for (int i = 0; i < values.length(); i++) {
         write("  values[{i}] = {values[i]}");
     }
 }
@@ -104,13 +104,13 @@ scores.add(16);
 scores[0] = 14;
 showArray(scores);
 scores.removeAt(1);
-write("after remove: {scores.length} values");
+write("after remove: {scores.length()} values");
 
 int sum = 0;
 for (int score : scores) {
     sum += score;
 }
-write("sum={sum}, average={sum / scores.length}");
+write("sum={sum}, average={sum / scores.length()}");
 
 // 8. while, do-while, continue and break
 int countdown = 3;

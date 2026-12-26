@@ -271,7 +271,7 @@ std::unique_ptr<CompilationUnit> Parser::parseCompilationUnit(const std::string&
 
     // The program of a .nz file is the list of its top-level statements (there is no main()).
     // They are collected, in source order, together with a marker for each top-level variable that has
-    // an initializer, so that `int n = a.length;` runs where it is written and not before the program.
+    // an initializer, so that `int n = a.length();` runs where it is written and not before the program.
     std::vector<StmtPtr> program;
     bool hasStatement = false;
     Token firstStatement;
@@ -891,7 +891,7 @@ StmtPtr Parser::parseFor() {
         // Desugar to:
         // {
         //   auto __nz_fe_arr = collection;
-        //   for (int __nz_fe_i = 0; __nz_fe_i < __nz_fe_arr.length; __nz_fe_i++) {
+        //   for (int __nz_fe_i = 0; __nz_fe_i < __nz_fe_arr.length(); __nz_fe_i++) {
         //     Type name = __nz_fe_arr[__nz_fe_i];
         //     body
         //   }
@@ -911,12 +911,13 @@ StmtPtr Parser::parseFor() {
         auto idxInit = std::make_unique<VarDeclStmt>(
             forTok, false, Type(TypeKind::Int), idxName, std::move(zeroLit));
 
-        // __nz_fe_i < __nz_fe_arr.length
+        // __nz_fe_i < __nz_fe_arr.length()
         auto idxIdent = std::make_unique<IdentExpr>(forTok, idxName);
         auto arrIdentForLen = std::make_unique<IdentExpr>(forTok, arrName);
         auto lenMember = std::make_unique<MemberExpr>(forTok, std::move(arrIdentForLen), "length");
+        auto lenCall = std::make_unique<CallExpr>(forTok, std::move(lenMember), std::vector<ExprPtr>{});
         auto cond = std::make_unique<BinaryExpr>(
-            forTok, TokenType::Lt, std::move(idxIdent), std::move(lenMember));
+            forTok, TokenType::Lt, std::move(idxIdent), std::move(lenCall));
 
         // __nz_fe_i++
         auto idxIdentIncr = std::make_unique<IdentExpr>(forTok, idxName);

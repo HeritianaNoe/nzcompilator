@@ -1,0 +1,54 @@
+// 3D arrays (nested arrays). 4D is not supported and should error.
+// string[][][] eleves : [group][row][name]
+
+string[][][] eleves = [
+    [
+        ["Jean", "Marie"],
+        ["Paul", "Sophie"]
+    ],
+    [
+        ["Luc", "Anna"],
+        ["Marc", "Claire"]
+    ]
+];
+
+for (var x = 0; x < eleves.length(); x++) {
+    for (var y = 0; y < eleves[x].length(); y++) {
+        for (var z = 0; z < eleves[x][y].length(); z++) {
+            write("Nom: {eleves[x][y][z]}");
+        }
+    }
+}
+
+eleves[0][0][0] = "Joseph";
+string r = eleves[0][0][0];
+write("Result: {r}");
+
+// Build 3D int array dynamically: depth x rows x columns
+int[][][] tableau = [];
+
+int value = 1;
+for (int i = 0; i < 3; i++) {          // depth
+    int[][] depth = [];
+    for (int j = 0; j < 2; j++) {      // rows
+        int[] rows = [];
+        for (int k = 0; k < 4; k++) {  // columns
+            rows.add(value);
+            value++;
+        }
+        depth.append(rows);
+    }
+    tableau.append(depth);
+}
+
+for (int i = 0; i < tableau.length(); i++) {
+    for (int j = 0; j < tableau[i].length(); j++) {
+        for (int k = 0; k < tableau[i][j].length(); k++) {
+            write("{tableau[i][j][k]}\t");
+        }
+        write("\n");
+    }
+    write("\n");
+}
+
+write("Done");

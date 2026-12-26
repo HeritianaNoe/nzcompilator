@@ -9,7 +9,7 @@ write("right(6) : [{str.right(6)}]");
 write("reverse  : [{str.reverse()}]");
 
 string[] chars = str.toChar();
-write("toChar length = {chars.length}");
+write("toChar length = {chars.length()}");
 for (string c : chars) {
     write("  '{c}'");
 }
@@ -51,7 +51,7 @@ bool isAnagram(string a, string b) {
 string capitalizeWords(string text) {
     string[] words = text.split(" ");
     string result = "";
-    for (int i = 0; i < words.length; i++) {
+    for (int i = 0; i < words.length(); i++) {
         string w = words[i];
         if (w.length() == 0) { if (i > 0) result = result + " "; continue; }
         string first = w.substring(0, 1).toUpperCase();
@@ -97,7 +97,7 @@ write("replaceAll aa→XX = [{multi.replaceAll(\"aa\", \"XX\")}]");
 
 string csv = "vary,tsaramaso,saosisy,hena";
 string[] parts = csv.split(",");
-write("split length = {parts.length}");
+write("split length = {parts.length()}");
 for (string p : parts) {
     write("  part: [{p}]");
 }

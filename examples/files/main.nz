@@ -29,9 +29,9 @@ int[] payload = [0x4E, 0x5A, 0x00, 0x01, 0xFF, 0x7F]; // 'N' 'Z' + raw bytes
 bin.writeBytes(payload);
 write("size = " + bin.size().toString());
 int[] loaded = bin.readBytes();
-write("loaded length = " + loaded.length.toString());
+write("loaded length = " + loaded.length().toString());
 int i = 0;
-while (i < loaded.length) {
+while (i < loaded.length()) {
     write("byte[{i}] = " + loaded[i].toString());
     i = i + 1;
 }

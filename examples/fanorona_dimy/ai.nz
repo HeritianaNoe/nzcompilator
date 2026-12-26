@@ -1,0 +1,111 @@
+// ai.nz - Minimax + Alpha-Beta (avy amin'ny lib/ai/alphabeta.dart)
+import "board.nz";
+
+const int INF = 100000;
+
+// Fihetsehana feno iray (mety ho fisamborana misesy)
+class Sequence {
+    public Move[] moves;
+    Sequence(Move[] moves) { this.moves = moves; }
+}
+
+Move[] copyMoves(Move[] source) {
+    Move[] result = [];
+    for (Move m : source) result.add(m);
+    return result;
+}
+
+class AlphaBetaAI {
+    private int aiPlayer;
+    private int maxDepth;
+
+    AlphaBetaAI(int aiPlayer, int maxDepth) {
+        this.aiPlayer = aiPlayer;
+        this.maxDepth = maxDepth;
+    }
+
+    Move[] findBestMoveSequence(Board board) {
+        int bestScore = -INF - 1;     // misafidy foana, na dia resy aza
+        Move[] best = [];
+        for (Sequence seq : this.allSequences(board, this.aiPlayer)) {
+            Board next = this.play(board, seq, this.aiPlayer);
+            int score = this.alphaBeta(next, this.maxDepth - 1, -INF, INF, false);
+            if (score > bestScore) {
+                bestScore = score;
+                best = seq.moves;
+            }
+        }
+        return best;
+    }
+
+    private Board play(Board board, Sequence seq, int player) {
+        Board next = board.clone();
+        for (Move m : seq.moves) next.applyMove(m);
+        next.currentPlayer = opponentOf(player);
+        return next;
+    }
+
+    private Sequence[] allSequences(Board board, int player) {
+        Sequence[] sequences = [];
+        for (Move m : board.legalMovesFor(player)) {
+            Move[] current = [];
+            current.add(m);
+            if (!m.isCapture()) {
+                sequences.add(Sequence(current));
+                continue;
+            }
+            Board next = board.clone();
+            next.applyMove(m);
+            int[] visited = [m.from, m.to];
+            this.extendChain(next, m, visited, current, sequences);
+        }
+        return sequences;
+    }
+
+    private void extendChain(Board board, Move last, int[] visited, Move[] current, Sequence[] all) {
+        all.add(Sequence(copyMoves(current)));
+        for (Move m : board.continuationCaptures(last, visited)) {
+            Board next = board.clone();
+            next.applyMove(m);
+            int[] newVisited = [];
+            for (int v : visited) newVisited.add(v);
+            newVisited.add(m.to);
+            Move[] newCurrent = copyMoves(current);
+            newCurrent.add(m);
+            this.extendChain(next, m, newVisited, newCurrent, all);
+        }
+    }
+
+    private int alphaBeta(Board board, int depth, int alpha, int beta, bool maximizing) {
+        if (depth == 0 || board.isGameOver()) return this.evaluate(board);
+
+        int player = maximizing ? this.aiPlayer : opponentOf(this.aiPlayer);
+        Sequence[] sequences = this.allSequences(board, player);
+        if (sequences.length() == 0) return this.evaluate(board);
+
+        int best = maximizing ? -INF : INF;
+        for (Sequence seq : sequences) {
+            Board next = this.play(board, seq, player);
+            int score = this.alphaBeta(next, depth - 1, alpha, beta, !maximizing);
+            if (maximizing) {
+                if (score > best) best = score;
+                if (best > alpha) alpha = best;
+            } else {
+                if (score < best) best = score;
+                if (best < beta) beta = best;
+            }
+            if (alpha >= beta) break;
+        }
+        return best;
+    }
+
+    private int evaluate(Board board) {
+        int opp = opponentOf(this.aiPlayer);
+        int mine = board.countPieces(this.aiPlayer);
+        int theirs = board.countPieces(opp);
+        if (theirs == 0) return INF;
+        if (mine == 0) return -INF;
+        int mobility = board.legalMovesFor(this.aiPlayer).length() - board.legalMovesFor(opp).length();
+        return (mine - theirs) * 100 + mobility * 3;
+    }
+}

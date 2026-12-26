@@ -6,12 +6,12 @@ import nz.system;
 
 string[] args = System.args();
 
-write("argc = {args.length}");
-for (int i = 0; i < args.length; i = i + 1) {
+write("argc = {args.length()}");
+for (int i = 0; i < args.length(); i = i + 1) {
     write("  args[{i}] = {args[i]}");
 }
 
-if (args.length < 2) {
+if (args.length() < 2) {
     // Nothing to do without an argument: this is not an error (the CI runs the example without any).
     // Use exit(EXIT_FAILURE) for a real failure.
     write("Usage: provide at least one argument");

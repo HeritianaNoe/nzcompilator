@@ -43,12 +43,12 @@ class Student extends Person implements Describable {
     }
 
     double average() {
-        if (this.marks.length == 0) return 0.0;
+        if (this.marks.length() == 0) return 0.0;
         int total = 0;
         for (int mark : this.marks) {
             total += mark;
         }
-        return total / this.marks.length;
+        return total / this.marks.length();
     }
 
     void speak() {

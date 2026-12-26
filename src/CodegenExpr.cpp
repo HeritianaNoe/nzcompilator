@@ -58,7 +58,7 @@ Type Codegen::typeOf(Expr* e) {
                 auto f = ci->fields.find(m->member);
                 if (f != ci->fields.end()) return f->second.type;
             }
-            if (m->member == "length" || (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")))
+            if (m->member == "length")
                 return Type(TypeKind::Int);
             if (m->member == "isEmpty") return Type(TypeKind::Bool);
             return Type();
@@ -664,6 +664,78 @@ llvm::Value* Codegen::genBinary(BinaryExpr* b) {
         }
         llvm::Value* cmp = callRuntime(module_->getFunction("nz_str_compare"), {L, R}, "strcmp");
         return emitBinaryOp(b->op, cmp, llvm::ConstantInt::get(cmp->getType(), 0));
+    }
+    // Element-wise array ±*/ scalar (or scalar ±*/ array): [1,2,3]*2 → [2,4,6]
+    Type lt = typeOf(b->left.get());
+    Type rt = typeOf(b->right.get());
+    auto isNum = [](const Type& t) { return t.kind == TypeKind::Int || t.kind == TypeKind::Double; };
+    if (L && R && (b->op == TokenType::Plus || b->op == TokenType::Minus || b->op == TokenType::Star ||
+                   b->op == TokenType::Slash || b->op == TokenType::Percent) &&
+        ((lt.kind == TypeKind::Array && isNum(rt)) || (rt.kind == TypeKind::Array && isNum(lt)))) {
+        bool leftIsArr = lt.kind == TypeKind::Array;
+        Type arrTy = leftIsArr ? lt : rt;
+        Type elemTy = arrTy.element ? *arrTy.element : Type(TypeKind::Int);
+        if (elemTy.kind != TypeKind::Int && elemTy.kind != TypeKind::Double) {
+            codegenError(b->location, "element-wise array arithmetic requires int[] or double[]");
+            return nullptr;
+        }
+        llvm::Value* arr = leftIsArr ? L : R;
+        llvm::Value* scalar = leftIsArr ? R : L;
+        // only support array on left for simplicity of index order; swap if needed by adjusting later
+        if (!leftIsArr) {
+            // scalar op array: still produce new array of same shape
+            // for - / % order matters: we keep left scalar? No, example is array op scalar.
+            // Support both by applying scalar to each element in the natural left-op-right sense.
+        }
+        llvm::Function* lenFn = module_->getFunction("nz_int_array_length");
+        llvm::Function* newFn = module_->getFunction(elemTy.kind == TypeKind::Double ? "nz_wide_array_new" : "nz_int_array_new");
+        llvm::Function* getFn = module_->getFunction(elemTy.kind == TypeKind::Double ? "nz_wide_array_get" : "nz_int_array_get");
+        llvm::Function* pushFn = module_->getFunction(elemTy.kind == TypeKind::Double ? "nz_wide_array_push" : "nz_int_array_push");
+        if (!lenFn || !newFn || !getFn || !pushFn) {
+            codegenError(b->location, "missing runtime helpers for array arithmetic");
+            return nullptr;
+        }
+        llvm::Value* n = builder_->CreateCall(lenFn, {arr}, "arr.len");
+        llvm::Value* out = builder_->CreateCall(newFn, {}, "arr.out");
+        // Coerce scalar once, outside the loop
+        if (elemTy.kind == TypeKind::Double) {
+            if (!scalar->getType()->isFloatingPointTy())
+                scalar = builder_->CreateSIToFP(scalar, doubleTy());
+        } else {
+            if (scalar->getType()->isFloatingPointTy())
+                scalar = builder_->CreateFPToSI(scalar, intTy());
+            else if (scalar->getType() != intTy())
+                scalar = builder_->CreateSExtOrTrunc(scalar, intTy());
+        }
+        // for (i = 0; i < n; i++) out.push( arr[i] op scalar )
+        llvm::Function* fn = builder_->GetInsertBlock()->getParent();
+        auto* pre = builder_->GetInsertBlock();
+        auto* loop = llvm::BasicBlock::Create(*context_, "arr.op.loop", fn);
+        auto* body = llvm::BasicBlock::Create(*context_, "arr.op.body", fn);
+        auto* after = llvm::BasicBlock::Create(*context_, "arr.op.after", fn);
+        llvm::Value* zero = llvm::ConstantInt::get(intTy(), 0);
+        builder_->CreateBr(loop);
+        builder_->SetInsertPoint(loop);
+        auto* i = builder_->CreatePHI(intTy(), 2, "i");
+        i->addIncoming(zero, pre);
+        builder_->CreateCondBr(builder_->CreateICmpSLT(i, n), body, after);
+        builder_->SetInsertPoint(body);
+        llvm::Value* elem = builder_->CreateCall(getFn, {arr, i}, "elem");
+        if (elemTy.kind == TypeKind::Double) {
+            // wide stores double as i64 bits
+            elem = builder_->CreateBitCast(elem, doubleTy());
+        }
+        llvm::Value* res = leftIsArr ? emitBinaryOp(b->op, elem, scalar)
+                                     : emitBinaryOp(b->op, scalar, elem);
+        if (elemTy.kind == TypeKind::Double) {
+            res = builder_->CreateBitCast(res, intTy());
+        }
+        builder_->CreateCall(pushFn, {out, res});
+        llvm::Value* next = builder_->CreateAdd(i, llvm::ConstantInt::get(intTy(), 1));
+        i->addIncoming(next, builder_->GetInsertBlock());
+        builder_->CreateBr(loop);
+        builder_->SetInsertPoint(after);
+        return out;
     }
     return emitBinaryOp(b->op, L, R);
 }
@@ -1491,33 +1563,6 @@ llvm::Value* Codegen::genMember(MemberExpr* m) {
         requireObject(obj);
         llvm::Value* addr = fieldAddr(obj, ci, m->member, nullptr, &fty);
         return builder_->CreateLoad(fty, addr, m->member);
-    }
-    if (ot.kind == TypeKind::Array && (m->member == "rows" || m->member == "cols")) {
-        llvm::Function* lenFn = module_->getFunction("nz_int_array_length");
-        llvm::Value* rows = builder_->CreateCall(lenFn, {obj}, "rows");
-        if (m->member == "rows") return rows;
-        // cols = length of the first row, 0 for an empty matrix
-        llvm::Function* fn = builder_->GetInsertBlock()->getParent();
-        auto* from = builder_->GetInsertBlock();
-        auto* some = llvm::BasicBlock::Create(*context_, "cols.some", fn);
-        auto* end = llvm::BasicBlock::Create(*context_, "cols.end", fn);
-        llvm::Value* zero = llvm::ConstantInt::get(rows->getType(), 0);
-        builder_->CreateCondBr(builder_->CreateICmpSGT(rows, zero), some, end);
-        builder_->SetInsertPoint(some);
-        LValue first;
-        first.isIndex = true;
-        first.arr = obj;
-        first.idx = llvm::ConstantInt::get(intTy(), 0);
-        first.elem = *ot.element;
-        first.ty = toLLVMType(first.elem);
-        llvm::Value* len = builder_->CreateCall(lenFn, {loadLValue(first)}, "cols");
-        auto* someEnd = builder_->GetInsertBlock();
-        builder_->CreateBr(end);
-        builder_->SetInsertPoint(end);
-        auto* phi = builder_->CreatePHI(rows->getType(), 2, "cols");
-        phi->addIncoming(zero, from);
-        phi->addIncoming(len, someEnd);
-        return phi;
     }
     if (m->member == "length") {
         if (ot.kind == TypeKind::String || (ot.kind != TypeKind::Array && obj->getType()->isPointerTy() &&

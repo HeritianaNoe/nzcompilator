@@ -1,0 +1,134 @@
+// main.nz - Fanorona 5 amin'ny console
+import nz.system;
+import "board.nz";
+import "ai.nz";
+
+// IANAO = MAINTY (X), CPU = FOTSY (O)
+const int HUMAN = BLACK;
+const int CPU = WHITE;
+const string COLUMNS = "ABCDE";
+
+string cellName(int i) {
+    int c = colOf(i);
+    return "{COLUMNS.substring(c, c + 1)}{rowOf(i) + 1}";
+}
+
+string symbol(int p) {
+    if (p == WHITE) return "O";
+    if (p == BLACK) return "X";
+    return ".";
+}
+
+void show(Board board) {
+    write("");
+    write("    A   B   C   D   E");
+    for (int r = 0; r < SIZE; r++) {
+        string text = "{r + 1}   ";
+        for (int c = 0; c < SIZE; c++) {
+            text = text + symbol(board.cells[indexOf(r, c)]);
+            if (c < SIZE - 1) text = text + " - ";
+        }
+        write(text);
+        if (r < SIZE - 1) {
+            if (r % 2 == 0) write("    | \\ | / | \\ | / |");
+            else write("    | / | \\ | / | \\ |");
+        }
+    }
+    write("Ianao (X): {board.countPieces(HUMAN)}    Cpu (O): {board.countPieces(CPU)}");
+}
+
+string describe(Move m) {
+    string text = "{cellName(m.from)} -> {cellName(m.to)}";
+    if (m.isCapture()) {
+        text = text + "  (maka:";
+        for (int i : m.captured) text = text + " " + cellName(i);
+        text = text + ")";
+    }
+    return text;
+}
+
+string ask(string question) {
+    write(question);
+    string answer = readLine();
+    if (answer == null) exit(0);       // tapitra ny input
+    answer = answer.trim().toLowerCase();
+    if (answer == "q") exit(0);
+    return answer;
+}
+
+// Mamerina isa eo anelanelan'ny min sy max
+int choose(string question, int min, int max) {
+    while (true) {
+        string answer = ask(question);
+        for (int i = min; i <= max; i++) {
+            if (answer == "{i}") return i;
+        }
+        write("Safidy tsy mety. Soraty ny isa {min} hatramin'ny {max} (q = miala).");
+    }
+    return min;
+}
+
+void listMoves(Move[] moves) {
+    for (int i = 0; i < moves.length(); i++) write("  {i + 1}) {describe(moves[i])}");
+}
+
+void humanTurn(Board board) {
+    write("");
+    write("--- Anjaranao (X) ---");
+    Move[] moves = board.legalMovesFor(HUMAN);
+    listMoves(moves);
+    Move move = moves[choose("Safidio ny fihetsika:", 1, moves.length()) - 1];
+    board.applyMove(move);
+    if (!move.isCapture()) return;
+
+    int[] visited = [move.from, move.to];
+    while (true) {
+        Move[] more = board.continuationCaptures(move, visited);
+        if (more.length() == 0) return;
+        show(board);
+        write("Mbola afaka misambotra ianao:");
+        write("  0) Hijanona eto");
+        listMoves(more);
+        int n = choose("Safidio:", 0, more.length());
+        if (n == 0) return;
+        move = more[n - 1];
+        board.applyMove(move);
+        visited.add(move.to);
+    }
+}
+
+void cpuTurn(Board board, AlphaBetaAI ai) {
+    write("");
+    write("--- Cpu (O) mieritreritra... ---");
+    for (Move m : ai.findBestMoveSequence(board)) {
+        write("Cpu: {describe(m)}");
+        board.applyMove(m);
+    }
+}
+
+void playGame() {
+    Board board = Board();
+    AlphaBetaAI ai = AlphaBetaAI(CPU, 4);
+    int starter = choose("Iza no manomboka? 1) Ianao  2) Cpu", 1, 2);
+    board.currentPlayer = starter == 1 ? HUMAN : CPU;
+
+    while (!board.isGameOver()) {
+        show(board);
+        if (board.currentPlayer == HUMAN) humanTurn(board);
+        else cpuTurn(board, ai);
+        board.currentPlayer = opponentOf(board.currentPlayer);
+    }
+
+    show(board);
+    write("");
+    if (board.winner() == HUMAN) write("NANDRESY IANAO!");
+    else write("Nandresy ny AI");
+}
+
+write("=== Fanorona 5 ===");
+write("Soraty ny isan'ny safidinao. 'q' = miala.");
+bool again = true;
+while (again) {
+    playGame();
+    again = ask("Hilalao indray? (e = eny)") == "e";
+}

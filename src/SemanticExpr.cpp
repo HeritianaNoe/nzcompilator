@@ -133,18 +133,31 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 error(b->location, "Operator '" + op + "' cannot be applied to " + typeToString(lt) + " and " +
                                    typeToString(rt) + (why.empty() ? "" : ": " + why));
             };
+            auto isNumericArray = [](const Type& t) {
+                return t.kind == TypeKind::Array && t.element &&
+                       (t.element->kind == TypeKind::Int || t.element->kind == TypeKind::Double);
+            };
             const bool lk = isKnownPrimitive(lt), rk = isKnownPrimitive(rt);
             switch (b->op) {
                 case TokenType::Plus:
                     if (lk && rk && lt.kind != TypeKind::String && rt.kind != TypeKind::String &&
-                        !(isNumeric(lt) && isNumeric(rt)))
-                        bad("'+' adds numbers or concatenates strings");
+                        !(isNumeric(lt) && isNumeric(rt)) &&
+                        !((isNumericArray(lt) && isNumeric(rt)) || (isNumericArray(rt) && isNumeric(lt))))
+                        bad("'+' adds numbers, concatenates strings, or applies element-wise to int[]/double[] and a scalar");
                     break;
                 case TokenType::Minus: case TokenType::Star: case TokenType::Slash: case TokenType::Percent:
-                    if ((lk && !isNumeric(lt)) || (rk && !isNumeric(rt)))
-                        bad("both operands must be numbers" +
+                    if ((isNumeric(lt) && isNumeric(rt)) ||
+                        (isNumericArray(lt) && isNumeric(rt)) ||
+                        (isNumericArray(rt) && isNumeric(lt))) {
+                        // ok: numbers, or numeric array ±*/ scalar
+                    } else if ((lt.kind == TypeKind::Array && isNumeric(rt)) || (rt.kind == TypeKind::Array && isNumeric(lt))) {
+                        bad("element-wise '" + op + "' only works on int[] or double[] (not " +
+                            typeToString(lt.kind == TypeKind::Array ? lt : rt) + ")");
+                    } else {
+                        bad("both operands must be numbers, or a numeric array (int[]/double[]) and a scalar" +
                             std::string(lt.kind == TypeKind::String || rt.kind == TypeKind::String
                                         ? " (convert a string with s.parseInt() / s.parseDouble())" : ""));
+                    }
                     break;
                 case TokenType::Lt: case TokenType::Le: case TokenType::Gt: case TokenType::Ge:
                     if (lk && rk && !((isNumeric(lt) && isNumeric(rt)) ||
@@ -206,7 +219,6 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             checkConstAssignment(a->target.get(), a->location);
             if (a->target->kind == ExprKind::Member) {
                 auto* tm = static_cast<MemberExpr*>(a->target.get());
-                if ((tm->member == "rows" || tm->member == "cols") && typeOf(tm->object.get()).kind == TypeKind::Array)
                     error(a->location, "'" + tm->member + "' is read-only");
             }
             if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
@@ -355,7 +367,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                                       typeToString(*at.element) + ", got " + typeToString(it));
                             }
                         }
-                    } else if (f == "length" || f == "isEmpty" || f == "rows" || f == "cols") {
+                    } else if (f == "length" || f == "isEmpty") {
                         if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
                     }
                 }
@@ -427,22 +439,27 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                     break;
                 }
             }
-            if (m->member == "length" && calleeNode_ != expr && typeOf(m->object.get()).kind == TypeKind::String)
-                error(m->location, "length is a method on string: write length()");
-            {   // arrays: length, isEmpty, add, remove
+            if (m->member == "length" && calleeNode_ != expr) {
+                Type ot = typeOf(m->object.get());
+                if (ot.kind == TypeKind::String)
+                    error(m->location, "length is a method on string: write length()");
+                else if (ot.kind == TypeKind::Array)
+                    error(m->location, "length is a method on arrays: write length()");
+            }
+            {   // arrays: length(), isEmpty, add, remove
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt", "rows", "cols"};
+                    // length is a method (length()), not a property
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt"};
                     if (m->member == "push") {
                         error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
                     } else if (m->member == "pop") {
-                        error(m->location, "Arrays have no pop(): read the last element with a[a.length - 1], then remove it with removeAt(a.length - 1)");
-                    } else if ((m->member == "rows" || m->member == "cols") &&
-                               !(at.element && at.element->kind == TypeKind::Array)) {
-                        error(m->location, "'" + m->member + "' is only available on 2D arrays (e.g. int[][]): use length");
+                        error(m->location, "Arrays have no pop(): read the last element with a[a.length() - 1], then remove it with removeAt(a.length() - 1)");
+                    } else if (m->member == "length" && calleeNode_ != expr) {
+                        // already reported above
                     } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length, isEmpty, add, append, remove, removeAt; 2D: rows, cols)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length(), isEmpty, add, append, remove, removeAt)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
@@ -721,6 +738,16 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             Type rt = typeOf(b->right.get());
             if (b->op == TokenType::Plus && (lt.kind == TypeKind::String || rt.kind == TypeKind::String))
                 return makeBuiltin(TypeKind::String);                    // "a" + 1  /  1 + "a"
+            // element-wise array op: int[]/double[] ±*/ scalar  → same array type
+            auto isNumericArr = [](const Type& t) {
+                return t.kind == TypeKind::Array && t.element &&
+                       (t.element->kind == TypeKind::Int || t.element->kind == TypeKind::Double);
+            };
+            if ((b->op == TokenType::Plus || b->op == TokenType::Minus || b->op == TokenType::Star ||
+                 b->op == TokenType::Slash || b->op == TokenType::Percent) &&
+                ((isNumericArr(lt) && isNumeric(rt)) || (isNumericArr(rt) && isNumeric(lt)))) {
+                return isNumericArr(lt) ? lt : rt;
+            }
             if (isNumeric(lt) && isNumeric(rt))
                 return makeBuiltin(lt.kind == TypeKind::Double || rt.kind == TypeKind::Double
                                    ? TypeKind::Double : TypeKind::Int);  // 1 + 2.5 is a double
@@ -761,7 +788,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                 if (ot.kind == TypeKind::Array) {
                     if (m->member == "append" || m->member == "add" ||
                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
-                    if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
+                    if (m->member == "length") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
                     return makeBuiltin(TypeKind::Unknown);
                 }
@@ -829,7 +856,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
             }
             Type ot = typeOf(m->object.get());
             if (ot.kind == TypeKind::Array) {
-                if (m->member == "length" || m->member == "rows" || m->member == "cols") return makeBuiltin(TypeKind::Int);
+                if (m->member == "length") return makeBuiltin(TypeKind::Int);
                 if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
             }
             if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
