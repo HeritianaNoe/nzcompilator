@@ -199,6 +199,25 @@ Token Lexer::scanNumber(size_t start) {
     return makeToken(isDouble ? TokenType::DoubleLiteral : TokenType::IntLiteral, start, pos_);
 }
 
+// Position just after the '}' closing the interpolation opened at `open`, or npos when `{` is
+// plain text (JSON-like `{"`, `{'`, `{}`, or never closed on this line).
+static size_t interpolationEnd(std::string_view s, size_t open) {
+    size_t i = open + 1;
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\\')) ++i;
+    if (i >= s.size() || s[i] == '"' || s[i] == '\'' || s[i] == '}') return std::string_view::npos;
+    int depth = 1;
+    char inner = 0;  // quote of the nested string we are in, or 0
+    for (i = open + 1; i < s.size() && s[i] != '\n' && s[i] != '\0'; ++i) {
+        const char c = s[i];
+        if (c == '\\' && i + 1 < s.size() && s[i + 1] != '\n') ++i;
+        else if (inner) { if (c == inner) inner = 0; }
+        else if (c == '"' || c == '\'') inner = c;
+        else if (c == '{') ++depth;
+        else if (c == '}' && --depth == 0) return i + 1;
+    }
+    return std::string_view::npos;
+}
+
 Token Lexer::scanString(size_t start, char quote) {
     // Opening quote (" or ') already consumed
     bool hasInterp = false;
@@ -210,7 +229,12 @@ Token Lexer::scanString(size_t start, char quote) {
         }
         if (peek() == '{') {
             hasInterp = true;
-            // We only mark the string; the parser will later split interpolations.
+            // `{ages.get("Aina")}`: quotes inside {...} do not end the outer string.
+            const size_t end = interpolationEnd(source_, pos_);
+            if (end != std::string_view::npos) {
+                while (pos_ < end) advance();
+                continue;
+            }
         }
         advance();
     }

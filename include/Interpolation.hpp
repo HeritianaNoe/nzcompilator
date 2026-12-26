@@ -12,8 +12,15 @@ inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
     std::vector<std::pair<bool, std::string>> parts;
     std::string cur;
     int depth = 0;
+    char inner = 0;  // quote of a string literal nested inside {...}
     for (size_t i = 0; i < s.size(); ++i) {
         char ch = s[i];
+        if (inner) {  // copied verbatim: the expression lexer reads its escapes and braces
+            cur.push_back(ch);
+            if (ch == '\\' && i + 1 < s.size()) cur.push_back(s[++i]);
+            else if (ch == inner) inner = 0;
+            continue;
+        }
         if (ch == '\\' && i + 1 < s.size()) {
             char n = s[++i];
             if (depth > 0) {
@@ -42,7 +49,8 @@ inline std::vector<std::pair<bool, std::string>> splitInterpolation(const std::s
                 cur.push_back(ch);
             }
         } else {
-            if (ch == '{') { ++depth; cur.push_back(ch); }
+            if (ch == '"' || ch == '\'') { inner = ch; cur.push_back(ch); }
+            else if (ch == '{') { ++depth; cur.push_back(ch); }
             else if (ch == '}') {
                 if (--depth == 0) { parts.push_back({true, cur}); cur.clear(); }
                 else cur.push_back(ch);
