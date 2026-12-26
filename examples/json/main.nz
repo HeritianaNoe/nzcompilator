@@ -40,7 +40,7 @@ JsonDocument loaded = JSON.load("sample.json");
 write("loaded name = " + loaded.getString("name"));
 
 // RFC 8259 syntax checks: invalid numbers, trailing commas and trailing data.
-bool validObj = JSON.isValid("{'ok':true}");
+bool validObj = JSON.isValid('{"ok":true}');
 bool leadZero = !JSON.isValid("01");
 bool trailComma = !JSON.isValid("[1,2,]");
 bool trailData = !JSON.isValid("true false");
@@ -50,7 +50,7 @@ write("reject trailing comma = {trailComma}");
 write("reject trailing data = {trailData}");
 
 // Unicode: \uXXXX escapes (surrogate pairs included) are decoded to UTF-8.
-JsonValue uni = JSON.parse("{'ville':'Fianarantsoa \\u00e9\\u20ac\\ud83d\\ude00'}");
+JsonValue uni = JSON.parse('{"ville":"Fianarantsoa \\u00e9\\u20ac\\ud83d\\ude00"}');
 write("unicode = " + uni.get("ville").asString());
 write("code points = {uni.get('ville').length()}");
 write("ascii = " + JSON.stringifyStringAscii("é € 😀"));
