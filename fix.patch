@@ -1,0 +1,137 @@
+diff -ruN orig/CMakeLists.txt src/CMakeLists.txt
+--- orig/CMakeLists.txt	2026-12-26 05:00:47.791381120 +0000
++++ src/CMakeLists.txt	2026-12-26 05:06:55.541674693 +0000
+@@ -138,7 +138,7 @@
+                      ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
+                      ../tests/run/threads_future ../tests/run/string_order
+                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
+-                     ../tests/run/stack_overflow ../tests/run/unicode)
++                     ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference)
+     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+ endif()
+ 
+diff -ruN orig/src/SemanticAnalyzer.cpp src/src/SemanticAnalyzer.cpp
+--- orig/src/SemanticAnalyzer.cpp	2026-12-26 05:00:47.789292360 +0000
++++ src/src/SemanticAnalyzer.cpp	2026-12-26 05:06:33.899323969 +0000
+@@ -668,6 +668,11 @@
+                 }
+                 v->type = resolved;
+             }
++            // Piece[] / Piece[][]: an enum element must be typed as an enum (int), not as a class (pointer)
++            for (Type* t = &v->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
++                Symbol* es = symbols_.resolveType(t->element->name);
++                if (es && es->kind == SymbolKind::Enum) t->element->kind = TypeKind::Enum;
++            }
+             checkTypeExists(v->type, v->location);
+             if (v->isConst && !v->initializer)
+                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +
+diff -ruN orig/src/SemanticDecl.cpp src/src/SemanticDecl.cpp
+--- orig/src/SemanticDecl.cpp	2026-12-26 05:00:47.789307079 +0000
++++ src/src/SemanticDecl.cpp	2026-12-26 05:06:33.898948169 +0000
+@@ -255,6 +255,11 @@
+         }
+         field->type = resolved;
+     }
++    // Piece[] / Piece[][]: an enum element must be typed as an enum (int), not as a class (pointer)
++    for (Type* t = &field->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
++        Symbol* es = symbols_.resolveType(t->element->name);
++        if (es && es->kind == SymbolKind::Enum) t->element->kind = TypeKind::Enum;
++    }
+     checkTypeExists(field->type, field->location);
+ 
+     Symbol sym(SymbolKind::Field, field->name, field->type, field->location);
+diff -ruN orig/src/SemanticExpr.cpp src/src/SemanticExpr.cpp
+--- orig/src/SemanticExpr.cpp	2026-12-26 05:00:47.789325340 +0000
++++ src/src/SemanticExpr.cpp	2026-12-26 05:05:49.017912039 +0000
+@@ -219,6 +219,8 @@
+             checkConstAssignment(a->target.get(), a->location);
+             if (a->target->kind == ExprKind::Member) {
+                 auto* tm = static_cast<MemberExpr*>(a->target.get());
++                const Type owner = typeOf(tm->object.get());
++                if (tm->member == "length" && (owner.kind == TypeKind::Array || owner.kind == TypeKind::String))
+                     error(a->location, "'" + tm->member + "' is read-only");
+             }
+             if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
+@@ -266,9 +268,10 @@
+                 }
+             }
+             if (!calleeDone) {
++                const auto savedCallee = calleeNode_;   // a.f().length(): the inner call must not reset the outer one
+                 calleeNode_ = c->callee.get();
+                 analyzeExpr(c->callee.get());
+-                calleeNode_ = nullptr;
++                calleeNode_ = savedCallee;
+             }
+             if (c->callee->kind == ExprKind::Member) {       // const Map: read only
+                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
+@@ -805,8 +808,21 @@
+                     return makeBuiltin(TypeKind::String);
+                 if (ot.kind == TypeKind::String) {
+                     if (m->member == "left" || m->member == "right" || m->member == "reverse" ||
+-                        m->member == "toString")
++                        m->member == "toString" || m->member == "substring" || m->member == "toLowerCase" ||
++                        m->member == "toUpperCase" || m->member == "trim" || m->member == "replace" ||
++                        m->member == "replaceAll" || m->member == "padLeft" || m->member == "padRight" ||
++                        m->member == "repeat")
+                         return makeBuiltin(TypeKind::String);
++                    if (m->member == "length" || m->member == "indexOf" || m->member == "lastIndexOf")
++                        return makeBuiltin(TypeKind::Int);
++                    if (m->member == "startsWith" || m->member == "endsWith" || m->member == "contains" ||
++                        m->member == "isEmpty")
++                        return makeBuiltin(TypeKind::Bool);
++                    if (m->member == "split") {
++                        Type t(TypeKind::Array);
++                        t.element = std::make_shared<Type>(TypeKind::String);
++                        return t;
++                    }
+                     if (m->member == "parseInt") return makeBuiltin(TypeKind::Int);
+                     if (m->member == "parseDouble") return makeBuiltin(TypeKind::Double);
+                     if (m->member == "parseBool") return makeBuiltin(TypeKind::Bool);
+@@ -838,6 +854,15 @@
+                     }
+                     if (have && !conflict && !mi.unknown) return rt;
+                 }
++                // generic class (List<int>, ...): only return types that do not depend on T, e.g. size()
++                if (ot.kind == TypeKind::Generic && !ot.name.empty()) {
++                    MemberInfo mi;
++                    lookupMember(ot.name, m->member, mi);
++                    if (!mi.unknown && mi.methods.size() == 1) {
++                        const Type& rt = mi.methods.front()->returnType;
++                        if (rt.kind == TypeKind::Int || rt.kind == TypeKind::Bool) return rt;
++                    }
++                }
+             }
+             return makeBuiltin(TypeKind::Unknown);
+         }
+diff -ruN orig/tests/run/type_inference/expected.txt src/tests/run/type_inference/expected.txt
+--- orig/tests/run/type_inference/expected.txt	1970-01-01 00:00:00.000000000 +0000
++++ src/tests/run/type_inference/expected.txt	2026-12-26 05:06:55.540641573 +0000
+@@ -0,0 +1,3 @@
++true
++true
++ab
+diff -ruN orig/tests/run/type_inference/main.nz src/tests/run/type_inference/main.nz
+--- orig/tests/run/type_inference/main.nz	1970-01-01 00:00:00.000000000 +0000
++++ src/tests/run/type_inference/main.nz	2026-12-26 05:06:55.540134037 +0000
+@@ -0,0 +1,21 @@
++enum Piece { EMPTY, WHITE }
++
++class Board {
++    Piece[] cells;
++    Board() { this.cells = []; this.cells.add(Piece.WHITE); }
++    static int at() { return 0; }
++    int[] moves() { int[] m = [1, 2]; return m; }
++    bool check() {
++        Piece p = this.cells[at()];
++        return this.cells[at()] == p && this.moves().length() > 0;
++    }
++}
++
++Piece[] list = [];
++list.add(Piece.WHITE);
++Piece first = list[0];
++Board b = Board();
++string s = "abc";
++write("{list[0] == first}");
++write("{b.check()}");
++write("{s.substring(0, s.length() - 1)}");

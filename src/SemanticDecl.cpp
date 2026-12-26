@@ -255,6 +255,11 @@ void SemanticAnalyzer::analyzeField(FieldDecl* field) {
         }
         field->type = resolved;
     }
+    // Piece[] / Piece[][]: an enum element must be typed as an enum (int), not as a class (pointer)
+    for (Type* t = &field->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
+        Symbol* es = symbols_.resolveType(t->element->name);
+        if (es && es->kind == SymbolKind::Enum) t->element->kind = TypeKind::Enum;
+    }
     checkTypeExists(field->type, field->location);
 
     Symbol sym(SymbolKind::Field, field->name, field->type, field->location);

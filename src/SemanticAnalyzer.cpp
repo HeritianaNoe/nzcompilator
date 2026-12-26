@@ -668,6 +668,11 @@ void SemanticAnalyzer::analyzeDecl(Decl* decl) {
                 }
                 v->type = resolved;
             }
+            // Piece[] / Piece[][]: an enum element must be typed as an enum (int), not as a class (pointer)
+            for (Type* t = &v->type; t->kind == TypeKind::Array && t->element; t = t->element.get()) {
+                Symbol* es = symbols_.resolveType(t->element->name);
+                if (es && es->kind == SymbolKind::Enum) t->element->kind = TypeKind::Enum;
+            }
             checkTypeExists(v->type, v->location);
             if (v->isConst && !v->initializer)
                 error(v->location, "const '" + v->name + "' must be initialized where it is declared (e.g. const int " +

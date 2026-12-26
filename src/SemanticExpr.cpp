@@ -219,6 +219,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             checkConstAssignment(a->target.get(), a->location);
             if (a->target->kind == ExprKind::Member) {
                 auto* tm = static_cast<MemberExpr*>(a->target.get());
+                const Type owner = typeOf(tm->object.get());
+                if (tm->member == "length" && (owner.kind == TypeKind::Array || owner.kind == TypeKind::String))
                     error(a->location, "'" + tm->member + "' is read-only");
             }
             if (a->target->kind == ExprKind::Index && a->location.type != TokenType::Assign &&
@@ -266,9 +268,10 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 }
             }
             if (!calleeDone) {
+                const auto savedCallee = calleeNode_;   // a.f().length(): the inner call must not reset the outer one
                 calleeNode_ = c->callee.get();
                 analyzeExpr(c->callee.get());
-                calleeNode_ = nullptr;
+                calleeNode_ = savedCallee;
             }
             if (c->callee->kind == ExprKind::Member) {       // const Map: read only
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
@@ -805,8 +808,21 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     return makeBuiltin(TypeKind::String);
                 if (ot.kind == TypeKind::String) {
                     if (m->member == "left" || m->member == "right" || m->member == "reverse" ||
-                        m->member == "toString")
+                        m->member == "toString" || m->member == "substring" || m->member == "toLowerCase" ||
+                        m->member == "toUpperCase" || m->member == "trim" || m->member == "replace" ||
+                        m->member == "replaceAll" || m->member == "padLeft" || m->member == "padRight" ||
+                        m->member == "repeat")
                         return makeBuiltin(TypeKind::String);
+                    if (m->member == "length" || m->member == "indexOf" || m->member == "lastIndexOf")
+                        return makeBuiltin(TypeKind::Int);
+                    if (m->member == "startsWith" || m->member == "endsWith" || m->member == "contains" ||
+                        m->member == "isEmpty")
+                        return makeBuiltin(TypeKind::Bool);
+                    if (m->member == "split") {
+                        Type t(TypeKind::Array);
+                        t.element = std::make_shared<Type>(TypeKind::String);
+                        return t;
+                    }
                     if (m->member == "parseInt") return makeBuiltin(TypeKind::Int);
                     if (m->member == "parseDouble") return makeBuiltin(TypeKind::Double);
                     if (m->member == "parseBool") return makeBuiltin(TypeKind::Bool);
@@ -837,6 +853,15 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                         else if (typeToString(rt) != typeToString(fn->returnType)) conflict = true;
                     }
                     if (have && !conflict && !mi.unknown) return rt;
+                }
+                // generic class (List<int>, ...): only return types that do not depend on T, e.g. size()
+                if (ot.kind == TypeKind::Generic && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, m->member, mi);
+                    if (!mi.unknown && mi.methods.size() == 1) {
+                        const Type& rt = mi.methods.front()->returnType;
+                        if (rt.kind == TypeKind::Int || rt.kind == TypeKind::Bool) return rt;
+                    }
                 }
             }
             return makeBuiltin(TypeKind::Unknown);

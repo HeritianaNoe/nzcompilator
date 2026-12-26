@@ -1,0 +1,21 @@
+enum Piece { EMPTY, WHITE }
+
+class Board {
+    Piece[] cells;
+    Board() { this.cells = []; this.cells.add(Piece.WHITE); }
+    static int at() { return 0; }
+    int[] moves() { int[] m = [1, 2]; return m; }
+    bool check() {
+        Piece p = this.cells[at()];
+        return this.cells[at()] == p && this.moves().length() > 0;
+    }
+}
+
+Piece[] list = [];
+list.add(Piece.WHITE);
+Piece first = list[0];
+Board b = Board();
+string s = "abc";
+write("{list[0] == first}");
+write("{b.check()}");
+write("{s.substring(0, s.length() - 1)}");
