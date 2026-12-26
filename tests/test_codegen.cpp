@@ -22,7 +22,7 @@ if (z > 25) {
 int[] t;
 t = [];
 t.add(42);
-write(t.length);
+write(t.length());
 write("Hello from .nz");
 
 // Regression: break inside a switch nested in a loop must leave the switch,

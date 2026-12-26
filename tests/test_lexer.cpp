@@ -39,7 +39,7 @@ void main() {
     int[] t;
     t = [];
     t.add(10);
-    if (t.length > 0) {
+    if (t.length() > 0) {
         write("ok");
     }
 }

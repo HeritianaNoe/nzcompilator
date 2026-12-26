@@ -226,7 +226,7 @@ write("Nom: {p.nom}, Age: {p.age}");
 int[] t;
 t = [];
 t.add(10);
-if (t.length > 0) {
+if (t.length() > 0) {
     write("ok");
 }
 for (int i = 0; i < 5; i = i + 1) {

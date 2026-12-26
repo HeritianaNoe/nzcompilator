@@ -152,7 +152,7 @@ int main() {
 
         // statements of every kind at top level
         expect(errorsMatching("int[] a; a = []; a.add(1); for (int v : a) { write(v); } while (false) { } "
-                              "try { throw \"x\"; } catch (string e) { write(e); } if (a.length > 0) { write(1); } else { write(2); }", "") == 0,
+                              "try { throw \"x\"; } catch (string e) { write(e); } if (a.length() > 0) { write(1); } else { write(2); }", "") == 0,
                "M7 if / for / while / try / calls / assignments are valid at top level");
         expect(errorsMatching("write(1); return 3;", "cannot return a value") == 1, "M8 return <value> at top level is rejected");
         expect(errorsMatching("write(1); return;", "") == 0, "M9 plain return ends the program");

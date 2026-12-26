@@ -513,7 +513,7 @@ const int x = 10;
 int[] t;
 t = [];
 t.add(10);
-if (t.length > 0) {
+if (t.length() > 0) {
     write("ok");
 }
 write("Nom: {p.nom}");
