@@ -247,7 +247,8 @@ jobs:
           T="$(mktemp -d)"; unzip -q dist/nz-linux-x64.zip -d "$T"
           "$T/nz-linux-x64/install.sh" "$T/inst"
           mkdir "$T/w"; cd "$T/w"
-          for d in "$T"/inst/examples/*/; do
+          for f in "$T"/inst/examples/*/main.nz; do
+            d="$(dirname "$f")"
             n="$(basename "$d")"
             "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
@@ -315,7 +316,8 @@ jobs:
           T="$(mktemp -d)"; unzip -q dist/nz-macos-${{ matrix.arch }}.zip -d "$T"
           "$T/nz-macos-${{ matrix.arch }}/install.sh" "$T/inst"
           mkdir "$T/w"; cd "$T/w"
-          for d in "$T"/inst/examples/*/; do
+          for f in "$T"/inst/examples/*/main.nz; do
+            d="$(dirname "$f")"
             n="$(basename "$d")"
             "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
@@ -364,7 +366,8 @@ jobs:
             fi
           done
           mkdir "$T/w"; cd "$T/w"
-          for d in "$T"/nz-macos-universal/examples/*/; do
+          for f in "$T"/nz-macos-universal/examples/*/main.nz; do
+            d="$(dirname "$f")"
             "$BIN" build "$d" -o app
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" ./app > /dev/null
           done
