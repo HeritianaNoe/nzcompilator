@@ -1,0 +1,54 @@
+name: NZ UI SDK (multi-platform scaffold)
+
+# Builds the UI bridge in stub mode on all three platforms.
+# Real WebView linking is opt-in via NZ_UI_HAS_WEBVIEW once SDKs are present.
+
+on:
+  push:
+    paths:
+      - 'bridge/**'
+      - 'sdk/**'
+      - 'lib/nz/ui.nz'
+      - 'examples/ui/**'
+      - '.github/workflows/build-ui.yml'
+  pull_request:
+    paths:
+      - 'bridge/**'
+      - 'sdk/**'
+  workflow_dispatch:
+
+jobs:
+  ui-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build deps
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ pkg-config
+      - name: Configure (UI stub)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNZ_ENABLE_UI=ON -DNZ_UI_HAS_WEBVIEW=OFF
+      - name: Build bridge
+        run: cmake --build build --config Release --target nz_ui_bridge
+      - name: Embed assets smoke
+        run: ./scripts/embed_assets.sh sdk/js/nz-ui.js sdk/css/nz-ui.css | head -5
+
+  ui-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (UI stub)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNZ_ENABLE_UI=ON -DNZ_UI_HAS_WEBVIEW=OFF
+      - name: Build bridge
+        run: cmake --build build --config Release --target nz_ui_bridge
+
+  ui-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (UI stub)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNZ_ENABLE_UI=ON -DNZ_UI_HAS_WEBVIEW=OFF
+      - name: Build bridge
+        run: cmake --build build --config Release --target nz_ui_bridge

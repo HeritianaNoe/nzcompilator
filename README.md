@@ -78,3 +78,27 @@ used by bounds checks such as `r >= 0 && r < SIZE && c >= 0 && c < SIZE`.
 Strings are UTF-8. `length()`, indexes (`s[i]`, `substring`, `indexOf`, `left`, `right`) and pad widths count
 Unicode code points: `'qwerty'.length()` is 6, `'é'.length()` is 1. `length` without `()` is an error on a string
 (arrays keep the `length` property). For bytes (I/O, network, crypto) use `nzByteLength(s)`.
+
+---
+
+## UI SDK (experimental)
+
+Native multi-platform windows via OS WebView (WebView2 / WebKitGTK / WKWebView) — **no Electron**.
+
+```bash
+# Enable the bridge (stub mode works without OS WebView SDKs)
+cmake -S . -B build -DNZ_ENABLE_UI=ON
+
+# Optional: real WebView (requires platform SDKs)
+cmake -S . -B build -DNZ_ENABLE_UI=ON -DNZ_UI_HAS_WEBVIEW=ON
+```
+
+See `sdk/README.md` for architecture, widgets, IPC protocol and examples under `examples/ui/`.
+
+Build targets for distribution:
+
+- `--target=windows` → `.exe` / `.zip`
+- `--target=linux` → `.tar.gz`
+- `--target=macos-universal` → `.app` / `.zip` (arm64 + x86_64 via `lipo`)
+
+Assets are embedded (see `scripts/embed_assets.sh`) so the binary does not depend on external HTML/CSS/JS paths.

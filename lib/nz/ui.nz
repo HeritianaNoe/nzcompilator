@@ -1,0 +1,81 @@
+/**
+ * NZ UI package — high-level bindings over the C bridge.
+ *
+ * Usage:
+ *   import nz.ui;
+ *   Window w = Window.create("Title", 800, 600);
+ *   w.setHtml(UI.asset("index.html"));
+ *   w.show();
+ *   UI.run();
+ *
+ * The actual FFI / extern declarations will be filled by the runtime
+ * when NZ_UI_HAS_WEBVIEW is enabled. For now this is the public API
+ * surface that examples and applications should use.
+ */
+
+package nz.ui;
+
+// ---------- Opaque / handle types (backed by C pointers) ----------
+class Window {
+    // Internal handle; do not touch from NZ code
+    int _handle;
+
+    static Window create(string title, int width, int height) {
+        // Will call nz_ui_window_create via codegen / runtime linkage
+        Window w = new Window();
+        w._handle = 0; // placeholder until full FFI
+        return w;
+    }
+
+    void show() { /* nz_ui_window_show */ }
+    void hide() { /* nz_ui_window_hide */ }
+    void setTitle(string title) { /* ... */ }
+    void setSize(int w, int h) { /* ... */ }
+    void setHtml(string html) { /* load document */ }
+    void setUrl(string url) { /* assets:// or http */ }
+    void eval(string js) { /* fire-and-forget */ }
+
+    // Register event listener (ready, close, ipc, ...)
+    void on(string event, void callback()) { /* bridge */ }
+}
+
+class UI {
+    // Application event loop
+    static void run() {
+        // nz_ui_app_run
+    }
+
+    static void quit(int code) {
+        // nz_ui_app_quit
+    }
+
+    // Register / retrieve embedded assets
+    static void registerAsset(string name, string content, string mime) {
+        // nz_ui_asset_register_str
+    }
+
+    static string asset(string name) {
+        // returns content or empty
+        return "";
+    }
+
+    static bool webviewAvailable() {
+        return false; // replaced by real check at link time
+    }
+
+    static string platform() {
+        return "unknown";
+    }
+}
+
+// Convenience factory for a basic HTML shell that already includes nz-ui.js + css
+class Shell {
+    static string basic(string title, string bodyHtml) {
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+            + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            + "<title>" + title + "</title>"
+            + "<link rel=\"stylesheet\" href=\"assets://nz-ui.css\">"
+            + "<script src=\"assets://nz-ui.js\"></script>"
+            + "</head><body>" + bodyHtml + "</body></html>";
+    }
+}

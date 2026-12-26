@@ -13,7 +13,8 @@
     "io": "lib/nz/io.nz",
     "system": "lib/nz/system.nz",
     "exception": "lib/nz/exception.nz",
-    "collections": "lib/nz/collections.nz"
+    "collections": "lib/nz/collections.nz",
+    "ui": "lib/nz/ui.nz"
   },
   "importStyle": "java"
 }
