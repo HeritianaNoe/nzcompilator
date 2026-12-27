@@ -16,7 +16,7 @@ if(NEXUS_NATIVE_ENABLE_WEBVIEW)
       HINTS "$ENV{WEBVIEW2_SDK_DIR}/build/native/x64" "$ENV{WEBVIEW2_SDK_DIR}/build/native/x86" "$ENV{WEBVIEW2_SDK_DIR}/build/native/arm64")
     if(WEBVIEW2_INCLUDE_DIR AND WEBVIEW2_LOADER_LIBRARY)
       set(NATIVE_PLATFORM_SOURCE src/platform_windows_webview2.cpp)
-      set(NATIVE_PLATFORM_LIBS ${WEBVIEW2_LOADER_LIBRARY} ole32 shlwapi)
+      set(NATIVE_PLATFORM_LIBS ${WEBVIEW2_LOADER_LIBRARY} ole32 shlwapi version advapi32 shell32 user32)
       set(NATIVE_PLATFORM_INCLUDES ${WEBVIEW2_INCLUDE_DIR})
     else()
       message(WARNING "WebView2 SDK not found: building NexusNative without a Windows WebView backend")
@@ -37,6 +37,12 @@ if(NEXUS_NATIVE_ENABLE_WEBVIEW)
       endif()
     endif()
   endif()
+endif()
+
+# Release builds must not silently ship the "unavailable" backend.
+option(NEXUS_NATIVE_REQUIRE_WEBVIEW "Fail if no native WebView backend can be built" OFF)
+if(NEXUS_NATIVE_REQUIRE_WEBVIEW AND NATIVE_PLATFORM_SOURCE STREQUAL "src/platform_stub.cpp")
+  message(FATAL_ERROR "No native WebView backend: set WEBVIEW2_SDK_DIR (Windows) or install webkit2gtk-4.1 (Linux)")
 endif()
 
 add_library(nexusnative SHARED

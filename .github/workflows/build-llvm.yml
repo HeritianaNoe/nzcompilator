@@ -52,6 +52,14 @@ jobs:
         with:
           arch: x64
 
+      - name: Download the WebView2 SDK (headers + static loader for NexusNative)
+        shell: pwsh
+        run: |
+          $v = "1.0.2903.40"
+          curl.exe -L --fail --retry 3 -o webview2.zip "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/$v"
+          Expand-Archive -LiteralPath webview2.zip -DestinationPath webview2-sdk -Force
+          "WEBVIEW2_SDK_DIR=$($PWD.Path.Replace('\','/'))/webview2-sdk" >> $env:GITHUB_ENV
+
       - name: Configure
         shell: pwsh
         run: |
@@ -59,7 +67,8 @@ jobs:
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER=cl `
             -DCMAKE_CXX_COMPILER=cl `
-            -DLLVM_DIR=C:/llvm/lib/cmake/llvm
+            -DLLVM_DIR=C:/llvm/lib/cmake/llvm `
+            -DNEXUS_NATIVE_REQUIRE_WEBVIEW=ON
 
       - name: Build nzc.exe and tests
         run: cmake --build build

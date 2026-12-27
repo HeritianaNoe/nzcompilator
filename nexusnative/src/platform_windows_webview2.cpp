@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <objbase.h>   // CoInitializeEx: excluded by WIN32_LEAN_AND_MEAN
 #include <wrl.h>
 #include <WebView2.h>
 #include "platform_backend.hpp"
