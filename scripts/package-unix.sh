@@ -64,11 +64,12 @@ cp "$BUILD/nzc" "$STAGE/bin/"
 # NexusNative: nzc looks for the library next to itself and for the loader in ../runtime
 cp "$BUILD/nexusnative/libNexusNative.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_nexusnative_loader.c" "$STAGE/runtime/"
+cp "$BUILD/libNZStd.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_runtime.c" "$ROOT/runtime/nz_runtime.h" "$STAGE/runtime/"
 cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"
 cp -R "$ROOT/lib/." "$STAGE/lib/"
 cp -R "$ROOT/third_party" "$STAGE/"
-GC_FLAGS=(-DNZ_GC -DGC_THREADS -DGC_BUILTIN_ATOMIC -DGC_NOT_DLL -I"$ROOT/third_party/bdwgc/include")
+GC_FLAGS=(-DNZ_GC -DLARGE_CONFIG -DGC_THREADS -DGC_BUILTIN_ATOMIC -DGC_NOT_DLL -I"$ROOT/third_party/bdwgc/include")
 cp -R "$ROOT/examples/." "$STAGE/examples/"
 cp "$ROOT/README.md" "$ROOT/CHANGELOG_AUDIT.md" "$STAGE/docs/" 2>/dev/null || true
 if [ -d "$ROOT/docs" ]; then cp -R "$ROOT/docs/." "$STAGE/docs/"; fi
@@ -160,7 +161,7 @@ CNAME="nzc-compiler-$OS-$ARCH"
 CSTAGE="$TMP_ROOT/$CNAME"
 mkdir -p "$CSTAGE"/{bin,runtime,lib,libs}
 cp -R "$STAGE/third_party" "$CSTAGE/"
-cp "$STAGE/bin/nzc" "$STAGE/bin/libNexusNative.$SHARED" "$CSTAGE/bin/"
+cp "$STAGE/bin/nzc" "$STAGE/bin/libNexusNative.$SHARED" "$STAGE/bin/libNZStd.$SHARED" "$CSTAGE/bin/"
 cp "$STAGE/runtime/"* "$CSTAGE/runtime/"
 cp -R "$STAGE/lib/." "$CSTAGE/lib/"
 cp -R "$STAGE/libs/." "$CSTAGE/libs/"

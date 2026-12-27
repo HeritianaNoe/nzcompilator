@@ -80,7 +80,7 @@ try {
   Copy-Item "$root\runtime\nz_runtime.h" "$stage\include\"
   Copy-Item -Recurse "$root\lib\*" "$stage\lib\"
   Copy-Item -Recurse "$root\third_party" "$stage\"
-  $gcFlags = @("-DNZ_GC", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC", "-DGC_NOT_DLL", "-DDONT_USE_USER32_DLL", "-I$root\third_party\bdwgc\include")
+  $gcFlags = @("-DNZ_GC", "-DLARGE_CONFIG", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC", "-DGC_NOT_DLL", "-DDONT_USE_USER32_DLL", "-I$root\third_party\bdwgc\include")
   Copy-Item -Recurse "$root\examples\*" "$stage\examples\"
   Copy-Item "$root\README.md","$root\CHANGELOG_AUDIT.md" "$stage\docs\" -ErrorAction SilentlyContinue
   if (Test-Path "$root\docs") { Copy-Item -Recurse "$root\docs\*" "$stage\docs\" }
@@ -113,6 +113,13 @@ try {
     )
     Invoke-NativeTool -FilePath $clang -Arguments $sharedArgs -Label "shared runtime ($cfg)"
   }
+
+  # NZStd.dll: the runtime + collector that NZ programs link to (lives next to nzc.exe)
+  $stdArgs = @("--target=$target", "-shared", "-O2", "-w") + $gcFlags + @(
+    "-I$root\runtime", "$root\runtime\nz_runtime.c", "$root\third_party\bdwgc\extra\gc.c",
+    "-o", "$stage\bin\NZStd.dll", "-Wl,--export-all-symbols", "-Wl,--out-implib,$stage\bin\libNZStd.dll.a", "-lws2_32"
+  )
+  Invoke-NativeTool -FilePath $clang -Arguments $stdArgs -Label "NZStd.dll"
 
   # library test: build + run against the release static library BEFORE packaging
   Copy-Item "$root\tests\test_runtime.c" "$stage\tests\"

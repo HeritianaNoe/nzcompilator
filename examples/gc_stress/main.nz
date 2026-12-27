@@ -1,0 +1,25 @@
+import nz.system;
+string[] keep;
+int work(int n) {
+    int i; int bad = 0;
+    for (i = 0; i < n; i++) {
+        string s = "item-{i}";
+        string t = s + "-" + s + " padding padding padding padding";
+        if (t.length() < 10) bad++;
+    }
+    return bad;
+}
+keep = [];
+int k;
+for (k = 0; k < 2000; k++) keep.add("keep-{k}");
+Future<int> a = Future<int>(work, 1000000);
+Future<int> b = Future<int>(work, 1000000);
+int c = work(1000000);
+int wrong = 0;
+for (k = 0; k < 2000; k++) if (keep[k] != "keep-{k}") wrong++;
+write("bad={a.get() + b.get() + c} wrong={wrong} {keep[1999]}");
+// Fail the run (non-zero exit) if the collector freed a live string.
+if (wrong != 0) {
+    int zero = 0;
+    write("{1 / zero}");
+}

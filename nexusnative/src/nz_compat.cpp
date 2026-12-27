@@ -5,6 +5,9 @@
 #include <string>
 #include <new>
 
+// NEXUS_HEADLESS=1 (CI, servers): report no WebView, so programs never open a window and block.
+static bool headless() { const char* v = std::getenv("NEXUS_HEADLESS"); return v && *v && std::strcmp(v, "0") != 0; }
+
 struct NexusApp { nexus::Application app; };
 struct NexusWindow { NexusApp* app{}; std::string title, html, url; int width{800},height{600}; void* native{}; };
 extern "C" {
@@ -13,7 +16,7 @@ void nexus_app_destroy(NexusApp* a){delete a;}
 int nexus_app_run(NexusApp* a){return a?a->app.run():1;}
 void nexus_app_quit(NexusApp* a,int c){if(a)a->app.quit(c);}
 NexusWindow* nexus_window_create(NexusApp* a,const NexusWindowOptions* o){
- if (!a || !o) return nullptr;
+ if (!a || !o || headless()) return nullptr;
  auto* w = new(std::nothrow) NexusWindow;
  if (!w) return nullptr;
  w->app = a;
@@ -34,7 +37,7 @@ void nexus_window_hide(NexusWindow*w){if(w)nexus::platform::window_hide(w->nativ
 void nexus_window_set_title(NexusWindow*w,const char*t){if(w&&t){w->title=t;nexus::platform::window_set_title(w->native,t);}}
 void nexus_window_set_size(NexusWindow*w,int x,int y){if(w){w->width=x;w->height=y;nexus::platform::window_set_size(w->native,x,y);}}
 void nexus_window_eval(NexusWindow*w,const char*js){if(w)nexus::platform::window_eval(w->native,js);}
-int nexus_webview_available(void){return nexus::platform::available()?1:0;}
+int nexus_webview_available(void){return !headless() && nexus::platform::available()?1:0;}
 const char* nexus_platform_name(void){
 #if defined(_WIN32)
  return "windows";
@@ -57,7 +60,7 @@ extern "C" {
 int64_t nexus_app_create_handle(void) {
     NexusApp* app = nexus_app_create();
     if (!app) return 0;
-    if (!app->app.available()) { nexus_app_destroy(app); return 0; }
+    if (headless() || !app->app.available()) { nexus_app_destroy(app); return 0; }
     return to_handle(app);
 }
 void nexus_app_destroy_handle(int64_t h) { nexus_app_destroy(static_cast<NexusApp*>(from_handle(h))); }

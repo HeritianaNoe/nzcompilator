@@ -662,6 +662,7 @@ int main(int argc, char** argv) {
 #  endif
         candidates.emplace_back(binDir / libraryName);
         candidates.emplace_back(binDir / "nexusnative" / libraryName);
+        if (winTarget != kWindows) candidates.clear();   // cross-compiling: the host library cannot be linked
         std::error_code libraryEc;
         for (const auto& candidate : candidates) {
             if (fs::is_regular_file(candidate, libraryEc)) {
@@ -808,7 +809,22 @@ int main(int argc, char** argv) {
         if (tc.bundled) std::cout << "[nzc] Using bundled toolchain (no external install needed)\n";
 
         std::string extraObjects;
-        fs::path runtime = targetTriple.empty() ? findRuntimeLib(binDir) : fs::path();
+        // NZStd (runtime + standard natives) next to nzc: programs link to it dynamically.
+        // NZ_STATIC, NZ_RUNTIME, NZ_NO_GC and --target keep the self-contained executable.
+        fs::path stdShared, stdLink;
+        if (targetTriple.empty() && !std::getenv("NZ_STATIC") && !std::getenv("NZ_RUNTIME") && !std::getenv("NZ_NO_GC")) {
+            std::error_code sec;
+            const fs::path lib = binDir / (kWindows ? "NZStd.dll" :
+#if defined(__APPLE__)
+                                           "libNZStd.dylib");
+#else
+                                           "libNZStd.so");
+#endif
+            const fs::path imp = kWindows ? binDir / "libNZStd.dll.a" : lib;
+            if (fs::is_regular_file(lib, sec) && fs::is_regular_file(imp, sec)) { stdShared = lib; stdLink = imp; }
+        }
+        fs::path runtime = !stdShared.empty() ? stdLink
+                         : targetTriple.empty() ? findRuntimeLib(binDir) : fs::path();
         if (runtime.empty()) {
             const fs::path runtimeSrc = findRuntime(binDir);
             if (runtimeSrc.empty()) {
@@ -822,7 +838,7 @@ int main(int argc, char** argv) {
             const fs::path gc = runtimeSrc.parent_path() / ".." / "third_party" / "bdwgc";
             const std::string gcInclude = "-I" + arg(gc / "include");
             auto compileGc = [&](const fs::path& src, const fs::path& out, bool silent) {
-                std::vector<std::string> cmd = clangCmd({"-O2", "-DNZ_GC", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC",
+                std::vector<std::string> cmd = clangCmd({"-O2", "-DNZ_GC", "-DLARGE_CONFIG", "-DGC_THREADS", "-DGC_BUILTIN_ATOMIC",
                     "-DGC_NOT_DLL", "-DDONT_USE_USER32_DLL", "-D_GNU_SOURCE", gcInclude, "-c", arg(src), "-o", arg(out)});
                 if (silent) cmd.push_back("-w");
                 return runCmd(cmd);
@@ -899,6 +915,15 @@ int main(int argc, char** argv) {
 #endif
         ) link.push_back("-Wl,-rpath,@loader_path");
 #endif
+#ifndef _WIN32
+        if (!stdShared.empty()) {   // find NZStd beside the program
+#  if defined(__APPLE__)
+            link.push_back("-Wl,-rpath,@loader_path");
+#  else
+            link.push_back("-Wl,-rpath,$ORIGIN");
+#  endif
+        }
+#endif
         link.insert(link.end(), {"-o", arg(exePath), winTarget ? "-lws2_32" : "-pthread"});
 #if defined(__linux__) && defined(NZ_ENABLE_NEXUSNATIVE)
         if (!nexusLoaderObject.empty()) link.push_back("-ldl");
@@ -921,6 +946,22 @@ int main(int argc, char** argv) {
             }
         }
 #endif
+
+        if (!stdShared.empty()) {
+            fs::path destination = exePath;
+            destination.replace_filename(stdShared.filename());
+            std::error_code copyEc;
+            if (!fs::equivalent(stdShared, destination, copyEc)) {
+                copyEc.clear();
+                fs::copy_file(stdShared, destination, fs::copy_options::overwrite_existing, copyEc);
+                if (copyEc) {
+                    std::cerr << "[nzc] Error: cannot copy " << stdShared.filename().string() << " next to the program: "
+                              << copyEc.message() << "\n";
+                    return 1;
+                }
+                std::cout << "[nzc] Deployed " << destination.string() << "\n";
+            }
+        }
 
         std::error_code ec;
         if (emitObj) std::cout << "[nzc] Kept " << objFile.string() << "\n";

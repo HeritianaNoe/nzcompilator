@@ -17,6 +17,7 @@ on:
   workflow_dispatch:
 
 env:
+  NEXUS_HEADLESS: "1"     # no runner can close a window
   LLVM_VERSION: "18.1.8"
   LLVM_MINGW_TAG: "20240619"   # llvm-mingw built on LLVM 18.1.8
 

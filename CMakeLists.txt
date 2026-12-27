@@ -98,11 +98,28 @@ if(NOT MSVC)
     # executable pages. Without this, macOS arm64 aborts with
     # "Cannot allocate executable pages" (hardened runtime / no MAP_JIT).
     target_compile_definitions(nz_runtime_gc PRIVATE
-        NZ_GC GC_THREADS GC_BUILTIN_ATOMIC GC_NOT_DLL DONT_USE_USER32_DLL _GNU_SOURCE
+        NZ_GC LARGE_CONFIG GC_THREADS GC_BUILTIN_ATOMIC GC_NOT_DLL DONT_USE_USER32_DLL _GNU_SOURCE
         NO_EXECUTE_PERMISSION)
     set_target_properties(nz_runtime_gc PROPERTIES OUTPUT_NAME nz_runtime POSITION_INDEPENDENT_CODE ON
                           ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/libs/release/static)
     add_dependencies(nzc nz_runtime_gc)
+
+    # NZStd: the same runtime + collector as a shared library next to nzc. NZ programs link to it,
+    # so their executable only holds the program itself.
+    find_package(Threads REQUIRED)
+    add_library(nz_std SHARED runtime/nz_runtime.c third_party/bdwgc/extra/gc.c)
+    target_include_directories(nz_std PRIVATE runtime third_party/bdwgc/include)
+    target_compile_definitions(nz_std PRIVATE
+        $<TARGET_PROPERTY:nz_runtime_gc,COMPILE_DEFINITIONS>)
+    target_link_libraries(nz_std PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    set_target_properties(nz_std PROPERTIES OUTPUT_NAME NZStd MACOSX_RPATH ON
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(WIN32)
+        target_link_libraries(nz_std PRIVATE ws2_32)
+        target_link_options(nz_std PRIVATE -Wl,--export-all-symbols)
+    endif()
+    add_dependencies(nzc nz_std)
 endif()
 
 # Tests
