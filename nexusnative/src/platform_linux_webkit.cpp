@@ -9,7 +9,7 @@ void* app_create(){ if(!gtk_init_check(nullptr,nullptr)) return nullptr; return 
 int app_run(void* p){ if(!p) return 1; gtk_main(); return static_cast<App*>(p)->exit_code; }
 void app_quit(void* p,int code){ if(p) static_cast<App*>(p)->exit_code=code; if(gtk_main_level()) gtk_main_quit(); }
 void app_destroy(void* p){ delete static_cast<App*>(p); }
-bool available() noexcept{return true;}
+bool available() noexcept{return gtk_init_check(nullptr,nullptr)!=FALSE;} // false without a display
 void* window_create(void* app,const WindowOptions& o,const char* html,const char* url){
  if(!app) return nullptr;
  auto* w=new Window; w->top=gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -21,7 +21,7 @@ void* window_create(void* app,const WindowOptions& o,const char* html,const char
  if(url&&*url) webkit_web_view_load_uri(w->view,url);
  else if(html&&*html) webkit_web_view_load_html(w->view,html,nullptr);
  else webkit_web_view_load_html(w->view,"<!doctype html><html><body></body></html>",nullptr);
- g_signal_connect(w->top,"destroy",G_CALLBACK(+[](GtkWidget*,gpointer){ if(gtk_main_level()) gtk_main_quit(); }),nullptr);
+ g_signal_connect(w->top,"destroy",G_CALLBACK(+[](GtkWidget*,gpointer data){ auto* closed=static_cast<Window*>(data); closed->top=nullptr; closed->view=nullptr; if(gtk_main_level()) gtk_main_quit(); }),w);
  return w;
 }
 void window_destroy(void* p){auto*w=static_cast<Window*>(p); if(!w)return; if(w->top)gtk_widget_destroy(w->top); delete w;}

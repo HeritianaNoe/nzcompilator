@@ -15,9 +15,13 @@ static void nz_load_nexusnative(void) {
     snprintf(path + n, MAX_PATH - n, "%s", "NexusNative.dll");
     nz_nexusnative_module = LoadLibraryA(path);
 }
-#  pragma section(".CRT$XCU", read)
+#  if defined(__GNUC__) || defined(__clang__)   /* llvm-mingw, the toolchain nzc drives */
+__attribute__((constructor)) static void nz_nexusnative_ctor(void) { nz_load_nexusnative(); }
+#  else
+#    pragma section(".CRT$XCU", read)
 static void __cdecl nz_nexusnative_ctor(void) { nz_load_nexusnative(); }
 __declspec(allocate(".CRT$XCU")) void (__cdecl *nz_nexusnative_ctor_ptr)(void) = nz_nexusnative_ctor;
+#  endif
 #elif defined(__APPLE__)
 #  include <dlfcn.h>
 #  include <mach-o/dyld.h>

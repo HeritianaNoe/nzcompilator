@@ -877,7 +877,14 @@ int main(int argc, char** argv) {
         // NexusNative is linked automatically when its shared runtime was built alongside nzc.
         link.insert(link.end(), nativeLinkInputs.begin(), nativeLinkInputs.end());
 #ifdef NZ_ENABLE_NEXUSNATIVE
-        if (!nexusNativeLinkLibrary.empty()) link.push_back(arg(nexusNativeLinkLibrary));
+        if (!nexusNativeLinkLibrary.empty()) {
+#  if defined(__linux__)
+            // Only programs that declare nexus_* externs should depend on the library (and on WebKitGTK).
+            link.insert(link.end(), {"-Wl,--as-needed", arg(nexusNativeLinkLibrary), "-Wl,--no-as-needed"});
+#  else
+            link.push_back(arg(nexusNativeLinkLibrary));
+#  endif
+        }
 #endif
 #if defined(__linux__)
         if (!nativeLinkInputs.empty()
