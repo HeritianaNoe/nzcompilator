@@ -342,6 +342,7 @@ struct FunctionDecl : Decl {
     StmtPtr body;                   // null for abstract / interface
     bool isStatic = false;
     bool isOverride = false;
+    bool isExtern = false;             // C ABI function imported from a native library
     AccessLevel access = AccessLevel::Public;      // methods default public (set by the parser)
 
     FunctionDecl(Token loc, Type ret, std::string n, std::vector<Param> p, StmtPtr b)

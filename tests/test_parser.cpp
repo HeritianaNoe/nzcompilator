@@ -269,6 +269,19 @@ for (int i = 0; i < 5; i = i + 1) {
         assert(hasClass);
         assert(hasMain);
 
+        // Native C ABI declarations preserve the foreign symbol and have no body.
+        {
+            Lexer ffiLx("extern int nexus_app_create_handle(); extern void nexus_window_show_handle(int window);");
+            Parser ffiP(ffiLx);
+            auto ffiUnit = ffiP.parseCompilationUnit("ffi.nz");
+            assert(ffiUnit && ffiUnit->declarations.size() == 2);
+            auto* createFn = static_cast<FunctionDecl*>(ffiUnit->declarations[0].get());
+            auto* showFn = static_cast<FunctionDecl*>(ffiUnit->declarations[1].get());
+            assert(createFn->isExtern && !createFn->body && createFn->name == "nexus_app_create_handle");
+            assert(showFn->isExtern && !showFn->body && showFn->name == "nexus_window_show_handle");
+            assert(showFn->params.size() == 1 && showFn->params[0].type.kind == TypeKind::Int);
+        }
+
         // Arrays: `[]` is the empty array literal; `{}` is rejected
         {
             Lexer okLx("int[] a; a = []; int[] b = [1, 2];");

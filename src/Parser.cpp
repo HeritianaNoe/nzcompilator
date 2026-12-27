@@ -340,6 +340,11 @@ DeclPtr Parser::parseDeclaration() {
         return parseEnum();
     }
 
+    // Native C ABI declaration: extern int native_function(int value);
+    // `extern` remains a contextual identifier so it does not change the existing keyword set.
+    bool isExtern = check(TokenType::Ident) && current_.lexeme == "extern";
+    if (isExtern) advance();
+
     // Function or variable at top level? For now treat as function / main
     bool isStatic = match(TokenType::KwStatic);
     if (match(TokenType::KwConst)) {
@@ -375,14 +380,25 @@ DeclPtr Parser::parseDeclaration() {
                                "exit code: exit(code))");
             auto typeParams = parseTypeParamList();
             auto params = parseParameterList();
-            StmtPtr body = parseBlock();
+            StmtPtr body;
+            if (isExtern) {
+                if (isStatic) error(nameTok, "Native extern functions cannot be static");
+                if (!typeParams.empty()) error(nameTok, "Native extern functions cannot be generic");
+                for (const auto& param : params)
+                    if (param.defaultValue) error(nameTok, "Native extern parameters cannot have default values");
+                consume(TokenType::Semicolon, "Expected ';' after native function declaration");
+            } else {
+                body = parseBlock();
+            }
 
             auto fn = std::make_unique<FunctionDecl>(nameTok, std::move(retType), nameTok.lexeme,
                                                      std::move(params), std::move(body));
             fn->typeParams = std::move(typeParams);
             fn->isStatic = isStatic;
+            fn->isExtern = isExtern;
             return fn;
         } else {
+            if (isExtern) error(nameTok, "'extern' can only declare a native function");
             // Global variable
             ExprPtr init = nullptr;
             if (match(TokenType::Assign)) init = parseExpr();
@@ -684,6 +700,7 @@ bool Parser::isTopLevelStatementStart() {
         case TokenType::Semicolon: case TokenType::Eof:
             return false;
         case TokenType::Ident:
+            if (current_.lexeme == "extern") return false; // native C ABI declaration
             // "var name = expr" is a statement (local/top-level inferred mutable binding)
             if (current_.lexeme == "var") return true;
             // optional "new Type(...)" is an expression statement

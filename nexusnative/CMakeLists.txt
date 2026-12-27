@@ -1,0 +1,81 @@
+cmake_minimum_required(VERSION 3.20)
+project(NexusNative LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+option(NEXUS_NATIVE_ENABLE_WEBVIEW "Enable OS-native WebView backend when its SDK is available" ON)
+set(NATIVE_PLATFORM_SOURCE src/platform_stub.cpp)
+set(NATIVE_PLATFORM_LIBS "")
+set(NATIVE_PLATFORM_INCLUDES "")
+if(NEXUS_NATIVE_ENABLE_WEBVIEW)
+  if(WIN32)
+    find_path(WEBVIEW2_INCLUDE_DIR WebView2.h HINTS "$ENV{WEBVIEW2_SDK_DIR}/build/native/include")
+    find_library(WEBVIEW2_LOADER_LIBRARY NAMES WebView2LoaderStatic WebView2Loader
+      HINTS "$ENV{WEBVIEW2_SDK_DIR}/build/native/x64" "$ENV{WEBVIEW2_SDK_DIR}/build/native/x86" "$ENV{WEBVIEW2_SDK_DIR}/build/native/arm64")
+    if(WEBVIEW2_INCLUDE_DIR AND WEBVIEW2_LOADER_LIBRARY)
+      set(NATIVE_PLATFORM_SOURCE src/platform_windows_webview2.cpp)
+      set(NATIVE_PLATFORM_LIBS ${WEBVIEW2_LOADER_LIBRARY} ole32 shlwapi)
+      set(NATIVE_PLATFORM_INCLUDES ${WEBVIEW2_INCLUDE_DIR})
+    else()
+      message(WARNING "WebView2 SDK not found: building NexusNative without a Windows WebView backend")
+    endif()
+  elseif(APPLE)
+    enable_language(OBJCXX)
+    set(NATIVE_PLATFORM_SOURCE src/platform_macos_wkwebview.mm)
+    set(NATIVE_PLATFORM_LIBS "-framework Cocoa" "-framework WebKit")
+  elseif(UNIX)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+      pkg_check_modules(WEBKIT2 QUIET IMPORTED_TARGET webkit2gtk-4.1)
+      if(WEBKIT2_FOUND)
+        set(NATIVE_PLATFORM_SOURCE src/platform_linux_webkit.cpp)
+        set(NATIVE_PLATFORM_LIBS PkgConfig::WEBKIT2)
+      else()
+        message(WARNING "WebKitGTK 4.1 not found: building NexusNative without a Linux WebView backend")
+      endif()
+    endif()
+  endif()
+endif()
+
+add_library(nexusnative SHARED
+  src/nexusnative.cpp
+  src/nz_compat.cpp
+  ${NATIVE_PLATFORM_SOURCE}
+)
+target_include_directories(nexusnative PUBLIC include PRIVATE src ${NATIVE_PLATFORM_INCLUDES})
+target_link_libraries(nexusnative PRIVATE ${NATIVE_PLATFORM_LIBS})
+target_compile_definitions(nexusnative PRIVATE NEXUS_NATIVE=1 NEXUS_NATIVE_BUILD=1)
+set_target_properties(nexusnative PROPERTIES
+  OUTPUT_NAME NexusNative
+  WINDOWS_EXPORT_ALL_SYMBOLS ON
+  CXX_VISIBILITY_PRESET hidden
+  VISIBILITY_INLINES_HIDDEN YES
+)
+
+if(MSVC)
+  target_compile_options(nexusnative PRIVATE /W4 /permissive- /EHsc)
+else()
+  target_compile_options(nexusnative PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS nexusnative
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(nexusnative_core_test tests/core_test.cpp)
+  target_link_libraries(nexusnative_core_test PRIVATE nexusnative)
+  if(MSVC)
+    target_compile_options(nexusnative_core_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(nexusnative_core_test PRIVATE -UNDEBUG)
+  endif()
+  add_test(NAME nexusnative_core_test COMMAND nexusnative_core_test)
+endif()

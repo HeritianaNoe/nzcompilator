@@ -1,0 +1,76 @@
+#include "nexus/nexusnative.hpp"
+#include "platform_backend.hpp"
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <new>
+
+struct NexusApp { nexus::Application app; };
+struct NexusWindow { NexusApp* app{}; std::string title, html, url; int width{800},height{600}; void* native{}; };
+extern "C" {
+NexusApp* nexus_app_create(void){try{return new NexusApp;}catch(...){return nullptr;}}
+void nexus_app_destroy(NexusApp* a){delete a;}
+int nexus_app_run(NexusApp* a){return a?a->app.run():1;}
+void nexus_app_quit(NexusApp* a,int c){if(a)a->app.quit(c);}
+NexusWindow* nexus_window_create(NexusApp* a,const NexusWindowOptions* o){
+ if (!a || !o) return nullptr;
+ auto* w = new(std::nothrow) NexusWindow;
+ if (!w) return nullptr;
+ w->app = a;
+ w->title = o->title ? o->title : "NZ";
+ w->width = o->width > 0 ? o->width : 800;
+ w->height = o->height > 0 ? o->height : 600;
+ if (o->html) w->html = o->html;
+ if (o->url) w->url = o->url;
+ nexus::WindowOptions opts; opts.title=w->title; opts.width=w->width; opts.height=w->height;
+ opts.resizable=o->resizable!=0; opts.decorated=o->decorated!=0; opts.fullscreen=o->fullscreen!=0;
+ w->native=nexus::platform::window_create(a->app.native_handle(),opts,o->html,o->url);
+ if (!w->native) { delete w; return nullptr; }
+ return w;
+}
+void nexus_window_destroy(NexusWindow*w){if(w){nexus::platform::window_destroy(w->native);delete w;}}
+void nexus_window_show(NexusWindow*w){if(w)nexus::platform::window_show(w->native);}
+void nexus_window_hide(NexusWindow*w){if(w)nexus::platform::window_hide(w->native);}
+void nexus_window_set_title(NexusWindow*w,const char*t){if(w&&t){w->title=t;nexus::platform::window_set_title(w->native,t);}}
+void nexus_window_set_size(NexusWindow*w,int x,int y){if(w){w->width=x;w->height=y;nexus::platform::window_set_size(w->native,x,y);}}
+void nexus_window_eval(NexusWindow*w,const char*js){if(w)nexus::platform::window_eval(w->native,js);}
+int nexus_webview_available(void){return nexus::platform::available()?1:0;}
+const char* nexus_platform_name(void){
+#if defined(_WIN32)
+ return "windows";
+#elif defined(__APPLE__)
+ return "macos";
+#elif defined(__linux__)
+ return "linux";
+#else
+ return "unknown";
+#endif
+}
+}
+
+// Stable integer-handle entry points: safe to declare directly from NZ as `int`.
+#include <cstdint>
+#include <limits>
+static int64_t to_handle(void* p) { return static_cast<int64_t>(reinterpret_cast<intptr_t>(p)); }
+static void* from_handle(int64_t h) { return reinterpret_cast<void*>(static_cast<intptr_t>(h)); }
+extern "C" {
+int64_t nexus_app_create_handle(void) {
+    NexusApp* app = nexus_app_create();
+    if (!app) return 0;
+    if (!app->app.available()) { nexus_app_destroy(app); return 0; }
+    return to_handle(app);
+}
+void nexus_app_destroy_handle(int64_t h) { nexus_app_destroy(static_cast<NexusApp*>(from_handle(h))); }
+int64_t nexus_app_run_handle(int64_t h) { return nexus_app_run(static_cast<NexusApp*>(from_handle(h))); }
+void nexus_app_quit_handle(int64_t h, int64_t c) { nexus_app_quit(static_cast<NexusApp*>(from_handle(h)), static_cast<int>(c)); }
+int64_t nexus_window_create_handle(int64_t a, const char* title, int64_t width, int64_t height,
+                                   const char* html, const char* url) {
+    NexusWindowOptions o{}; o.title=title; o.width=static_cast<int>(width); o.height=static_cast<int>(height);
+    o.resizable=1; o.decorated=1; o.html=html; o.url=url;
+    return to_handle(nexus_window_create(static_cast<NexusApp*>(from_handle(a)), &o));
+}
+void nexus_window_destroy_handle(int64_t h) { nexus_window_destroy(static_cast<NexusWindow*>(from_handle(h))); }
+void nexus_window_show_handle(int64_t h) { nexus_window_show(static_cast<NexusWindow*>(from_handle(h))); }
+void nexus_window_hide_handle(int64_t h) { nexus_window_hide(static_cast<NexusWindow*>(from_handle(h))); }
+void nexus_window_eval_handle(int64_t h, const char* js) { nexus_window_eval(static_cast<NexusWindow*>(from_handle(h)), js); }
+}

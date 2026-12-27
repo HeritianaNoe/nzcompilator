@@ -1,0 +1,42 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wrl.h>
+#include <WebView2.h>
+#include "platform_backend.hpp"
+#include <string>
+#include <cstring>
+using Microsoft::WRL::ComPtr;
+namespace nexus::platform {
+struct App { int exit_code{0}; bool com_initialized{false}; };
+struct Window { HWND hwnd{}; ComPtr<ICoreWebView2Controller> controller; ComPtr<ICoreWebView2> webview; };
+static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l){
+ if(m==WM_SIZE){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p&&p->controller){RECT r{};GetClientRect(h,&r);p->controller->put_Bounds(r);}return 0;}
+ if(m==WM_DESTROY){PostQuitMessage(0);return 0;} return DefWindowProcW(h,m,w,l);
+}
+void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NexusNativeWindow"; RegisterClassW(&wc); return app; }
+int app_run(void*p){ MSG m{}; while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);} return p?static_cast<App*>(p)->exit_code:1; }
+void app_quit(void*p,int c){if(p)static_cast<App*>(p)->exit_code=c;PostQuitMessage(c);}
+void app_destroy(void*p){auto*a=static_cast<App*>(p);if(a&&a->com_initialized)CoUninitialize();delete a;}
+bool available() noexcept{LPWSTR version=nullptr;HRESULT hr=GetAvailableCoreWebView2BrowserVersionString(nullptr,&version);if(version)CoTaskMemFree(version);return SUCCEEDED(hr);}
+void* window_create(void* app,const WindowOptions&o,const char*html,const char*url){if(!app)return nullptr;auto*w=new Window;
+ w->hwnd=CreateWindowExW(0,L"NexusNativeWindow",std::wstring(o.title.begin(),o.title.end()).c_str(),WS_OVERLAPPEDWINDOW,
+ CW_USEDEFAULT,CW_USEDEFAULT,o.width,o.height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr); if(!w->hwnd){delete w;return nullptr;} SetWindowLongPtrW(w->hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(w));
+ auto* raw=w; CreateCoreWebView2EnvironmentWithOptions(nullptr,nullptr,nullptr,
+  Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([raw,htmlS=std::string(html?html:""),urlS=std::string(url?url:"")](HRESULT hr,ICoreWebView2Environment* env)->HRESULT{
+   if(FAILED(hr)||!env)return hr;
+   return env->CreateCoreWebView2Controller(raw->hwnd,Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([raw,htmlS,urlS](HRESULT ch,ICoreWebView2Controller*c)->HRESULT{
+    if(FAILED(ch)||!c)return ch; raw->controller=c; raw->controller->get_CoreWebView2(&raw->webview);
+    RECT r{};GetClientRect(raw->hwnd,&r);raw->controller->put_Bounds(r);
+    if(!urlS.empty())raw->webview->Navigate(std::wstring(urlS.begin(),urlS.end()).c_str());
+    else {std::wstring wide(htmlS.begin(),htmlS.end());raw->webview->NavigateToString(wide.c_str());}
+    ShowWindow(raw->hwnd,SW_SHOW);return S_OK;
+   }).Get());
+  }).Get()); return w;
+}
+void window_destroy(void*p){auto*w=static_cast<Window*>(p);if(!w)return;if(w->hwnd)DestroyWindow(w->hwnd);delete w;}
+void window_show(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_SHOW);}
+void window_hide(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_HIDE);}
+void window_set_title(void*p,const char*t){auto*w=static_cast<Window*>(p);if(w&&w->hwnd&&t)SetWindowTextA(w->hwnd,t);}
+void window_set_size(void*p,int x,int y){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)SetWindowPos(w->hwnd,nullptr,0,0,x,y,SWP_NOMOVE|SWP_NOZORDER);}
+void window_eval(void*p,const char*js){auto*w=static_cast<Window*>(p);if(w&&w->webview&&js)w->webview->ExecuteScript(std::wstring(js,js+strlen(js)).c_str(),nullptr);}
+}

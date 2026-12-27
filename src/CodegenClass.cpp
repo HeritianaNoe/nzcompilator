@@ -279,12 +279,20 @@ bool Codegen::generate(CompilationUnit& unit) {
             std::vector<llvm::Type*> tys;
             for (auto& p : fn->params) tys.push_back(toLLVMType(p.type));
             auto* fty = llvm::FunctionType::get(toLLVMType(fn->returnType), tys, false);
-            std::string mangled = (fns.size() == 1) ? name : mangleFunction(name, fn->params);
-            // Whole-program compilation: NZ free functions are never part of a C ABI.
-            // Internal linkage + "nz_fn_" prefix so a user-level `exit`, `qsort`, `write`...
-            // can never interpose a libc/runtime symbol (cf. exit -> nz_exit -> exit recursion).
-            functions_[mangled] = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
-                                                      "nz_fn_" + mangled, *module_);
+            std::string mangled = (fns.size() == 1 || fn->isExtern) ? name : mangleFunction(name, fn->params);
+            // `extern` declarations preserve the exact C symbol and external linkage.
+            // Ordinary NZ functions remain internal and prefixed to avoid libc interposition.
+            if (fn->isExtern) {
+                if (module_->getFunction(name)) {
+                    std::cerr << "Duplicate native extern symbol declaration: " << name << "\n";
+                    failed_ = true;
+                    continue;
+                }
+                functions_[mangled] = llvm::Function::Create(fty, llvm::Function::ExternalLinkage, name, *module_);
+            } else {
+                functions_[mangled] = llvm::Function::Create(fty, llvm::Function::InternalLinkage,
+                                                          "nz_fn_" + mangled, *module_);
+            }
         }
     }
 

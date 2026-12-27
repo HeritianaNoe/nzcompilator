@@ -313,6 +313,7 @@ static void usage(const char* argv0) {
               << "  --emit-ir     Write LLVM IR to <n>.ll\n"
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
+              << "  --link <file> Link an additional native object or library into the NZ executable\n"
               << "  -run          Compile and run immediately (legacy; prefer: nzc run ...)\n"
               << "  --check       Only check the program (syntax + semantic), do not build\n"
               << "  --max-errors=N      Stop after N errors (default 1, 0 = no limit)\n"
@@ -511,6 +512,7 @@ int main(int argc, char** argv) {
     std::string outputName;
     std::string targetTriple;
     if (const char* t = std::getenv("NZ_TARGET")) targetTriple = t;
+    std::vector<std::string> nativeLinkInputs;
     bool emitObj = false;
     bool emitIr = false;
     bool runAfter = false;
@@ -547,6 +549,8 @@ int main(int argc, char** argv) {
             outputName = argv[++i];
         } else if (arg == "--target" && i + 1 < argc) {
             targetTriple = argv[++i];
+        } else if (arg == "--link" && i + 1 < argc) {
+            nativeLinkInputs.emplace_back(argv[++i]);
         } else if (arg == "--emit-ir") {
             emitIr = true;
         } else if (arg == "--emit-obj") {
@@ -640,6 +644,44 @@ int main(int argc, char** argv) {
     if (outputName.empty()) outputName = winTarget ? "a.exe" : "a.out";
     fs::path exePath(outputName);
     if (winTarget && exePath.extension() != ".exe") exePath += ".exe";
+
+#ifdef NZ_ENABLE_NEXUSNATIVE
+    fs::path nexusNativeLibrary;
+    fs::path nexusNativeLinkLibrary;
+    {
+        std::vector<fs::path> candidates;
+#  if defined(_WIN32)
+        const char* libraryName = "NexusNative.dll";
+#  elif defined(__APPLE__)
+        const char* libraryName = "libNexusNative.dylib";
+#  else
+        const char* libraryName = "libNexusNative.so";
+#  endif
+#  ifdef NZ_NEXUSNATIVE_LIBRARY_DIR
+        candidates.emplace_back(fs::u8path(NZ_NEXUSNATIVE_LIBRARY_DIR) / libraryName);
+#  endif
+        candidates.emplace_back(binDir / libraryName);
+        candidates.emplace_back(binDir / "nexusnative" / libraryName);
+        std::error_code libraryEc;
+        for (const auto& candidate : candidates) {
+            if (fs::is_regular_file(candidate, libraryEc)) {
+                nexusNativeLibrary = fs::weakly_canonical(candidate, libraryEc);
+                break;
+            }
+        }
+        if (nexusNativeLibrary.empty()) {
+            std::cerr << "[nzc] Warning: NexusNative shared library was not found; GUI runtime will not be deployed.\n";
+        } else {
+#  if defined(_WIN32)
+            // The linker consumes the import library; the DLL itself is copied beside the app below.
+            fs::path importCandidate = nexusNativeLibrary.parent_path() / "NexusNative.lib";
+            if (fs::is_regular_file(importCandidate, libraryEc)) nexusNativeLinkLibrary = importCandidate;
+#  else
+            nexusNativeLinkLibrary = nexusNativeLibrary;
+#  endif
+        }
+    }
+#endif
 
     // Base name for intermediate files (strip a known extension only)
     fs::path basePath(outputName);
@@ -796,6 +838,28 @@ int main(int argc, char** argv) {
             if (!noGc) extraObjects = arg(gcObj);
         }
 
+#ifdef NZ_ENABLE_NEXUSNATIVE
+        fs::path nexusLoaderObject;
+        if (!nexusNativeLibrary.empty()) {
+            fs::path loaderSource;
+            for (const auto& candidate : {binDir / "runtime" / "nz_nexusnative_loader.c",
+                                          binDir / ".." / "runtime" / "nz_nexusnative_loader.c",
+                                          fs::path("runtime") / "nz_nexusnative_loader.c"}) {
+                std::error_code sourceEc;
+                if (fs::is_regular_file(candidate, sourceEc)) { loaderSource = candidate; break; }
+            }
+            if (loaderSource.empty()) {
+                std::cerr << "[nzc] Error: runtime/nz_nexusnative_loader.c not found.\n";
+                return 1;
+            }
+            nexusLoaderObject = tmp.path / "nz_nexusnative_loader.o";
+            if (runCmd(clangCmd({"-O2", "-c", arg(loaderSource), "-o", arg(nexusLoaderObject)})) != 0) {
+                std::cerr << "[nzc] Failed to compile NexusNative loader.\n";
+                return 1;
+            }
+        }
+#endif
+
         std::cout << "[nzc] Compiling IR to object...\n";
         if (runCmd(clangCmd({"-O2", "-Wno-override-module", "-c", arg(irFile), "-o", arg(objFile)})) != 0) {
             std::cerr << "Failed to compile IR\n";
@@ -806,11 +870,50 @@ int main(int argc, char** argv) {
         // Windows needs Winsock (ws2_32) for nz.io HttpServer / sockets.
         std::vector<std::string> link = clangCmd({arg(objFile), arg(runtime)});
         if (!extraObjects.empty()) link.push_back(extraObjects);
+#ifdef NZ_ENABLE_NEXUSNATIVE
+        if (!nexusLoaderObject.empty()) link.push_back(arg(nexusLoaderObject));
+#endif
+        // Native libraries are passed as individual argv entries (never through a shell).
+        // NexusNative is linked automatically when its shared runtime was built alongside nzc.
+        link.insert(link.end(), nativeLinkInputs.begin(), nativeLinkInputs.end());
+#ifdef NZ_ENABLE_NEXUSNATIVE
+        if (!nexusNativeLinkLibrary.empty()) link.push_back(arg(nexusNativeLinkLibrary));
+#endif
+#if defined(__linux__)
+        if (!nativeLinkInputs.empty()
+#ifdef NZ_ENABLE_NEXUSNATIVE
+            || !nexusNativeLinkLibrary.empty()
+#endif
+        ) link.push_back("-Wl,-rpath,$ORIGIN");
+#elif defined(__APPLE__)
+        if (!nativeLinkInputs.empty()
+#ifdef NZ_ENABLE_NEXUSNATIVE
+            || !nexusNativeLinkLibrary.empty()
+#endif
+        ) link.push_back("-Wl,-rpath,@loader_path");
+#endif
         link.insert(link.end(), {"-o", arg(exePath), winTarget ? "-lws2_32" : "-pthread"});
+#if defined(__linux__) && defined(NZ_ENABLE_NEXUSNATIVE)
+        if (!nexusLoaderObject.empty()) link.push_back("-ldl");
+#endif
         if (runCmd(link) != 0) {
             std::cerr << "Link failed\n";
             return 1;
         }
+#ifdef NZ_ENABLE_NEXUSNATIVE
+        if (!nexusNativeLibrary.empty()) {
+            std::error_code copyEc;
+            fs::path destination = exePath;
+            destination.replace_filename(nexusNativeLibrary.filename());
+            fs::copy_file(nexusNativeLibrary, destination, fs::copy_options::overwrite_existing, copyEc);
+            if (copyEc) {
+                std::cerr << "[nzc] Warning: could not copy NexusNative runtime to "
+                          << destination.string() << ": " << copyEc.message() << "\n";
+            } else {
+                std::cout << "[nzc] Deployed " << destination.string() << "\n";
+            }
+        }
+#endif
 
         std::error_code ec;
         if (emitObj) std::cout << "[nzc] Kept " << objFile.string() << "\n";
