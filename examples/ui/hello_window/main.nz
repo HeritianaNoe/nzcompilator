@@ -1,13 +1,6 @@
 /**
- * Minimal NZ UI example — opens a native window with HTML/CSS/JS.
- *
- * Build (once WebView backends are linked):
- *   nzc build . --target=linux
- *   nzc build . --target=windows
- *   nzc build . --target=macos-universal
- *
- * Until the full platform hosts are complete, this program demonstrates
- * the intended API surface.
+ * Minimal NZ UI example: a window with HTML / CSS / JavaScript.
+ *   nzc run examples/ui/hello_window
  */
 import nz.ui;
 import nz.system;
@@ -15,22 +8,15 @@ import nz.system;
 string html = Shell.basic("Hello NZ UI",
     "<h1 id=\"title\">Hello from NZ</h1>"
   + "<p id=\"status\">Native window</p>"
-  + "<button id=\"btn\" class=\"nz-btn\">Click</button>");
-
-void onReady(Window w) {
-    write("Window ready");
-    w.eval("document.getElementById('status').textContent = 'Ready from NZ';");
-}
+  + "<button class=\"nz-btn\" onclick=\"document.getElementById('status').textContent = 'Clicked'\">Click</button>");
 
 Window win = Window.create("NZ UI Demo", 640, 480);
 win.setHtml(html);
-
 win.show();
-onReady(win);
+win.eval("document.getElementById('status').textContent = 'Ready from NZ';");
 
 if (!UI.webviewAvailable()) {
-    write("WebView not available on this build — UI is a stub.");
-    write("Link with NZ_UI_HAS_WEBVIEW and a platform host to enable real windows.");
+    write("No browser found: install Edge or Chrome, or set NZ_UI_BROWSER.");
     exit(0);
 }
 

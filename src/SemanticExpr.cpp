@@ -268,6 +268,32 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             break;
         }
         case ExprKind::Call: {
+            {   // `array.tolist()` becomes __nzToList(array), a generic function of nz.collections
+                auto* call = static_cast<CallExpr*>(expr);
+                if (call->callee->kind == ExprKind::Member) {
+                    auto* mem = static_cast<MemberExpr*>(call->callee.get());
+                    if (mem->member == "tolist" &&
+                        typeOf(mem->object.get()).kind == TypeKind::Array) {
+                        if (!call->args.empty())
+                            error(call->location, mem->member + "() takes no argument");
+                        else {
+                            const Type at = typeOf(mem->object.get());
+                            Symbol* list = symbols_.resolveType("List");
+                            if (!list) {
+                                error(call->location, mem->member + "() returns a List<T>: add 'import nz.collections;'");
+                            } else if (at.element && at.element->kind != TypeKind::Unknown) {
+                                auto ctor = std::make_unique<ConstructExpr>(call->location, "List", std::vector<ExprPtr>{});
+                                ctor->typeArgs = {*at.element};
+                                call->args.push_back(std::move(mem->object));
+                                call->callee = std::make_unique<MemberExpr>(call->location, std::move(ctor), "__fill");
+                            } else {
+                                error(call->location, mem->member + "(): the element type of this array is unknown");
+                            }
+                        }
+                    }
+                }
+            }
+
             auto* c = static_cast<CallExpr*>(expr);
             bool calleeDone = false;
             if (c->callee->kind == ExprKind::Ident) {
@@ -383,6 +409,26 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                                       typeToString(*at.element) + ", got " + typeToString(it));
                             }
                         }
+                    } else if (f == "insert") {
+                        if (n != 2) error(c->location, arrName + ".insert() takes two arguments: insert(index, value)");
+                        else {
+                            Type it = typeOf(c->args[0].get());
+                            if (it.kind != TypeKind::Int && it.kind != TypeKind::Unknown)
+                                error(c->args[0]->location, arrName + ".insert() needs an int index, got " + typeToString(it));
+                            Type vt = typeOf(c->args[1].get());
+                            if (at.element && vt.kind != TypeKind::Unknown && at.element->kind != TypeKind::Unknown &&
+                                !isAssignable(*at.element, vt))
+                                error(c->args[1]->location, "Cannot insert " + typeToString(vt) + " into " + arrName +
+                                      ": the elements are " + typeToString(*at.element) + mismatchHint(*at.element, vt));
+                        }
+                    } else if (f == "reverse" || f == "sort" || f == "max" || f == "min" || f == "sum") {
+                        if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
+                        const TypeKind k = at.element ? at.element->kind : TypeKind::Unknown;
+                        const bool number = k == TypeKind::Int || k == TypeKind::Double || k == TypeKind::Unknown;
+                        if ((f == "max" || f == "min" || f == "sum") && !number)
+                            error(c->location, f + "() needs an int[] or a double[], got " + arrName);
+                        if (f == "sort" && !number && k != TypeKind::String && k != TypeKind::Bool)
+                            error(c->location, "sort() needs an array of int, double, string or bool, got " + arrName);
                     } else if (f == "length" || f == "isEmpty") {
                         if (n != 0) error(c->location, arrName + "." + f + "() takes no argument");
                     }
@@ -466,7 +512,8 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 Type at = typeOf(m->object.get());
                 if (at.kind == TypeKind::Array) {
                     // length is a method (length()), not a property
-                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt"};
+                    static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt",
+                        "insert", "reverse", "sort", "max", "min", "sum", "tolist"};
                     if (m->member == "push") {
                         error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
                     } else if (m->member == "pop") {
@@ -475,7 +522,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         // already reported above
                     } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length(), isEmpty, add, append, remove, removeAt)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length(), isEmpty, add, append, insert, remove, removeAt, reverse, sort, max, min, sum, tolist)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
@@ -622,6 +669,10 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
         case ExprKind::ArrayLiteral: {
             auto* a = static_cast<ArrayLiteralExpr*>(expr);
             for (auto& e : a->elements) analyzeExpr(e.get());
+            for (auto& e : a->elements)        // nested arrays are written as literals: [[1, 2], [3]]
+                if (e->kind != ExprKind::ArrayLiteral && typeOf(e.get()).kind == TypeKind::Array)
+                    error(e->location, "An array variable cannot be an element of an array literal: "
+                                       "write the values, or use add()");
             Type first;
             for (size_t k = 0; k < a->elements.size(); ++k) {
                 Type et = typeOf(a->elements[k].get());
@@ -806,6 +857,10 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
                     if (m->member == "length") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+                    if (m->member == "insert" || m->member == "reverse" || m->member == "sort")
+                        return makeBuiltin(TypeKind::Void);
+                    if ((m->member == "max" || m->member == "min" || m->member == "sum") && ot.element)
+                        return *ot.element;
                     return makeBuiltin(TypeKind::Unknown);
                 }
                 if (ot.name == "Future" && ot.kind == TypeKind::Generic && !ot.typeArgs.empty()) {   // nz.system Future<T>

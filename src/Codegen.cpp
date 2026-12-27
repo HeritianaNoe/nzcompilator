@@ -103,6 +103,16 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_str_from_double", llvm::FunctionType::get(i8p, {doubleTy()}, false));
     declare("nz_str_from_bool", llvm::FunctionType::get(i8p, {boolTy()}, false));
     declare("nz_str_dup", llvm::FunctionType::get(i8p, {i8p}, false));
+    for (const char* n : {"nz_int_array_insert", "nz_wide_array_insert"})
+        declare(n, llvm::FunctionType::get(voidT, {ptrTy(), nzInt, nzInt}, false));
+    declare("nz_str_array_insert", llvm::FunctionType::get(voidT, {ptrTy(), nzInt, i8p}, false));
+    for (const char* n : {"nz_int_array_reverse", "nz_str_array_reverse", "nz_int_array_sort",
+                          "nz_double_array_sort", "nz_str_array_sort"})
+        declare(n, llvm::FunctionType::get(voidT, {ptrTy()}, false));
+    for (const char* n : {"nz_int_array_max", "nz_int_array_min", "nz_int_array_sum"})
+        declare(n, llvm::FunctionType::get(nzInt, {ptrTy()}, false));
+    for (const char* n : {"nz_double_array_max", "nz_double_array_min", "nz_double_array_sum"})
+        declare(n, llvm::FunctionType::get(doubleTy(), {ptrTy()}, false));
     declare("nz_str_array_new", llvm::FunctionType::get(ptrTy(), {}, false));
     declare("nz_str_array_push", llvm::FunctionType::get(voidT, {ptrTy(), i8p}, false));
     declare("nz_str_array_remove", llvm::FunctionType::get(voidT, {ptrTy(), nzInt}, false));

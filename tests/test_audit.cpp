@@ -85,7 +85,7 @@ int main() {
     expect(errorsMatching("string s = null; write(s == null);", "") == 0, "E10 string can still be null");
     expect(errorsMatching("int f() { static int n; n = n + 1; return n; } write(f());", "") == 0, "E11 static local variable");
     expect(errorsMatching("int[][] g = [[1]]; g.add(5);", "Cannot add") == 1, "E3 push(int) on int[][] rejected");
-    expect(errorsMatching("int[] a = [1]; a.insert(1);", "no member") == 1, "E4 unknown array method rejected");
+    expect(errorsMatching("int[] a = [1]; a.shuffle();", "no member") == 1, "E4 unknown array method rejected");
     expect(errorsMatching("int[][] g = [[1]]; for (int[] r : g) { for (int v : r) { write(v); } }", "") == 0, "E5 nested for-each");
     expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E6 int rows in string[][] rejected");
 

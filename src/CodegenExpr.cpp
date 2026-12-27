@@ -89,11 +89,17 @@ Type Codegen::typeOf(Expr* e) {
                         return sig->returnType;
                     }
                 }
+                if (ot.kind == TypeKind::Array && ot.element &&
+                    (m->member == "max" || m->member == "min" || m->member == "sum"))
+                    return *ot.element;
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
                 if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
                     m->member == "getMessage" || m->member == "getName" ||
-                    (ot.kind == TypeKind::String && (m->member == "left" || m->member == "right" || m->member == "reverse")) ||
+                    (ot.kind == TypeKind::String && (m->member == "left" || m->member == "right" || m->member == "reverse" ||
+                                                    m->member == "replace" || m->member == "replaceAll" ||
+                                                    m->member == "padLeft" || m->member == "padRight" ||
+                                                    m->member == "repeat")) ||
                     m->member == "toString")
                     return Type(TypeKind::String);
                 if (ot.kind == TypeKind::String) {
@@ -918,8 +924,11 @@ llvm::Value* Codegen::emitStaticCall(MethodInfo* mi, CallExpr* c) {
     if (!fn || !decl) return nullptr;
     std::vector<llvm::Value*> args;
     auto& ps = decl->params;
-    for (size_t i = 0; i < c->args.size() && i < ps.size(); ++i) {
-        llvm::Value* v = genExpr(c->args[i].get());
+    for (size_t i = 0; i < ps.size(); ++i) {
+        // a missing trailing argument takes the declared default value
+        Expr* source = i < c->args.size() ? c->args[i].get() : ps[i].defaultValue.get();
+        if (!source) return nullptr;
+        llvm::Value* v = genExpr(source);
         if (!v) return nullptr;
         args.push_back(coerceValue(v, toLLVMType(ps[i].type)));
     }
@@ -1374,6 +1383,32 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             else
                 val = genExpr(c->args[0].get());
             if (val) return arrayPush(obj, val, elem);
+        }
+        if (ot.kind == TypeKind::Array && obj) {
+            const int k = elemKindOf(elem);
+            const bool isDouble = elem.kind == TypeKind::Double;
+            if (method == "insert" && c->args.size() == 2) {
+                llvm::Value* idx = coerceValue(genExpr(c->args[0].get()), intTy());
+                llvm::Value* val;
+                if (c->args[1]->kind == ExprKind::ArrayLiteral && elem.kind == TypeKind::Array && elem.element)
+                    val = genArrayLiteral(static_cast<ArrayLiteralExpr*>(c->args[1].get()),
+                                          elemKindOf(*elem.element), elem.element.get());
+                else
+                    val = genExpr(c->args[1].get());
+                if (!val) return nullptr;
+                if (k == 1) return rt("nz_str_array_insert", {obj, idx, coerceValue(val, i8PtrTy())});
+                if (k == 2)
+                    return rt("nz_wide_array_insert", {obj, idx, toWide(isDouble ? coerceValue(val, doubleTy()) : val)});
+                llvm::Type* want = elem.kind == TypeKind::Bool ? llvm::Type::getInt8Ty(*context_) : intTy();
+                return rt("nz_int_array_insert", {obj, idx, coerceValue(coerceValue(val, want), intTy())});
+            }
+            if (method == "reverse") return rt(k == 1 ? "nz_str_array_reverse" : "nz_int_array_reverse", {obj});
+            if (method == "sort")
+                return rt(k == 1 ? "nz_str_array_sort" : isDouble ? "nz_double_array_sort" : "nz_int_array_sort", {obj});
+            if (method == "max" || method == "min" || method == "sum") {
+                const std::string fn = std::string(isDouble ? "nz_double_array_" : "nz_int_array_") + method;
+                return callRuntime(module_->getFunction(fn), {obj}, method.c_str());
+            }
         }
         if ((method == "removeAt" || method == "remove") && c->args.size() == 1 && obj) {
             llvm::Value* arg = genExpr(c->args[0].get());

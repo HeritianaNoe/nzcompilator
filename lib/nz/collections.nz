@@ -17,6 +17,12 @@ class List<T> {
     }
 
 
+    // Used by the compiler for `array.tolist()`: copies the items and returns the list itself.
+    List<T> __fill(T[] items) {
+        this.addArray(items);
+        return this;
+    }
+
     int size() { return this.data.length(); }
     bool isEmpty() { return this.data.length() == 0; }
 

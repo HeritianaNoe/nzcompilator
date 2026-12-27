@@ -68,6 +68,22 @@ void        nz_str_array_remove_value(NzStrArray* a, const char* value);
 int64_t     nz_str_array_length(NzStrArray* a);
 bool        nz_str_array_is_empty(NzStrArray* a);
 
+/* insert / reverse / sort / max / min / sum on arrays ("wide" = double, objects, nested arrays). */
+void    nz_int_array_insert(NzIntArray* a, int64_t index, int64_t value);
+void    nz_str_array_insert(NzStrArray* a, int64_t index, const char* value);
+void    nz_wide_array_insert(void* a, int64_t index, int64_t bits);
+void    nz_int_array_reverse(void* a);   /* int, bool and wide arrays */
+void    nz_str_array_reverse(NzStrArray* a);
+void    nz_int_array_sort(NzIntArray* a);
+void    nz_double_array_sort(void* a);
+void    nz_str_array_sort(NzStrArray* a);
+int64_t nz_int_array_max(NzIntArray* a);
+int64_t nz_int_array_min(NzIntArray* a);
+int64_t nz_int_array_sum(NzIntArray* a);
+double  nz_double_array_max(void* a);
+double  nz_double_array_min(void* a);
+double  nz_double_array_sum(void* a);
+
 char* nz_str_concat(const char* a, const char* b);
 /* "[10, 25, 30]": desc describes one element (i b s d e, "o<slot>;" toString, "[..." nested, x). */
 char* nz_array_to_string(void* arr, const char* desc);

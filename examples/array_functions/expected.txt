@@ -1,0 +1,10 @@
+[paoma, paiso, akondro, manga]
+[manga, akondro, paiso, paoma]
+[akondro, manga, paiso, paoma]
+list=5 array=4 farany=voasary
+max=3 min=1 sum=6
+max=3 min=1.5 sum=6.5
+[1, 2, 3]
+[0, 1, 2, 3, 4]
+[9.5, 7, 2.5, -1]
+0

@@ -1,78 +1,139 @@
 /**
- * NZ UI package — high-level bindings over the C bridge.
+ * NZ UI package: a real window that shows HTML / CSS / JS.
  *
- * Usage:
- *   import nz.ui;
+ * The window is an "app mode" window (no tabs, no address bar) of a browser already
+ * installed on the machine: Microsoft Edge (always present on Windows 10/11), Chrome
+ * or Chromium. Set NZ_UI_BROWSER=<path> to choose another Chromium-based browser.
+ *
  *   Window w = Window.create("Title", 800, 600);
- *   w.setHtml(UI.asset("index.html"));
+ *   w.setHtml(Shell.basic("Title", "<h1>Hello</h1>"));
  *   w.show();
- *   UI.run();
+ *   w.eval("...");     // JavaScript run when the page is loaded; call it before UI.run()
+ *   UI.run();          // opens the window and waits until it is closed
  *
- * The actual FFI / extern declarations will be filled by the runtime
- * when NZ_UI_HAS_WEBVIEW is enabled. For now this is the public API
- * surface that examples and applications should use.
+ * Limits: one window per program, and no calls from JavaScript back to NZ yet.
  */
 
 package nz.ui;
 
-// ---------- Opaque / handle types (backed by C pointers) ----------
-class Window {
-    // Internal handle; do not touch from NZ code
-    int _handle;
+import nz.io;
+import nz.system;
 
+// State of the (single) window.
+string nzUiTitle = "NZ";
+string nzUiHtml = "";
+string nzUiUrl = "";
+string nzUiScripts = "";
+int nzUiWidth = 800;
+int nzUiHeight = 600;
+bool nzUiVisible = false;
+
+class Window {
     static Window create(string title, int width, int height) {
-        // Will call nz_ui_window_create via codegen / runtime linkage
-        Window w = new Window();
-        w._handle = 0; // placeholder until full FFI
-        return w;
+        nzUiTitle = title;
+        nzUiWidth = width;
+        nzUiHeight = height;
+        return Window();
     }
 
-    void show() { /* nz_ui_window_show */ }
-    void hide() { /* nz_ui_window_hide */ }
-    void setTitle(string title) { /* ... */ }
-    void setSize(int w, int h) { /* ... */ }
-    void setHtml(string html) { /* load document */ }
-    void setUrl(string url) { /* assets:// or http */ }
-    void eval(string js) { /* fire-and-forget */ }
+    void show() { nzUiVisible = true; }
+    void hide() { nzUiVisible = false; }
+    void setTitle(string title) {
+        nzUiTitle = title;
+        this.eval("document.title = '" + title.replace("\\", "\\\\").replace("'", "\\'") + "';");
+    }
+    void setSize(int w, int h) { nzUiWidth = w; nzUiHeight = h; }
+    void setHtml(string html) { nzUiHtml = html; nzUiUrl = ""; }
+    void setUrl(string url) { nzUiUrl = url; }
+    void eval(string js) { nzUiScripts = nzUiScripts + "<script>" + js + "</script>"; }
 }
 
 class UI {
-    // Application event loop
-    static void run() {
-        // nz_ui_app_run
-    }
-
-    static void quit(int code) {
-        // nz_ui_app_quit
-    }
-
-    // Register / retrieve embedded assets
-    static void registerAsset(string name, string content, string mime) {
-        // nz_ui_asset_register_str
-    }
-
-    static string asset(string name) {
-        // returns content or empty
+    // Path of the browser used to open the window, "" when none is found.
+    static string browser() {
+        string chosen = Process.env("NZ_UI_BROWSER");
+        if (!chosen.isEmpty()) return chosen;
+        string[] candidates = [];
+        if (UI.platform() == "windows") {
+            string[] roots = [Process.env("ProgramFiles(x86)"), Process.env("ProgramFiles"), Process.env("LOCALAPPDATA")];
+            for (string root : roots) {
+                candidates.add(root + "\\Microsoft\\Edge\\Application\\msedge.exe");
+                candidates.add(root + "\\Google\\Chrome\\Application\\chrome.exe");
+            }
+        } else {
+            candidates.add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+            candidates.add("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+            candidates.add("/usr/bin/google-chrome");
+            candidates.add("/usr/bin/microsoft-edge");
+            candidates.add("/usr/bin/chromium");
+            candidates.add("/usr/bin/chromium-browser");
+            candidates.add("/snap/bin/chromium");
+        }
+        for (string path : candidates) {
+            File f = File(path);
+            if (f.isExists()) return path;
+        }
         return "";
     }
 
-    static bool webviewAvailable() {
-        return false; // replaced by real check at link time
+    // Opens the window and blocks until the user closes it.
+    static void run() {
+        if (!nzUiVisible) return;
+        string exe = UI.browser();
+        if (exe.isEmpty()) {
+            write("nz.ui: no Edge / Chrome / Chromium found (set NZ_UI_BROWSER)");
+            return;
+        }
+        string temp = nzPathTempDir();
+        string target = nzUiUrl;
+        if (target.isEmpty()) {
+            string file = nzPathJoin(temp, "nz_ui_{Process.currentPid()}.html");
+            string page = nzUiHtml;
+            if (page.isEmpty()) page = Shell.basic(nzUiTitle, "");
+            File out = File(file);
+            out.writeAsString(page + nzUiScripts);
+            string path = file.replace("\\", "/").replace("%", "%25").replace(" ", "%20").replace("#", "%23");
+            if (path.startsWith("/")) target = "file://" + path;
+            else target = "file:///" + path;
+        }
+        // A profile of its own keeps the browser process alive until this window is closed.
+        string profile = nzPathJoin(temp, "nz_ui_profile");
+        string[] args = [
+            "--app=" + target,
+            "--window-size={nzUiWidth},{nzUiHeight}",
+            "--user-data-dir=" + profile,
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-background-mode"
+        ];
+        Process p = Process(exe, args);
+        if (!p.start()) {
+            write("nz.ui: cannot start " + exe);
+            return;
+        }
+        p.wait();
     }
 
+    static void quit(int code) { exit(code); }
+
+    static bool webviewAvailable() { return !UI.browser().isEmpty(); }
+
     static string platform() {
-        return "unknown";
+        if (Process.env("OS") == "Windows_NT") return "windows";
+        File mac = File("/System/Library/CoreServices/SystemVersion.plist");
+        if (mac.isExists()) return "macos";
+        return "linux";
     }
 }
 
-// Convenience factory for a basic HTML shell that already includes nz-ui.js + css
+// A basic HTML page with a small built-in style sheet.
 class Shell {
     static string basic(string title, string bodyHtml) {
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
             + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             + "<title>" + title + "</title>"
-            + "<link rel=\"stylesheet\" href=\"assets://nz-ui.css\">"
-            + "<script src=\"assets://nz-ui.js\"></script>"
+            + "<style>body\{font-family:system-ui,sans-serif;margin:24px\}"
+            + ".nz-btn\{padding:8px 18px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer\}</style>"
             + "</head><body>" + bodyHtml + "</body></html>";
     }
 }

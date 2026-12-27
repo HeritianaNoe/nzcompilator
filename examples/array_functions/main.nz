@@ -1,0 +1,35 @@
+// Fonctions de tableau : insert, reverse, sort, tolist, max, min, sum
+import nz.collections;
+
+string[] fruits = ["paoma", "akondro", "manga"];
+fruits.insert(1, "paiso");
+write(fruits);
+fruits.reverse();
+write(fruits);
+fruits.sort();
+write(fruits);
+List<string> list = fruits.tolist();
+list.add("voasary");
+write("list={list.size()} array={fruits.length()} farany={list.get(4)}");
+
+int[] a = [1, 2, 3];
+write("max={a.max()} min={a.min()} sum={a.sum()}");
+
+double[] m = [1.5, 2.0, 3.0];
+write("max={m.max()} min={m.min()} sum={m.sum()}");
+
+int[] b = [3, 2, 1];
+b.sort();
+write(b);
+a.insert(a.length(), 4);
+a.insert(0, 0);
+write(a);
+
+double[] d = [2.5, -1.0, 9.5];
+d.insert(1, 7);
+d.sort();
+d.reverse();
+write(d);
+
+int[] none = [];
+write(none.sum());

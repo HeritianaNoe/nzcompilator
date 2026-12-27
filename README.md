@@ -102,3 +102,26 @@ Build targets for distribution:
 - `--target=macos-universal` → `.app` / `.zip` (arm64 + x86_64 via `lipo`)
 
 Assets are embedded (see `scripts/embed_assets.sh`) so the binary does not depend on external HTML/CSS/JS paths.
+
+## Fenêtre (nz.ui)
+
+`UI.run()` ouvre une fenêtre « application » d’Edge, Chrome ou Chromium (`NZ_UI_BROWSER` pour en choisir un autre)
+et attend sa fermeture. Limites : une seule fenêtre, et pas encore d’appel de JavaScript vers NZ.
+
+## Fonctions de tableau
+
+```nz
+import nz.collections;                 // seulement pour tolist()
+
+string[] fruits = ["paoma", "akondro", "manga"];
+fruits.insert(1, "paiso");             // index de 0 à length()
+fruits.reverse();                      // modifie le tableau
+fruits.sort();                         // croissant : int, double, string, bool
+List<string> list = fruits.tolist();   // copie
+
+int[] a = [1, 2, 3];
+a.max(); a.min(); a.sum();             // int[] et double[]
+```
+
+`max()` et `min()` d’un tableau vide lèvent une exception ; `sum()` vaut 0.
+Exemple complet : `examples/array_functions/main.nz`.

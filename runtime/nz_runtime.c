@@ -154,6 +154,16 @@ long nz_gc_live_bytes(void)  { return (long)nz_atomic_load64(&nz_live_bytes); }
 long nz_gc_peak_bytes(void)  { return (long)nz_atomic_load64(&nz_peak_bytes); }
 void nz_gc_collect(void)     { /* reference counting frees objects as soon as the last reference is released */ }
 
+#if defined(_WIN32) && (defined(__GNUC__) || defined(__clang__))
+/* NZ strings are UTF-8: show them correctly in the Windows console, then restore its code page. */
+static UINT nz_saved_console_cp = 0;
+static void nz_console_restore(void) { if (nz_saved_console_cp) SetConsoleOutputCP(nz_saved_console_cp); }
+__attribute__((constructor)) static void nz_console_utf8(void) {
+    nz_saved_console_cp = GetConsoleOutputCP();
+    if (nz_saved_console_cp && SetConsoleOutputCP(CP_UTF8)) atexit(nz_console_restore);
+}
+#endif
+
 static void nz_refcount_fatal(const char* what) {
     fprintf(stderr, "nz: fatal: %s (reference count underflow)\n", what);
     abort();
@@ -1172,6 +1182,144 @@ void nz_wide_array_remove_value(void* p, int64_t value) {
         if (a->data[i] == value) { nz_wide_array_remove(p, i); return; }
     }
     nz_throw_kind("NoSuchElementException", "array value not found");
+}
+
+/* ----------------------------------------------------------------
+ * Array algorithms: insert / reverse / sort / max / min / sum
+ * ---------------------------------------------------------------- */
+static void nz_check_insert(const void* a, int64_t index, int64_t length) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    if (index < 0 || index > length)
+        nz_throw_kind("ArrayOutOfBoundsException", "array insert index out of bounds");
+}
+
+/* Append first (grows the buffer), then shift the tail one slot to the right. */
+void nz_int_array_insert(NzIntArray* a, int64_t index, int64_t value) {
+    nz_check_insert(a, index, a ? a->length : 0);
+    nz_int_array_push(a, value);
+    memmove(a->data + index + 1, a->data + index, (size_t)(a->length - 1 - index) * sizeof(int64_t));
+    a->data[index] = value;
+}
+
+void nz_wide_array_insert(void* p, int64_t index, int64_t bits) {
+    NzWideArray* a = (NzWideArray*)p;
+    nz_check_insert(a, index, a ? a->length : 0);
+    nz_wide_array_push(a, bits);
+    memmove(a->data + index + 1, a->data + index, (size_t)(a->length - 1 - index) * sizeof(int64_t));
+    a->data[index] = bits;
+}
+
+void nz_str_array_insert(NzStrArray* a, int64_t index, const char* value) {
+    nz_check_insert(a, index, a ? a->length : 0);
+    nz_str_array_push(a, value);
+    char* added = a->data[a->length - 1];
+    memmove(a->data + index + 1, a->data + index, (size_t)(a->length - 1 - index) * sizeof(char*));
+    a->data[index] = added;
+}
+
+void nz_int_array_reverse(void* p) {
+    NzIntArray* a = (NzIntArray*)p;   /* wide arrays have the same layout */
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    for (int64_t i = 0, j = a->length - 1; i < j; ++i, --j) {
+        int64_t t = a->data[i]; a->data[i] = a->data[j]; a->data[j] = t;
+    }
+}
+
+void nz_str_array_reverse(NzStrArray* a) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    for (int64_t i = 0, j = a->length - 1; i < j; ++i, --j) {
+        char* t = a->data[i]; a->data[i] = a->data[j]; a->data[j] = t;
+    }
+}
+
+static double nz_bits_to_double(int64_t bits) {
+    double d; memcpy(&d, &bits, sizeof d); return d;
+}
+
+static int nz_cmp_int(const void* x, const void* y) {
+    int64_t a = *(const int64_t*)x, b = *(const int64_t*)y;
+    return (a > b) - (a < b);
+}
+
+/* NaN sorts last, so that the order stays total. */
+static int nz_cmp_double(const void* x, const void* y) {
+    double a = nz_bits_to_double(*(const int64_t*)x), b = nz_bits_to_double(*(const int64_t*)y);
+    if (a != a) return (b != b) ? 0 : 1;
+    if (b != b) return -1;
+    return (a > b) - (a < b);
+}
+
+/* Byte order = code point order for UTF-8; null strings first. */
+static int nz_cmp_str(const void* x, const void* y) {
+    const char* a = *(char* const*)x;
+    const char* b = *(char* const*)y;
+    if (!a || !b) return (a != NULL) - (b != NULL);
+    return strcmp(a, b);
+}
+
+void nz_int_array_sort(NzIntArray* a) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    if (a->length > 1) qsort(a->data, (size_t)a->length, sizeof(int64_t), nz_cmp_int);
+}
+
+void nz_double_array_sort(void* p) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    if (a->length > 1) qsort(a->data, (size_t)a->length, sizeof(int64_t), nz_cmp_double);
+}
+
+void nz_str_array_sort(NzStrArray* a) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    if (a->length > 1) qsort(a->data, (size_t)a->length, sizeof(char*), nz_cmp_str);
+}
+
+static void nz_check_not_empty(const void* a, int64_t length) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    if (length == 0) nz_throw_kind("NoSuchElementException", "max() / min() of an empty array");
+}
+
+int64_t nz_int_array_max(NzIntArray* a) {
+    nz_check_not_empty(a, a ? a->length : 0);
+    int64_t r = a->data[0];
+    for (int64_t i = 1; i < a->length; ++i) if (a->data[i] > r) r = a->data[i];
+    return r;
+}
+
+int64_t nz_int_array_min(NzIntArray* a) {
+    nz_check_not_empty(a, a ? a->length : 0);
+    int64_t r = a->data[0];
+    for (int64_t i = 1; i < a->length; ++i) if (a->data[i] < r) r = a->data[i];
+    return r;
+}
+
+/* Wraps around on overflow, like the int + of NZ (unsigned: no undefined behaviour in C). */
+int64_t nz_int_array_sum(NzIntArray* a) {
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    uint64_t s = 0;
+    for (int64_t i = 0; i < a->length; ++i) s += (uint64_t)a->data[i];
+    return (int64_t)s;
+}
+
+/* A NaN element makes max() / min() NaN. */
+static double nz_double_extreme(void* p, int wantMax) {
+    NzWideArray* a = (NzWideArray*)p;
+    nz_check_not_empty(a, a ? a->length : 0);
+    double r = nz_bits_to_double(a->data[0]);
+    for (int64_t i = 1; i < a->length; ++i) {
+        double v = nz_bits_to_double(a->data[i]);
+        if (v != v || (wantMax ? v > r : v < r)) r = v;
+    }
+    return r;
+}
+double nz_double_array_max(void* p) { return nz_double_extreme(p, 1); }
+double nz_double_array_min(void* p) { return nz_double_extreme(p, 0); }
+
+double nz_double_array_sum(void* p) {
+    NzWideArray* a = (NzWideArray*)p;
+    if (!a) nz_throw_kind("NullPointerException", "array is null");
+    double s = 0.0;
+    for (int64_t i = 0; i < a->length; ++i) s += nz_bits_to_double(a->data[i]);
+    return s;
 }
 
 /* ================================================================
