@@ -22,11 +22,14 @@ static std::string narrow(const wchar_t* s){
  int n=WideCharToMultiByte(CP_UTF8,0,s,-1,nullptr,0,nullptr,nullptr); if(n<=1) return std::string();
  std::string out(static_cast<size_t>(n),'\0'); WideCharToMultiByte(CP_UTF8,0,s,-1,&out[0],n,nullptr,nullptr); out.resize(static_cast<size_t>(n-1)); return out;
 }
+// A blank window says nothing: show why WebView2 did not start.
+static void report(HWND h,HRESULT hr){ wchar_t text[160]; wsprintfW(text,L"WebView2 could not start (error 0x%08lX).",static_cast<unsigned long>(hr)); MessageBoxW(h,text,L"NZ",MB_OK|MB_ICONERROR); DestroyWindow(h); }
 static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_SIZE){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p&&p->controller){RECT r{};GetClientRect(h,&r);p->controller->put_Bounds(r);}return 0;}
+ if(m==WM_SETFOCUS){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p&&p->controller)p->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return 0;}
  if(m==WM_DESTROY){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p)p->hwnd=nullptr;PostQuitMessage(0);return 0;} return DefWindowProcW(h,m,w,l);
 }
-void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NexusNativeWindow"; RegisterClassW(&wc); return app; }
+void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NexusNativeWindow"; wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)); /* IDC_ARROW */ RegisterClassW(&wc); return app; }
 int app_run(void*p){ MSG m{}; while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);} return p?static_cast<App*>(p)->exit_code:1; }
 void app_quit(void*p,int c){if(p)static_cast<App*>(p)->exit_code=c;PostQuitMessage(c);}
 void app_destroy(void*p){auto*a=static_cast<App*>(p);if(a&&a->com_initialized)CoUninitialize();delete a;}
@@ -36,9 +39,9 @@ void* window_create(void* app,const WindowOptions&o,const char*html,const char*u
  CW_USEDEFAULT,CW_USEDEFAULT,o.width,o.height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr); if(!w->hwnd){delete w;return nullptr;} SetWindowLongPtrW(w->hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(w));
  auto* raw=w; CreateCoreWebView2EnvironmentWithOptions(nullptr,nullptr,nullptr,
   Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([raw,htmlS=std::string(html?html:""),urlS=std::string(url?url:"")](HRESULT hr,ICoreWebView2Environment* env)->HRESULT{
-   if(FAILED(hr)||!env)return hr;
+   if(FAILED(hr)||!env){report(raw->hwnd,hr);return hr;}
    return env->CreateCoreWebView2Controller(raw->hwnd,Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([raw,htmlS,urlS](HRESULT ch,ICoreWebView2Controller*c)->HRESULT{
-    if(FAILED(ch)||!c)return ch; raw->controller=c; raw->controller->get_CoreWebView2(&raw->webview);
+    if(FAILED(ch)||!c){report(raw->hwnd,ch);return ch;} raw->controller=c; raw->controller->get_CoreWebView2(&raw->webview);
     RECT r{};GetClientRect(raw->hwnd,&r);raw->controller->put_Bounds(r);
     EventRegistrationToken token{};
     raw->webview->add_WebMessageReceived(Microsoft::WRL::Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -61,7 +64,7 @@ void* window_create(void* app,const WindowOptions&o,const char*html,const char*u
      }
      raw->webview->NavigateToString(page.c_str());
     }
-    ShowWindow(raw->hwnd,SW_SHOW);return S_OK;
+    ShowWindow(raw->hwnd,SW_SHOW);SetForegroundWindow(raw->hwnd);raw->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return S_OK;
    }).Get());
   }).Get()); return w;
 }

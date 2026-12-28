@@ -1,0 +1,196 @@
+// Checkers 8x8, mpilalao 2: ny fitsipika ao amin'ny NZ, ny sary ao amin'ny assets/.
+import nz.io;
+import nz.assets;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_handle(int app, string title, int width, int height, string html, string url);
+extern void nexus_window_destroy_handle(int window);
+extern void nexus_window_show_handle(int window);
+extern string nexus_window_wait_message_handle(int window);
+extern void nexus_window_post_handle(int window, string text);
+
+class Move {
+    public int from;
+    public int to;
+    public bool capture;
+
+    Move(int from, int to, bool capture) {
+        this.from = from;
+        this.to = to;
+        this.capture = capture;
+    }
+}
+
+class Board {
+    public int[] cells;
+
+    Board() {
+        this.cells = [];
+        for (int i = 0; i < 64; i++) {
+            int r = i / 8;
+            int v = 0;
+            if ((r + i % 8) % 2 == 1) {
+                if (r < 3) v = -1;
+                if (r > 4) v = 1;
+            }
+            this.cells.add(v);
+        }
+    }
+
+    string symbol(int i) {
+        int v = this.cells[i];
+        if (v == 1) return "x";
+        if (v == 2) return "X";
+        if (v == -1) return "o";
+        if (v == -2) return "O";
+        if ((i / 8 + i % 8) % 2 == 1) return ".";
+        return " ";
+    }
+
+    bool belongs(int i, int side) {
+        return this.cells[i] * side > 0;
+    }
+
+    // ampiana ao amin'ny moves izay azon'ny vato eo amin'ny 'from' atao
+    void collect(int from, Move[] moves, bool capturesOnly) {
+        int v = this.cells[from];
+        int side = 1;
+        if (v < 0) side = -1;
+        bool king = v == 2 || v == -2;
+        int r = from / 8;
+        int c = from % 8;
+
+        for (int dr = -1; dr <= 1; dr = dr + 2) {
+            if (!king && dr == side) continue;   // pion: mandroso ihany
+            for (int dc = -1; dc <= 1; dc = dc + 2) {
+                int r1 = r + dr;
+                int c1 = c + dc;
+                if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7) continue;
+                int near = r1 * 8 + c1;
+                if (this.cells[near] == 0) {
+                    if (!capturesOnly) moves.add(Move(from, near, false));
+                } else if (!this.belongs(near, side)) {
+                    int r2 = r1 + dr;
+                    int c2 = c1 + dc;
+                    if (r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) continue;
+                    if (this.cells[r2 * 8 + c2] == 0) moves.add(Move(from, r2 * 8 + c2, true));
+                }
+            }
+        }
+    }
+
+    // fitsipika: raha misy azo hanina dia tsy maintsy mihinana
+    Move[] legalMoves(int side) {
+        Move[] all = [];
+        for (int i = 0; i < 64; i++) {
+            if (this.belongs(i, side)) this.collect(i, all, false);
+        }
+        Move[] captures = [];
+        for (int i = 0; i < all.length(); i++) {
+            if (all[i].capture) captures.add(all[i]);
+        }
+        if (captures.length() > 0) return captures;
+        return all;
+    }
+
+    // mamerina true raha lasa dame ilay pion
+    bool apply(Move m) {
+        int v = this.cells[m.from];
+        this.cells[m.to] = v;
+        this.cells[m.from] = 0;
+        if (m.capture) this.cells[(m.from + m.to) / 2] = 0;
+        if ((v == 1 && m.to / 8 == 0) || (v == -1 && m.to / 8 == 7)) {
+            this.cells[m.to] = v * 2;
+            return true;
+        }
+        return false;
+    }
+}
+
+Board board = Board();
+int side = 1;
+int forced = -1;      // vato tsy maintsy manohy mihinana
+int quiet = 0;        // hetsika dame tsy misy fihinanana
+
+Move[] available() {
+    Move[] moves = [];
+    if (forced >= 0) board.collect(forced, moves, true);
+    else moves = board.legalMoves(side);
+    return moves;
+}
+
+// NZ -> JS: "vato 64|hafatra|from-to,from-to,"
+string state() {
+    Move[] moves = available();
+    string cells = "";
+    for (int i = 0; i < 64; i++) cells = cells + board.symbol(i);
+    string status = "Anjaran'i X";
+    if (side < 0) status = "Anjaran'i O";
+    if (forced >= 0) status = status + ": mbola tsy maintsy mihinana!";
+    string list = "";
+    if (moves.length() == 0) {
+        if (side > 0) status = "Nandresy i O!";
+        else status = "Nandresy i X!";
+    } else if (quiet >= 80) {
+        status = "Sahala!";
+    } else {
+        for (int i = 0; i < moves.length(); i++) {
+            list = list + moves[i].from.toString() + "-" + moves[i].to.toString() + ",";
+        }
+    }
+    return cells + "|" + status + "|" + list;
+}
+
+void play(string move) {
+    if (quiet >= 80) return;
+    Move[] moves = available();
+    for (int i = 0; i < moves.length(); i++) {
+        Move m = moves[i];
+        if (m.from.toString() + "-" + m.to.toString() != move) continue;
+        bool wasKing = board.cells[m.from] == 2 || board.cells[m.from] == -2;
+        if (wasKing && !m.capture) quiet++;
+        else quiet = 0;
+        bool crowned = board.apply(m);
+        forced = -1;
+        if (m.capture && !crowned) {
+            Move[] more = [];
+            board.collect(m.to, more, true);
+            if (more.length() > 0) forced = m.to;
+        }
+        if (forced < 0) side = -side;
+        return;
+    }
+}
+
+string dir = Assets.dir("examples/ui_checkers/assets");
+
+if (nexus_webview_available() == 0) {
+    write("Tsy misy WebView. Ny version console dia ao amin'ny examples/checkers.");
+} else if (!File(dir + "/html/page.html").isExists()) {
+    write("Tsy hita ny folder assets.");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_handle(app, "NZ / CHECKERS", 640, 760, Assets.page(dir), "");
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            while (true) {
+                string message = nexus_window_wait_message_handle(window);
+                if (message == "") break;
+                if (message == "new") {
+                    board = Board();
+                    side = 1;
+                    forced = -1;
+                    quiet = 0;
+                } else if (message != "ready") {
+                    play(message);
+                }
+                nexus_window_post_handle(window, state());
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}

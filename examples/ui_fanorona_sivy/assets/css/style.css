@@ -112,9 +112,9 @@
       border: 1px solid var(--wood-700) !important;
     }
 
-    /* ---------- GAME ---------- */
+    /* ---------- GAME (tsy misy page home — miseho avy hatrany) ---------- */
     #game {
-      position: absolute; inset: 0; display: none;
+      position: absolute; inset: 0; display: flex;
       flex-direction: column; background: var(--wood-deep);
     }
     #game.active { display: flex; }

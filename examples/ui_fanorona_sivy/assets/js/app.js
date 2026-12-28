@@ -52,31 +52,9 @@
       }
     }
 
-    const home = document.getElementById('home');
-    const game = document.getElementById('game');
-    const settings = document.getElementById('settings');
-    const mainMenu = document.getElementById('mainMenu');
-
-    document.getElementById('btnPlay').onclick = () => {
-      mainMenu.style.display = 'none';
-      settings.classList.add('open');
-    };
-    document.getElementById('btnBack').onclick = () => {
-      settings.classList.remove('open');
-      mainMenu.style.display = 'flex';
-    };
-    document.getElementById('btnStart').onclick = () => {
-      const first = Number(document.getElementById('first').value);
-      const depth = Number(document.getElementById('depth').value);
-      home.classList.add('hidden');
-      game.classList.add('active');
-      nz.send({ cmd: 'new', first, depth });
-    };
-    document.getElementById('btnHome').onclick = () => {
-      game.classList.remove('active');
-      home.classList.remove('hidden');
-      settings.classList.remove('open');
-      mainMenu.style.display = 'flex';
+    // Default: olona = O (mainty), depth 3 — tsy misy page home intsony
+    document.getElementById('btnRestart').onclick = () => {
+      nz.send({ cmd: 'new', first: 2, depth: 3 });
     };
     document.getElementById('btnStop').onclick = () => nz.send({ cmd: 'stop' });
 
@@ -145,4 +123,6 @@
 
     state.cells = Array(TOTAL).fill(0);
     render();
-  
+
+    // Atombohy avy hatrany (default: olona mainty, depth 3)
+    nz.send({ cmd: 'new', first: 2, depth: 3 });

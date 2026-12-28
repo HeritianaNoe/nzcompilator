@@ -964,6 +964,18 @@ int main(int argc, char** argv) {
         }
 
         std::error_code ec;
+        // "nzc build": keep assets/ beside the program so it also starts by double-click.
+        if (!runAfter) {
+            const fs::path from = fs::absolute(fs::path(inputPath), ec).parent_path() / "assets";
+            const fs::path to = fs::absolute(exePath, ec).parent_path() / "assets";
+            std::error_code aec;
+            if (fs::is_directory(from, aec) && !fs::equivalent(from, to, aec)) {
+                aec.clear();
+                fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::overwrite_existing, aec);
+                if (aec) std::cerr << "[nzc] Warning: could not copy assets: " << aec.message() << "\n";
+                else std::cout << "[nzc] Deployed " << to.string() << "\n";
+            }
+        }
         if (emitObj) std::cout << "[nzc] Kept " << objFile.string() << "\n";
 
         std::cout << "[nzc] Success -> " << exePath.string() << "\n";

@@ -379,7 +379,7 @@ string assetsDir = Assets.dir("examples/ui_fanorona_sivy/assets");
 string pagePath = assetsDir + "/html/page.html";
 
 if (nexus_webview_available() == 0) {
-    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny nz_native.dll ary NEXUS_HEADLESS.");
+    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NexusNative.dll ary NEXUS_HEADLESS.");
 } else if (!File(pagePath).isExists()) {
     write("Tsy hita ny assets/html/page.html: apetraho akaikin'ny main.nz ny folder assets.");
 } else {
@@ -427,7 +427,8 @@ if (nexus_webview_available() == 0) {
                         pause(window, 15);
                     }
                     int count = answer.get();
-                    if (count == 0) {
+                    // Jereo length() mba tsy hisy warning array-out-of-bounds (found = [] voalohany)
+                    if (count == 0 || found.length() == 0) {
                         // AI mijanona (chain) na tsy misy fihetsika
                         game.endTurn();
                     } else {
