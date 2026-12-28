@@ -1,0 +1,56 @@
+import nz.json;
+import nz.io;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_show_handle(int window);
+extern void nexus_window_destroy_handle(int window);
+// bridge
+extern string nexus_window_wait_message_handle(int window);
+extern void nexus_window_post_handle(int window, string json);
+
+string rows = "";
+int total = 0;
+
+string state(string hafatra) {
+    return "{\"entana\":[" + rows + "],\"total\":" + JSON.stringifyInt(total)
+        + ",\"hafatra\":" + JSON.stringifyString(hafatra) + "}";
+}
+
+if (nexus_webview_available() == 0) {
+    write("WebView tsy misy amin'ity build ity.");
+} else if (!File("page.html").isExists()) {
+    write("Tsy hita ny page.html: alefaso ao amin'ny folder misy azy ny programa.");
+} else {
+    string page = File("page.html").readAsString();
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(app, "NZ bridge", 900, 600, page, state("Vonona"));
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            string msg = nexus_window_wait_message_handle(window);
+            while (msg != "") {
+                write("JS -> NZ: " + msg);
+                JsonDocument d = JsonDocument(msg);
+                string cmd = d.getString("cmd");
+                if (cmd == "ampio") {
+                    string anarana = d.getString("anarana");
+                    int isa = d.getInt("isa");
+                    if (rows != "") rows = rows + ",";
+                    rows = rows + "{\"anarana\":" + JSON.stringifyString(anarana) + ",\"isa\":" + JSON.stringifyInt(isa) + "}";
+                    total = total + isa;
+                    nexus_window_post_handle(window, state("Nampiana: " + anarana));
+                } else if (cmd == "fafao") {
+                    rows = "";
+                    total = 0;
+                    nexus_window_post_handle(window, state("Voafafa"));
+                }
+                msg = nexus_window_wait_message_handle(window);
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}
