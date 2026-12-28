@@ -1,0 +1,177 @@
+// Fanorona dimy: fenetre (page.html) + AI Alpha-Beta anaty thread.
+// board.nz sy ai.nz : mitovy amin'ny version console.
+import nz.system;
+import nz.io;
+import nz.json;
+import "board.nz";
+import "ai.nz";
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_show_handle(int window);
+extern void nexus_window_destroy_handle(int window);
+extern int nexus_window_is_open_handle(int window);
+extern string nexus_window_wait_message_handle(int window);
+extern string nexus_window_poll_message_handle(int window);
+extern void nexus_window_post_handle(int window, string json);
+
+const int HUMAN = BLACK;
+const int CPU = WHITE;
+
+// Ao anaty thread: ampidirina ao amin'ny "out" ny fihetsika voafidy.
+int aiThink(Board board, int depth, Move[] out) {
+    Thread.sleep(400);
+    for (Move m : AlphaBetaAI(CPU, depth).findBestMoveSequence(board)) out.add(m);
+    return out.length();
+}
+
+string join(int[] values) {
+    string s = "";
+    for (int i = 0; i < values.length(); i++) {
+        if (i > 0) s = s + ",";
+        s = s + values[i].toString();
+    }
+    return "[" + s + "]";
+}
+
+class Game {
+    public Board board;
+    public Move[] legal;      // fihetsika azon'ny mpilalao atao izao
+    public Move[] pending;    // roa ny safidy (manatona / mihataka)
+    public int[] visited;
+    public int selected;
+    public bool chain;        // eo am-pisamborana misesy
+
+    Game(int starter) {
+        this.board = Board();
+        this.board.currentPlayer = starter;
+        this.startTurn();
+    }
+
+    void startTurn() {
+        this.legal = this.board.legalMovesFor(HUMAN);
+        this.pending = [];
+        this.visited = [];
+        this.selected = -1;
+        this.chain = false;
+    }
+
+    void endTurn() {
+        this.board.currentPlayer = CPU;
+        this.pending = [];
+        this.selected = -1;
+        this.chain = false;
+    }
+
+    void apply(Move move) {
+        this.board.applyMove(move);
+        this.pending = [];
+        if (!move.isCapture()) { this.endTurn(); return; }
+        if (!this.chain) this.visited.add(move.from);
+        this.visited.add(move.to);
+        Move[] more = this.board.continuationCaptures(move, this.visited);
+        if (more.length() == 0) { this.endTurn(); return; }
+        this.legal = more;
+        this.selected = move.to;
+        this.chain = true;
+    }
+
+    void click(int i) {
+        if (this.pending.length() > 0) {      // tsindrio ny vato tiana hobaboina
+            for (Move m : this.pending) {
+                for (int c : m.captured) {
+                    if (c == i) { this.apply(m); return; }
+                }
+            }
+            this.pending = [];
+        }
+        if (!this.chain && this.board.cells[i] == HUMAN) {
+            this.selected = i;
+            return;
+        }
+        Move[] matches = [];
+        for (Move m : this.legal) {
+            if (m.from == this.selected && m.to == i) matches.add(m);
+        }
+        if (matches.length() == 1) this.apply(matches[0]);
+        else if (matches.length() > 1) this.pending = matches;
+    }
+
+    bool over() { return !this.chain && this.board.isGameOver(); }
+
+    string json(bool busy) {
+        int[] targets = [];
+        int[] choices = [];
+        for (Move m : this.legal) {
+            if (m.from == this.selected) targets.add(m.to);
+        }
+        for (Move m : this.pending) {
+            for (int c : m.captured) choices.add(c);
+        }
+        string status = "Anjaranao (mainty)";
+        if (this.chain) status = "Tohizo ny fisamborana, na ajanony";
+        if (this.pending.length() > 0) status = "Tsindrio ny vato tianao hobaboina";
+        if (busy) status = "Mieritreritra ny AI...";
+        if (this.over()) status = this.board.winner() == HUMAN ? "Nandresy ianao!" : "Nandresy ny AI!";
+        return "{\"cells\":" + join(this.board.cells) + ",\"targets\":" + join(targets)
+            + ",\"choices\":" + join(choices) + ",\"selected\":" + this.selected.toString()
+            + ",\"chain\":" + JSON.stringifyBool(this.chain && !busy)
+            + ",\"busy\":" + JSON.stringifyBool(busy) + ",\"over\":" + JSON.stringifyBool(this.over())
+            + ",\"status\":" + JSON.stringifyString(status) + "}";
+    }
+}
+
+// Miandry nefa mbola mamaly ny fenetre.
+void pause(int window, int ms) {
+    for (int t = 0; t < ms && nexus_window_is_open_handle(window) == 1; t += 15) {
+        string ignored = nexus_window_poll_message_handle(window);
+        Thread.sleep(15);
+    }
+}
+
+if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
+    write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(app, "Fanorona dimy", 560, 760, File("page.html").readAsString(), "{}");
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            Game game = Game(HUMAN);
+            int depth = 3;
+            string msg = nexus_window_wait_message_handle(window);
+            while (msg != "") {
+                JsonDocument d = JsonDocument(msg);
+                string cmd = d.getString("cmd");
+                if (cmd == "new") {
+                    depth = d.getInt("depth");
+                    game = Game(d.getInt("first") == 2 ? CPU : HUMAN);
+                } else if (cmd == "click" && game.board.currentPlayer == HUMAN && !game.over()) {
+                    game.click(d.getInt("i"));
+                } else if (cmd == "stop" && game.chain) {
+                    game.endTurn();
+                }
+                if (game.board.currentPlayer == CPU && !game.over()) {
+                    nexus_window_post_handle(window, game.json(true));
+                    Move[] found = [];
+                    Future<int> answer = Future<int>(aiThink, game.board.clone(), depth, found);
+                    while (!answer.isDone() && nexus_window_is_open_handle(window) == 1) pause(window, 15);
+                    int count = answer.get();
+                    for (int k = 0; k < count; k++) {
+                        game.board.applyMove(found[k]);
+                        nexus_window_post_handle(window, game.json(true));
+                        pause(window, 450);
+                    }
+                    game.board.currentPlayer = HUMAN;
+                    game.startTurn();
+                }
+                nexus_window_post_handle(window, game.json(false));
+                msg = nexus_window_wait_message_handle(window);
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}

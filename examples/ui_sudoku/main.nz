@@ -1,0 +1,179 @@
+// Sudoku: fenetre (page.html). Ny famoronana grille dia atao anaty thread.
+import nz.math;
+import nz.system;
+import nz.io;
+import nz.json;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_show_handle(int window);
+extern void nexus_window_destroy_handle(int window);
+extern int nexus_window_is_open_handle(int window);
+extern string nexus_window_wait_message_handle(int window);
+extern string nexus_window_poll_message_handle(int window);
+extern void nexus_window_post_handle(int window, string json);
+
+// Azo apetraka ve ny v eo amin'ny sela i ?
+bool allowed(int[] g, int i, int v) {
+    int r = i / 9;
+    int c = i % 9;
+    int box = (r / 3) * 27 + (c / 3) * 3;
+    for (int k = 0; k < 9; k++) {
+        int inRow = r * 9 + k;
+        int inCol = k * 9 + c;
+        int inBox = box + (k / 3) * 9 + k % 3;
+        if (inRow != i && g[inRow] == v) return false;
+        if (inCol != i && g[inCol] == v) return false;
+        if (inBox != i && g[inBox] == v) return false;
+    }
+    return true;
+}
+
+// Ny sela foana manana safidy vitsy indrindra, na -1 raha feno.
+int hardestCell(int[] g) {
+    int best = -1;
+    int bestCount = 10;
+    for (int i = 0; i < 81; i++) {
+        if (g[i] != 0) continue;
+        int n = 0;
+        for (int v = 1; v <= 9; v++) {
+            if (allowed(g, i, v)) n++;
+        }
+        if (n < bestCount) { best = i; bestCount = n; }
+    }
+    return best;
+}
+
+// Mameno ny grille amin'ny filaharana kisendrasendra (backtracking).
+bool fill(int[] g) {
+    int i = hardestCell(g);
+    if (i < 0) return true;
+    int start = (Math.random() * 9).toInteger();
+    for (int k = 0; k < 9; k++) {
+        int v = (start + k) % 9 + 1;
+        if (!allowed(g, i, v)) continue;
+        g[i] = v;
+        if (fill(g)) return true;
+        g[i] = 0;
+    }
+    return false;
+}
+
+// Isan'ny vahaolana (mijanona amin'ny 2): 1 = tsy misy afa-tsy iray.
+int solutions(int[] g) {
+    int i = hardestCell(g);
+    if (i < 0) return 1;
+    int total = 0;
+    for (int v = 1; v <= 9 && total < 2; v++) {
+        if (!allowed(g, i, v)) continue;
+        g[i] = v;
+        total += solutions(g);
+        g[i] = 0;
+    }
+    return total;
+}
+
+// Ao anaty thread.
+int generate(int[] puzzle, int[] solution, int holes) {
+    fill(solution);
+    for (int i = 0; i < 81; i++) puzzle[i] = solution[i];
+    int removed = 0;
+    int start = (Math.random() * 81).toInteger();
+    for (int k = 0; k < 81 && removed < holes; k++) {
+        int i = (start + k * 31) % 81;   // 31 sy 81 : tsy manana mpizara iombonana
+        int before = puzzle[i];
+        puzzle[i] = 0;
+        if (solutions(puzzle) == 1) removed++;
+        else puzzle[i] = before;
+    }
+    return removed;
+}
+
+int[] zeros() {
+    int[] g = [];
+    for (int i = 0; i < 81; i++) g.add(0);
+    return g;
+}
+
+string stateJson(int[] puzzle, int[] values, bool busy, string note) {
+    string cells = "";
+    string given = "";
+    string wrong = "";
+    bool full = true;
+    for (int i = 0; i < 81; i++) {
+        if (i > 0) { cells = cells + ","; given = given + ","; }
+        cells = cells + values[i].toString();
+        given = given + (puzzle[i] != 0 ? "1" : "0");
+        if (values[i] == 0) full = false;
+        else if (!allowed(values, i, values[i])) {
+            if (wrong != "") wrong = wrong + ",";
+            wrong = wrong + i.toString();
+        }
+    }
+    string status = note;
+    if (full && wrong == "") status = "Arahabaina, voavaha!";
+    if (busy) status = "Mamorona grille...";
+    return "{\"cells\":[" + cells + "],\"given\":[" + given + "],\"wrong\":[" + wrong + "],\"busy\":"
+        + JSON.stringifyBool(busy) + ",\"status\":" + JSON.stringifyString(status) + "}";
+}
+
+if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
+    write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(app, "Sudoku", 560, 780, File("page.html").readAsString(), "{}");
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            int[] puzzle = zeros();
+            int[] solution = zeros();
+            int[] values = zeros();
+            string msg = nexus_window_wait_message_handle(window);
+            while (msg != "") {
+                JsonDocument d = JsonDocument(msg);
+                string cmd = d.getString("cmd");
+                string note = "Fenoy ny grille (1-9)";
+                if (cmd == "new") {
+                    nexus_window_post_handle(window, stateJson(puzzle, values, true, ""));
+                    puzzle = zeros();
+                    solution = zeros();
+                    Future<int> job = Future<int>(generate, puzzle, solution, d.getInt("holes"));
+                    while (!job.isDone() && nexus_window_is_open_handle(window) == 1) {
+                        string ignored = nexus_window_poll_message_handle(window);
+                        Thread.sleep(15);
+                    }
+                    job.get();
+                    values = zeros();
+                    for (int i = 0; i < 81; i++) values[i] = puzzle[i];
+                } else if (cmd == "set") {
+                    int i = d.getInt("i");
+                    int v = d.getInt("v");
+                    if (i >= 0 && i < 81 && v >= 0 && v <= 9 && puzzle[i] == 0) values[i] = v;
+                } else if (cmd == "hint") {
+                    int i = d.getInt("i");
+                    // sela voafidy, raha tsy izany ny sela voalohany diso na foana
+                    if (i < 0 || values[i] == solution[i]) {
+                        for (int k = 0; k < 81; k++) {
+                            if (values[k] != solution[k]) { i = k; break; }
+                        }
+                    }
+                    if (i >= 0) values[i] = solution[i];
+                } else if (cmd == "check") {
+                    int errors = 0;
+                    for (int i = 0; i < 81; i++) {
+                        if (values[i] != 0 && values[i] != solution[i]) errors++;
+                    }
+                    note = "Diso: {errors}";
+                } else if (cmd == "solve") {
+                    for (int i = 0; i < 81; i++) values[i] = solution[i];
+                }
+                nexus_window_post_handle(window, stateJson(puzzle, values, false, note));
+                msg = nexus_window_wait_message_handle(window);
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}
