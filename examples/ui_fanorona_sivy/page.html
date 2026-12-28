@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="mg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fanoron-tsivy</title>
+  <!--nz:bootstrap-css-->
+  <style>
+    :root {
+      --line: #8a6d3b;
+      --bg-board: #f5f0e6;
+    }
+    body { background: #1a1f2e; color: #e0e6f0; }
+    #board {
+      position: relative;
+      width: min(96vw, 42rem);
+      aspect-ratio: 9 / 5;
+      margin: 0.5rem auto;
+      background: var(--bg-board);
+      border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.35);
+    }
+    #board svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      stroke: var(--line);
+      stroke-width: 0.5;
+      fill: none;
+    }
+    #board button {
+      position: absolute;
+      width: 9%;
+      height: 16%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+    #board button.w {
+      background: radial-gradient(circle at 35% 30%, #fff, #e0e0e0);
+      border: 2px solid #666;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    #board button.b {
+      background: radial-gradient(circle at 35% 30%, #555, #1a1a1a);
+      border: 2px solid #111;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+    #board button.target {
+      background: #19875455;
+      border: 2px dashed #198754;
+    }
+    #board button.selected {
+      box-shadow: 0 0 0 4px #ffc107;
+    }
+    #board button.choice {
+      box-shadow: 0 0 0 4px #dc3545;
+    }
+    #board button:disabled { cursor: default; }
+    .toolbar select, .toolbar button { min-width: 6rem; }
+    #status { min-height: 1.5em; }
+  </style>
+</head>
+<body class="text-center">
+  <div class="container py-3">
+    <h1 class="h3 mb-1">Fanoron-tsivy</h1>
+    <p class="small text-secondary mb-2">9 × 5 · X = fotsy · O = mainty</p>
+    <p class="alert alert-info py-2" id="status" data-nz="status">...</p>
+
+    <div id="board"><svg viewBox="0 0 180 100"></svg></div>
+
+    <button id="stop" class="btn btn-warning mt-2 invisible">Ajanony eto</button>
+
+    <div class="input-group toolbar mt-3 justify-content-center flex-wrap" style="max-width: 32rem; margin: auto;">
+      <select id="first" class="form-select">
+        <option value="2">Ianao = O (mainty)</option>
+        <option value="1">Ianao = X (fotsy, manomboka)</option>
+      </select>
+      <select id="depth" class="form-select">
+        <option value="1">AI mora</option>
+        <option value="3" selected>AI antonony</option>
+        <option value="5">AI sarotra</option>
+      </select>
+      <button id="new" class="btn btn-success">Lalao vaovao</button>
+    </div>
+    <p class="small text-secondary mt-3 mb-0">
+      Tsindrio vato → toerana. Raha manatona/mihataka: tsindrio ny vato hobaboina.
+    </p>
+  </div>
+
+  <!--nz:data-->
+  <!--nz:bootstrap-js-->
+  <script>
+    const COLS = 9, ROWS = 5;
+    // Padding around points (viewBox 180×100)
+    const atX = c => 10 + c * 20;
+    const atY = r => 10 + r * 20;
+
+    const svg = document.querySelector('#board svg');
+    const line = (r1, c1, r2, c2) => {
+      svg.insertAdjacentHTML('beforeend',
+        `<line x1="${atX(c1)}" y1="${atY(r1)}" x2="${atX(c2)}" y2="${atY(r2)}"/>`);
+    };
+
+    // Grid lines
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (c < COLS - 1) line(r, c, r, c + 1);
+        if (r < ROWS - 1) line(r, c, r + 1, c);
+        // Diagonals on strong points only ((r+c) even)
+        if ((r + c) % 2 === 0) {
+          if (r < ROWS - 1 && c < COLS - 1) line(r, c, r + 1, c + 1);
+          if (r < ROWS - 1 && c > 0) line(r, c, r + 1, c - 1);
+        }
+      }
+    }
+
+    const cells = [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const b = document.createElement('button');
+        b.style.left = (atX(c) / 180 * 100) + '%';
+        b.style.top = (atY(r) / 100 * 100) + '%';
+        const i = r * COLS + c;
+        b.onclick = () => nz.send({ cmd: 'click', i });
+        cells.push(b);
+        document.getElementById('board').append(b);
+      }
+    }
+
+    const byId = id => document.getElementById(id);
+
+    const newGame = () => nz.send({
+      cmd: 'new',
+      depth: Number(byId('depth').value),
+      first: Number(byId('first').value)
+    });
+
+    byId('new').onclick = newGame;
+    byId('stop').onclick = () => nz.send({ cmd: 'stop' });
+
+    nz.on(s => {
+      cells.forEach((b, i) => {
+        // cells: 1 = X (white), -1 = O (black), 0 = empty
+        let cls = '';
+        if (s.cells[i] === 1) cls = 'w';
+        else if (s.cells[i] === -1) cls = 'b';
+        b.className = cls;
+        if (s.targets && s.targets.includes(i)) b.classList.add('target');
+        if (s.selected === i) b.classList.add('selected');
+        if (s.choices && s.choices.includes(i)) b.classList.add('choice');
+        b.disabled = !!(s.busy || s.over);
+      });
+      byId('status').textContent = s.status || '';
+      byId('stop').classList.toggle('invisible', !s.chain);
+      for (const id of ['new', 'depth', 'first']) byId(id).disabled = !!s.busy;
+    });
+
+    document.addEventListener('DOMContentLoaded', newGame);
+  </script>
+</body>
+</html>

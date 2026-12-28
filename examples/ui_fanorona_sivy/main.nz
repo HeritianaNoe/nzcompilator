@@ -1,0 +1,438 @@
+// Fanoron-tsivy (9x5): fenetre (page.html) + AI negamax/alpha-beta anaty thread.
+// Mitovy ny lojika amin'ny examples/fanorona_sivy/main.nz (console).
+import nz.system;
+import nz.io;
+import nz.json;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_show_handle(int window);
+extern void nexus_window_destroy_handle(int window);
+extern int nexus_window_is_open_handle(int window);
+extern string nexus_window_wait_message_handle(int window);
+extern string nexus_window_poll_message_handle(int window);
+extern void nexus_window_post_handle(int window, string json);
+
+// 1 = X (fotsy), -1 = O (mainty), 0 = banga
+const int WHITE = 1;
+const int BLACK = -1;
+
+class Step {
+    public int from;
+    public int to;
+    public int kind;   // 0 = paika, 1 = manatona, 2 = mihataka
+
+    Step(int from, int to, int kind) {
+        this.from = from;
+        this.to = to;
+        this.kind = kind;
+    }
+}
+
+class Board {
+    public int[] cells;
+    public int nodes;
+    public Step[] best;
+
+    Board() {
+        this.cells = [];
+        this.best = [];
+        this.nodes = 0;
+        int[] mid = [-1, 1, -1, 1, 0, -1, 1, -1, 1];
+        for (int i = 0; i < 45; i++) {
+            int r = i / 9;
+            if (r < 2) this.cells.add(-1);
+            else if (r > 2) this.cells.add(1);
+            else this.cells.add(mid[i % 9]);
+        }
+    }
+
+    Board clone() {
+        Board b = Board();
+        b.cells = [];
+        for (int i = 0; i < 45; i++) b.cells.add(this.cells[i]);
+        b.nodes = 0;
+        b.best = [];
+        return b;
+    }
+
+    int shift(int i, int dr, int dc) {
+        int r = i / 9 + dr;
+        int c = i % 9 + dc;
+        if (r < 0 || r > 4 || c < 0 || c > 8) return -1;
+        return r * 9 + c;
+    }
+
+    int[] line(int start, int dr, int dc, int enemy) {
+        int[] out = [];
+        int p = start;
+        while (p >= 0) {
+            if (this.cells[p] != enemy) break;
+            out.add(p);
+            p = this.shift(p, dr, dc);
+        }
+        return out;
+    }
+
+    int[] victims(Step s, int side) {
+        int[] none = [];
+        if (s.kind == 0) return none;
+        int dr = s.to / 9 - s.from / 9;
+        int dc = s.to % 9 - s.from % 9;
+        if (s.kind == 1) return this.line(this.shift(s.to, dr, dc), dr, dc, -side);
+        return this.line(this.shift(s.from, -dr, -dc), -dr, -dc, -side);
+    }
+
+    void addSteps(int from, int side, Step[] out, bool captures, int seen, int lastDir) {
+        for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+                if (dr == 0 && dc == 0) continue;
+                // diagonaly: toerana "matanjaka" ihany ((r+c) even)
+                if (dr != 0 && dc != 0 && (from / 9 + from % 9) % 2 != 0) continue;
+                int to = this.shift(from, dr, dc);
+                if (to < 0) continue;
+                if (this.cells[to] != 0) continue;
+                if (!captures) {
+                    out.add(Step(from, to, 0));
+                    continue;
+                }
+                if ((seen & (1 << to)) != 0) continue;
+                if (to - from == lastDir) continue;
+                for (int kind = 1; kind <= 2; kind++) {
+                    Step s = Step(from, to, kind);
+                    if (this.victims(s, side).length() > 0) out.add(s);
+                }
+            }
+        }
+    }
+
+    // chain = -1: fanombohana; raha tsy izany dia vato manohy mihinana
+    Step[] legal(int side, int chain, int seen, int lastDir) {
+        Step[] out = [];
+        if (chain >= 0) {
+            this.addSteps(chain, side, out, true, seen, lastDir);
+            return out;
+        }
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) this.addSteps(i, side, out, true, 0, 0);
+        }
+        if (out.length() > 0) return out;
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) this.addSteps(i, side, out, false, 0, 0);
+        }
+        return out;
+    }
+
+    int[] apply(Step s, int side) {
+        int[] taken = this.victims(s, side);
+        for (int i = 0; i < taken.length(); i++) this.cells[taken[i]] = 0;
+        this.cells[s.to] = side;
+        this.cells[s.from] = 0;
+        return taken;
+    }
+
+    void undo(Step s, int side, int[] taken) {
+        this.cells[s.from] = side;
+        this.cells[s.to] = 0;
+        for (int i = 0; i < taken.length(); i++) this.cells[taken[i]] = -side;
+    }
+
+    int count(int side) {
+        int n = 0;
+        for (int i = 0; i < 45; i++) {
+            if (this.cells[i] == side) n++;
+        }
+        return n;
+    }
+
+    int evaluate(int side) {
+        int score = 0;
+        for (int i = 0; i < 45; i++) {
+            int v = this.cells[i];
+            if (v == 0) continue;
+            int w = 100;
+            if ((i / 9 + i % 9) % 2 == 0) w = 105;
+            score = score + v * w;
+        }
+        return score * side;
+    }
+
+    int search(int side, int depth, int alpha, int beta, int chain, int seen, int lastDir, bool root) {
+        this.nodes++;
+        if (this.count(side) == 0) return -100000 - depth;
+        if (chain < 0 && (depth <= 0 || this.nodes > 150000) && !root) return this.evaluate(side);
+
+        Step[] steps = this.legal(side, chain, seen, lastDir);
+        if (chain < 0 && steps.length() == 0) return -100000 - depth;
+
+        int bestScore = -1000000;
+        if (chain >= 0) {
+            bestScore = -this.search(-side, depth - 1, -beta, -alpha, -1, 0, 0, false);
+            if (root) this.best = [];
+            if (bestScore > alpha) alpha = bestScore;
+        }
+
+        for (int i = 0; i < steps.length(); i++) {
+            if (alpha >= beta) break;
+            Step s = steps[i];
+            int[] taken = this.apply(s, side);
+            int nextSeen = seen | (1 << s.from) | (1 << s.to);
+            bool more = false;
+            if (s.kind != 0) more = this.legal(side, s.to, nextSeen, s.to - s.from).length() > 0;
+            int score = 0;
+            if (more) score = this.search(side, depth, alpha, beta, s.to, nextSeen, s.to - s.from, false);
+            else score = -this.search(-side, depth - 1, -beta, -alpha, -1, 0, 0, false);
+            this.undo(s, side, taken);
+
+            if (score > bestScore) {
+                bestScore = score;
+                if (root) {
+                    this.best = [];
+                    this.best.add(s);
+                }
+            }
+            if (score > alpha) alpha = score;
+        }
+        return bestScore;
+    }
+
+    // Mamerina ny fihetsika tsara indrindra (mety foana raha mijanona amin'ny chain).
+    Step[] findBest(int side, int depth, int chain, int seen, int lastDir) {
+        this.nodes = 0;
+        this.best = [];
+        this.search(side, depth, -1000000, 1000000, chain, seen, lastDir, true);
+        return this.best;
+    }
+}
+
+// ---- Thread: AI mieritreritra (antsoina amin'ny Future) ----
+// out dia fenoina amin'ny Step voafidy (0 = mijanona raha chain).
+int aiThink(Board board, int side, int depth, int chain, int seen, int lastDir, Step[] out) {
+    Thread.sleep(200);
+    for (Step s : board.findBest(side, depth, chain, seen, lastDir)) out.add(s);
+    return out.length();
+}
+
+string join(int[] values) {
+    string s = "";
+    for (int i = 0; i < values.length(); i++) {
+        if (i > 0) s = s + ",";
+        s = s + values[i].toString();
+    }
+    return "[" + s + "]";
+}
+
+class Game {
+    public Board board;
+    public int human;          // 1 na -1
+    public int cpu;
+    public int side;           // anjara ankehitriny
+    public int chain;          // -1 na index ny vato manohy
+    public int seen;
+    public int lastDir;
+    public int quiet;
+    public Step[] legal;
+    public Step[] pending;     // roa (manatona / mihataka)
+    public int selected;
+
+    Game(int humanSide) {
+        this.board = Board();
+        this.human = humanSide;
+        this.cpu = -humanSide;
+        this.side = WHITE;     // X manomboka foana
+        this.chain = -1;
+        this.seen = 0;
+        this.lastDir = 0;
+        this.quiet = 0;
+        this.selected = -1;
+        this.pending = [];
+        this.refreshLegal();
+    }
+
+    void refreshLegal() {
+        this.legal = this.board.legal(this.side, this.chain, this.seen, this.lastDir);
+        this.pending = [];
+        if (this.chain >= 0) this.selected = this.chain;
+        else this.selected = -1;
+    }
+
+    bool isOver() {
+        if (this.board.count(WHITE) == 0 || this.board.count(BLACK) == 0) return true;
+        if (this.chain < 0 && this.board.legal(this.side, -1, 0, 0).length() == 0) return true;
+        if (this.quiet >= 60) return true;
+        return false;
+    }
+
+    int winner() {
+        if (this.board.count(WHITE) == 0) return BLACK;
+        if (this.board.count(BLACK) == 0) return WHITE;
+        if (this.quiet >= 60) return 0;
+        // tsy manana fihetsika
+        return -this.side;
+    }
+
+    void endTurn() {
+        this.chain = -1;
+        this.seen = 0;
+        this.lastDir = 0;
+        this.side = -this.side;
+        this.refreshLegal();
+    }
+
+    void apply(Step s) {
+        int[] taken = this.board.apply(s, this.side);
+        this.pending = [];
+        if (s.kind == 0) {
+            this.quiet++;
+            this.endTurn();
+            return;
+        }
+        this.quiet = 0;
+        this.seen = this.seen | (1 << s.from) | (1 << s.to);
+        this.lastDir = s.to - s.from;
+        this.chain = s.to;
+        this.legal = this.board.legal(this.side, this.chain, this.seen, this.lastDir);
+        this.selected = s.to;
+        if (this.legal.length() == 0) this.endTurn();
+    }
+
+    void click(int i) {
+        if (this.side != this.human || this.isOver()) return;
+
+        // Safidy manatona / mihataka: tsindrio vato ho baboina
+        if (this.pending.length() > 0) {
+            for (Step s : this.pending) {
+                for (int c : this.board.victims(s, this.side)) {
+                    if (c == i) { this.apply(s); return; }
+                }
+            }
+            this.pending = [];
+            return;
+        }
+
+        // Safidy vato (fanombohana)
+        if (this.chain < 0 && this.board.cells[i] == this.human) {
+            this.selected = i;
+            return;
+        }
+
+        // Safidy toerana haleha
+        Step[] matches = [];
+        for (Step s : this.legal) {
+            if (s.from == this.selected && s.to == i) matches.add(s);
+        }
+        if (matches.length() == 1) this.apply(matches[0]);
+        else if (matches.length() > 1) this.pending = matches;
+    }
+
+    void stopChain() {
+        if (this.chain >= 0 && this.side == this.human) this.endTurn();
+    }
+
+    string json(bool busy) {
+        int[] targets = [];
+        int[] choices = [];
+        for (Step s : this.legal) {
+            if (s.from == this.selected) targets.add(s.to);
+        }
+        for (Step s : this.pending) {
+            for (int c : this.board.victims(s, this.side)) choices.add(c);
+        }
+
+        string status = "Anjaranao";
+        if (this.side == this.cpu) status = "Anjaran'ny AI";
+        if (this.chain >= 0 && this.side == this.human) status = "Tohizo ny fisamborana, na ajanony";
+        if (this.pending.length() > 0) status = "Tsindrio ny vato tianao hobaboina (manatona / mihataka)";
+        if (busy) status = "Mieritreritra ny AI...";
+        if (this.isOver()) {
+            int w = this.winner();
+            if (w == 0) status = "Sahala!";
+            else if (w == this.human) status = "Nandresy ianao!";
+            else status = "Nandresy ny AI!";
+        }
+
+        return "{\"cells\":" + join(this.board.cells)
+            + ",\"targets\":" + join(targets)
+            + ",\"choices\":" + join(choices)
+            + ",\"selected\":" + this.selected.toString()
+            + ",\"chain\":" + JSON.stringifyBool(this.chain >= 0 && !busy)
+            + ",\"busy\":" + JSON.stringifyBool(busy)
+            + ",\"over\":" + JSON.stringifyBool(this.isOver())
+            + ",\"human\":" + this.human.toString()
+            + ",\"status\":" + JSON.stringifyString(status) + "}";
+    }
+}
+
+void pause(int window, int ms) {
+    for (int t = 0; t < ms && nexus_window_is_open_handle(window) == 1; t += 15) {
+        string ignored = nexus_window_poll_message_handle(window);
+        Thread.sleep(15);
+    }
+}
+
+if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
+    write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(
+            app, "Fanoron-tsivy", 820, 620, File("page.html").readAsString(), "{}");
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            Game game = Game(BLACK);   // default: olona = O (mainty), AI = X
+            int depth = 3;
+
+            nexus_window_post_handle(window, game.json(false));
+            string msg = nexus_window_wait_message_handle(window);
+
+            while (nexus_window_is_open_handle(window) == 1 && msg != "") {
+                JsonValue d = JSON.parse(msg);
+                string cmd = d.getString("cmd");
+
+                if (cmd == "new") {
+                    int first = d.getInt("first");   // 1 = olona X, 2 = olona O
+                    depth = d.getInt("depth");
+                    if (depth < 1) depth = 1;
+                    if (depth > 5) depth = 5;
+                    int humanSide = (first == 1) ? WHITE : BLACK;
+                    game = Game(humanSide);
+                } else if (cmd == "click" && game.side == game.human && !game.isOver()) {
+                    game.click(d.getInt("i"));
+                } else if (cmd == "stop" && game.chain >= 0 && game.side == game.human) {
+                    game.stopChain();
+                }
+
+                // AI turn (mety misesy raha chain)
+                while (game.side == game.cpu && !game.isOver()
+                       && nexus_window_is_open_handle(window) == 1) {
+                    nexus_window_post_handle(window, game.json(true));
+                    Step[] found = [];
+                    Board snapshot = game.board.clone();
+                    Future<int> answer = Future<int>(
+                        aiThink, snapshot, game.cpu, depth,
+                        game.chain, game.seen, game.lastDir, found);
+
+                    while (!answer.isDone() && nexus_window_is_open_handle(window) == 1) {
+                        pause(window, 15);
+                    }
+                    int count = answer.get();
+                    if (count == 0) {
+                        // AI mijanona (chain) na tsy misy fihetsika
+                        game.endTurn();
+                    } else {
+                        game.apply(found[0]);
+                        nexus_window_post_handle(window, game.json(true));
+                        pause(window, 400);
+                    }
+                }
+
+                nexus_window_post_handle(window, game.json(false));
+                msg = nexus_window_wait_message_handle(window);
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}
