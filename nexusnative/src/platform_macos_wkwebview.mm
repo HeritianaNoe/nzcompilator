@@ -33,6 +33,10 @@ bool window_wait(void*p,std::string& out){auto*w=static_cast<Window*>(p);if(!w)r
    if(e)[NSApp sendEvent:e]; } }
  if(w->bridge->closed)return false;
  out=w->bridge->inbox.front();w->bridge->inbox.pop();return true;}
+bool window_poll(void*p){auto*w=static_cast<Window*>(p);if(!w)return false;
+ @autoreleasepool { NSEvent*e; while((e=[NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate distantPast] inMode:NSDefaultRunLoopMode dequeue:YES]))[NSApp sendEvent:e]; }
+ return !w->bridge->closed;}
+bool window_take(void*p,std::string&out){auto*w=static_cast<Window*>(p);if(!w||w->bridge->inbox.empty())return false;out=w->bridge->inbox.front();w->bridge->inbox.pop();return true;}
 void window_destroy(void*p){auto*w=static_cast<Window*>(p);if(!w)return;dispatch_async(dispatch_get_main_queue(),^{[w->window close];});delete w;}
 void window_show(void*p){auto*w=static_cast<Window*>(p);if(w)dispatch_async(dispatch_get_main_queue(),^{[w->window makeKeyAndOrderFront:nil];});}
 void window_hide(void*p){auto*w=static_cast<Window*>(p);if(w)dispatch_async(dispatch_get_main_queue(),^{[w->window orderOut:nil];});}

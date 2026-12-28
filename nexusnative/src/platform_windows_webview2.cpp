@@ -58,6 +58,9 @@ bool window_wait(void*p,std::string& out){auto*w=static_cast<Window*>(p);if(!w)r
  while(w->inbox.empty()&&w->hwnd){ if(GetMessageW(&m,nullptr,0,0)<=0)break; TranslateMessage(&m);DispatchMessageW(&m); }
  if(!w->hwnd||w->inbox.empty())return false;
  out=w->inbox.front();w->inbox.pop();return true;}
+bool window_poll(void*p){auto*w=static_cast<Window*>(p);if(!w)return false;
+ MSG m{}; while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);} return w->hwnd!=nullptr;}
+bool window_take(void*p,std::string&out){auto*w=static_cast<Window*>(p);if(!w||w->inbox.empty())return false;out=w->inbox.front();w->inbox.pop();return true;}
 void window_destroy(void*p){auto*w=static_cast<Window*>(p);if(!w)return;if(w->hwnd)DestroyWindow(w->hwnd);delete w;}
 void window_show(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_SHOW);}
 void window_hide(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_HIDE);}

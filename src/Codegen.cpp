@@ -381,7 +381,9 @@ llvm::Value* Codegen::coerceValue(llvm::Value* val, llvm::Type* targetTy) {
 // Element kind helpers (shared)
 int Codegen::elemKindOf(const Type& e) {
     if (e.kind == TypeKind::String) return 1;
-    if (e.kind == TypeKind::Int || e.kind == TypeKind::Bool || e.kind == TypeKind::Unknown) return 0;
+    // Enums are i64 values pushed with nz_int_array_add, so they must be read and written the same way.
+    if (e.kind == TypeKind::Int || e.kind == TypeKind::Bool || e.kind == TypeKind::Enum ||
+        e.kind == TypeKind::Unknown) return 0;
     return 2;
 }
 

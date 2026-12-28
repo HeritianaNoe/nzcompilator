@@ -80,14 +80,24 @@ int64_t nexus_window_create_data_handle(int64_t a, const char* title, int64_t wi
     const std::string page = nexus::page::with_data(html, json);
     return nexus_window_create_handle(a, title, width, height, page.c_str(), "");
 }
+static std::list<std::string> kept;   // NZ keeps the pointer, so the text must stay alive
+static const char* keep(std::string message) { kept.push_back(std::move(message)); return kept.back().c_str(); }
+// Non-blocking pair, for programs that run work in another thread.
+int64_t nexus_window_is_open_handle(int64_t h) {
+    auto* w = static_cast<NexusWindow*>(from_handle(h));
+    return w && nexus::platform::window_poll(w->native) ? 1 : 0;
+}
+const char* nexus_window_poll_message_handle(int64_t h) {
+    auto* w = static_cast<NexusWindow*>(from_handle(h));
+    std::string message;
+    return w && nexus::platform::window_take(w->native, message) ? keep(std::move(message)) : "";
+}
 // JS -> NZ. Returns "" once the window is closed.
 const char* nexus_window_wait_message_handle(int64_t h) {
     auto* w = static_cast<NexusWindow*>(from_handle(h));
     std::string message;
     if (!w || !nexus::platform::window_wait(w->native, message)) return "";
-    static std::list<std::string> kept;   // NZ keeps the pointer, so the text must stay alive
-    kept.push_back(std::move(message));
-    return kept.back().c_str();
+    return keep(std::move(message));
 }
 // NZ -> JS. The text travels as an escaped string literal: it is never run as code.
 void nexus_window_post_handle(int64_t h, const char* json) {

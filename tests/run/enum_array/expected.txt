@@ -1,0 +1,5 @@
+global: true
+viavar: true
+int: 7
+ctor: true
+after: true direct: true

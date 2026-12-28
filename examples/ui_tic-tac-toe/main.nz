@@ -1,0 +1,179 @@
+// Tic-tac-toe: ianao (X) vs AI (O). Fenetre (page.html) + AI anaty thread (Future<int>).
+import nz.math;
+import nz.system;
+import nz.io;
+import nz.json;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_show_handle(int window);
+extern void nexus_window_destroy_handle(int window);
+extern int nexus_window_is_open_handle(int window);
+extern string nexus_window_wait_message_handle(int window);
+extern string nexus_window_poll_message_handle(int window);
+extern void nexus_window_post_handle(int window, string json);
+
+class Board {
+    public string[] cells;
+
+    Board() {
+        this.cells = [];
+        this.reset();
+    }
+
+    void reset() {
+        while (this.cells.length() > 0) this.cells.removeAt(0);
+        for (int i = 0; i < 9; i++) this.cells.add((i + 1).toString());
+    }
+
+    void print() {
+        write("");
+        for (int r = 0; r < 3; r++) {
+            int i = r * 3;
+            write(" " + this.cells[i] + " | " + this.cells[i + 1] + " | " + this.cells[i + 2]);
+            if (r < 2) write("---+---+---");
+        }
+        write("");
+    }
+
+    bool isFree(int i) {
+        return this.cells[i] != "X" && this.cells[i] != "O";
+    }
+
+    void play(int i, string player) {
+        this.cells[i] = player;
+    }
+
+    bool line(int a, int b, int c, string p) {
+        return this.cells[a] == p && this.cells[b] == p && this.cells[c] == p;
+    }
+
+    bool wins(string p) {
+        for (int i = 0; i < 3; i++) {
+            if (this.line(i * 3, i * 3 + 1, i * 3 + 2, p)) return true;   // andalana
+            if (this.line(i, i + 3, i + 6, p)) return true;               // tsanganana
+        }
+        return this.line(0, 4, 8, p) || this.line(2, 4, 6, p);            // diagonaly
+    }
+
+    bool isFull() {
+        for (int i = 0; i < 9; i++) {
+            if (this.isFree(i)) return false;
+        }
+        return true;
+    }
+}
+
+// Negamax: ny isa ho an'ny mpilalao "p" izay hilalao.
+int score(Board b, string p, int depth) {
+    string other = p == "X" ? "O" : "X";
+    if (b.wins(other)) return -10 - depth;
+    if (b.isFull() || depth == 0) return 0;
+    int best = -100;
+    for (int i = 0; i < 9; i++) {
+        if (!b.isFree(i)) continue;
+        string before = b.cells[i];
+        b.play(i, p);
+        int s = -score(b, other, depth - 1);
+        b.cells[i] = before;
+        if (s > best) best = s;
+    }
+    return best;
+}
+
+Board copyOf(Board b) {
+    Board c = Board();
+    for (int i = 0; i < 9; i++) c.cells[i] = b.cells[i];
+    return c;
+}
+
+// Ao anaty thread: mamerina ny sela safidin'ny AI.
+int aiThink(Board b, int depth) {
+    Thread.sleep(400);
+    int best = -100;
+    int choice = -1;
+    int ties = 0;
+    for (int i = 0; i < 9; i++) {
+        if (!b.isFree(i)) continue;
+        string before = b.cells[i];
+        b.play(i, "O");
+        int s = -score(b, "X", depth - 1);
+        b.cells[i] = before;
+        if (s > best) {
+            best = s;
+            choice = i;
+            ties = 1;
+        } else if (s == best) {
+            ties++;
+            if (Math.random() * ties < 1.0) choice = i;
+        }
+    }
+    return choice;
+}
+
+bool isOver(Board b) { return b.wins("X") || b.wins("O") || b.isFull(); }
+
+string stateJson(Board b, bool busy) {
+    string cells = "";
+    for (int i = 0; i < 9; i++) {
+        if (i > 0) cells = cells + ",";
+        if (b.cells[i] == "X") cells = cells + "1";
+        else if (b.cells[i] == "O") cells = cells + "2";
+        else cells = cells + "0";
+    }
+    string status = "Anjaranao (X)";
+    if (busy) status = "Mieritreritra ny AI...";
+    if (b.isFull()) status = "Sahala!";
+    if (b.wins("X")) status = "Nandresy ianao!";
+    if (b.wins("O")) status = "Nandresy ny AI!";
+    return "{\"cells\":[" + cells + "],\"targets\":[],\"selected\":-1,\"busy\":"
+        + JSON.stringifyBool(busy || isOver(b)) + ",\"status\":" + JSON.stringifyString(status) + "}";
+}
+
+if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
+    write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(app, "Tic-tac-toe", 520, 680, File("page.html").readAsString(), "{}");
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            Board board = Board();
+            int depth = 4;
+            bool aiTurn = false;
+            string msg = nexus_window_wait_message_handle(window);
+            while (msg != "") {
+                JsonDocument d = JsonDocument(msg);
+                string cmd = d.getString("cmd");
+                if (cmd == "new") {
+                    board = Board();
+                    depth = d.getInt("depth");
+                    aiTurn = d.getInt("first") == 2;
+                } else if (cmd == "click" && !isOver(board)) {
+                    int i = d.getInt("i");
+                    if (board.isFree(i)) {
+                        board.play(i, "X");
+                        aiTurn = true;
+                    }
+                }
+                if (aiTurn && !isOver(board)) {
+                    nexus_window_post_handle(window, stateJson(board, true));
+                    Future<int> answer = Future<int>(aiThink, copyOf(board), depth);
+                    while (!answer.isDone() && nexus_window_is_open_handle(window) == 1) {
+                        string ignored = nexus_window_poll_message_handle(window);
+                        Thread.sleep(15);
+                    }
+                    int move = answer.get();
+                    if (move >= 0) board.play(move, "O");
+                }
+                aiTurn = false;
+                nexus_window_post_handle(window, stateJson(board, false));
+                msg = nexus_window_wait_message_handle(window);
+            }
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}

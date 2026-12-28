@@ -1,0 +1,17 @@
+enum P { E, W }
+P[] g = [];
+g.add(P.E); g.add(P.E);
+g[1] = P.W;
+write("global: {g[1] == P.W}");
+P x = g[1];
+write("viavar: {x == P.W}");
+int[] n = [];
+n.add(0); n.add(0); n[1] = 7;
+write("int: {n[1]}");
+class B {
+    public P[] cells;
+    B() { this.cells = []; this.cells.add(P.E); this.cells[0] = P.W; P y = this.cells[0]; write("ctor: {y == P.W}"); }
+}
+B b = B();
+P z = b.cells[0];
+write("after: {z == P.W} direct: {b.cells[0] == P.W}");

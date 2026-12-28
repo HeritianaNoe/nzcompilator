@@ -88,6 +88,8 @@ NEXUS_API int64_t nexus_window_create_data_handle(int64_t app, const char* title
                                                    int64_t width, int64_t height,
                                                    const char* html, const char* json);
 NEXUS_API const char* nexus_window_wait_message_handle(int64_t window);
+NEXUS_API int64_t nexus_window_is_open_handle(int64_t window);
+NEXUS_API const char* nexus_window_poll_message_handle(int64_t window);
 NEXUS_API void nexus_window_post_handle(int64_t window, const char* json);
 NEXUS_API void nexus_window_destroy_handle(int64_t window);
 NEXUS_API void nexus_window_show_handle(int64_t window);

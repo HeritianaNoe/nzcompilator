@@ -16,4 +16,7 @@ void window_set_size(void* window, int width, int height);
 void window_eval(void* window, const char* javascript);
 // Pumps UI events until the page sends a message (true) or the window is closed (false).
 bool window_wait(void* window, std::string& message);
+// Never blocks: handles pending events. Returns false once the window is closed.
+bool window_poll(void* window);
+bool window_take(void* window, std::string& message);
 }

@@ -34,6 +34,9 @@ bool window_wait(void* p,std::string& out){auto*w=static_cast<Window*>(p); if(!w
  while(w->inbox.empty()&&w->top) gtk_main_iteration();
  if(!w->top) return false;
  out=w->inbox.front(); w->inbox.pop(); return true;}
+bool window_poll(void*p){auto*w=static_cast<Window*>(p);if(!w)return false;
+ while(gtk_events_pending()) gtk_main_iteration(); return w->top!=nullptr;}
+bool window_take(void*p,std::string&out){auto*w=static_cast<Window*>(p);if(!w||w->inbox.empty())return false;out=w->inbox.front();w->inbox.pop();return true;}
 void window_destroy(void* p){auto*w=static_cast<Window*>(p); if(!w)return; if(w->top)gtk_widget_destroy(w->top); delete w;}
 void window_show(void*p){auto*w=static_cast<Window*>(p);if(w&&w->top)gtk_widget_show_all(w->top);}
 void window_hide(void*p){auto*w=static_cast<Window*>(p);if(w&&w->top)gtk_widget_hide(w->top);}
