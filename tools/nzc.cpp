@@ -644,6 +644,11 @@ int main(int argc, char** argv) {
     if (outputName.empty()) outputName = winTarget ? "a.exe" : "a.out";
     fs::path exePath(outputName);
     if (winTarget && exePath.extension() != ".exe") exePath += ".exe";
+    // "-o out/pong/pong.exe": create the output folder (the linker does not).
+    if (!checkOnly && exePath.has_parent_path()) {
+        std::error_code dirEc;
+        fs::create_directories(exePath.parent_path(), dirEc);   // a failure is reported by the linker
+    }
 
 #ifdef NZ_ENABLE_NEXUSNATIVE
     fs::path nexusNativeLibrary;
@@ -964,8 +969,8 @@ int main(int argc, char** argv) {
         }
 
         std::error_code ec;
-        // "nzc build": keep assets/ beside the program so it also starts by double-click.
-        if (!runAfter) {
+        // "nzc build" and "nzc run": deploy assets/ beside the new program.
+        {
             const fs::path from = fs::absolute(fs::path(inputPath), ec).parent_path() / "assets";
             const fs::path to = fs::absolute(exePath, ec).parent_path() / "assets";
             std::error_code aec;

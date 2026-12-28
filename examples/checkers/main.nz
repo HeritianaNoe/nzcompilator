@@ -1,0 +1,198 @@
+// Checkers (dame) 8x8 ho an'ny mpilalao 2, amin'ny console
+// X = 1 (miakatra), O = -1 (midina). Pion = 1, dame (king) = 2.
+
+class Move {
+    public int from;
+    public int to;
+    public bool capture;
+
+    Move(int from, int to, bool capture) {
+        this.from = from;
+        this.to = to;
+        this.capture = capture;
+    }
+}
+
+class Board {
+    public int[] cells;
+
+    Board() {
+        this.cells = [];
+        for (int i = 0; i < 64; i++) {
+            int r = i / 8;
+            int v = 0;
+            if ((r + i % 8) % 2 == 1) {
+                if (r < 3) v = -1;
+                if (r > 4) v = 1;
+            }
+            this.cells.add(v);
+        }
+    }
+
+    string symbol(int i) {
+        int v = this.cells[i];
+        if (v == 1) return "x";
+        if (v == 2) return "X";
+        if (v == -1) return "o";
+        if (v == -2) return "O";
+        if ((i / 8 + i % 8) % 2 == 1) return ".";
+        return " ";
+    }
+
+    void print() {
+        write("");
+        write("    a b c d e f g h");
+        for (int r = 0; r < 8; r++) {
+            string row = " " + (8 - r).toString() + "  ";
+            for (int c = 0; c < 8; c++) row = row + this.symbol(r * 8 + c) + " ";
+            write(row + " " + (8 - r).toString());
+        }
+        write("    a b c d e f g h");
+        write("");
+    }
+
+    bool belongs(int i, int side) {
+        return this.cells[i] * side > 0;
+    }
+
+    // ampiana ao amin'ny moves izay azon'ny vato eo amin'ny 'from' atao
+    void collect(int from, Move[] moves, bool capturesOnly) {
+        int v = this.cells[from];
+        int side = 1;
+        if (v < 0) side = -1;
+        bool king = v == 2 || v == -2;
+        int r = from / 8;
+        int c = from % 8;
+
+        for (int dr = -1; dr <= 1; dr = dr + 2) {
+            if (!king && dr == side) continue;   // pion: mandroso ihany
+            for (int dc = -1; dc <= 1; dc = dc + 2) {
+                int r1 = r + dr;
+                int c1 = c + dc;
+                if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7) continue;
+                int near = r1 * 8 + c1;
+                if (this.cells[near] == 0) {
+                    if (!capturesOnly) moves.add(Move(from, near, false));
+                } else if (!this.belongs(near, side)) {
+                    int r2 = r1 + dr;
+                    int c2 = c1 + dc;
+                    if (r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) continue;
+                    if (this.cells[r2 * 8 + c2] == 0) moves.add(Move(from, r2 * 8 + c2, true));
+                }
+            }
+        }
+    }
+
+    // fitsipika: raha misy azo hanina dia tsy maintsy mihinana
+    Move[] legalMoves(int side) {
+        Move[] all = [];
+        for (int i = 0; i < 64; i++) {
+            if (this.belongs(i, side)) this.collect(i, all, false);
+        }
+        Move[] captures = [];
+        for (int i = 0; i < all.length(); i++) {
+            if (all[i].capture) captures.add(all[i]);
+        }
+        if (captures.length() > 0) return captures;
+        return all;
+    }
+
+    // mamerina true raha lasa dame ilay pion
+    bool apply(Move m) {
+        int v = this.cells[m.from];
+        this.cells[m.to] = v;
+        this.cells[m.from] = 0;
+        if (m.capture) this.cells[(m.from + m.to) / 2] = 0;
+        if ((v == 1 && m.to / 8 == 0) || (v == -1 && m.to / 8 == 7)) {
+            this.cells[m.to] = v * 2;
+            return true;
+        }
+        return false;
+    }
+}
+
+// "b3" -> index 0..63, raha diso -> -1
+int parseSquare(string s) {
+    if (s.length() != 2) return -1;
+    int c = "abcdefgh".indexOf(s.substring(0, 1));
+    int r = "87654321".indexOf(s.substring(1, 2));
+    if (c < 0 || r < 0) return -1;
+    return r * 8 + c;
+}
+
+string squareName(int i) {
+    return "abcdefgh".substring(i % 8, i % 8 + 1) + (8 - i / 8).toString();
+}
+
+Board board = Board();
+int side = 1;
+int forced = -1;      // vato tsy maintsy manohy mihinana
+int quiet = 0;        // hetsika dame tsy misy fihinanana
+
+write("=== CHECKERS ===");
+write("Soraty ohatra: c3 d4  ('q' na andalana foana = mivoaka)");
+
+while (true) {
+    string name = "X";
+    if (side < 0) name = "O";
+
+    Move[] moves = [];
+    if (forced >= 0) board.collect(forced, moves, true);
+    else moves = board.legalMoves(side);
+
+    board.print();
+    if (moves.length() == 0) {
+        if (side > 0) write("Nandresy i O!");
+        else write("Nandresy i X!");
+        break;
+    }
+    if (quiet >= 80) {
+        write("Sahala!");
+        break;
+    }
+
+    write("Anjaran'i " + name + ". Azo atao:");
+    string list = "";
+    for (int i = 0; i < moves.length(); i++) {
+        list = list + " " + squareName(moves[i].from) + "-" + squareName(moves[i].to);
+    }
+    write(list);
+
+    string input = readLine().trim().toLowerCase();
+    if (input == "q" || input == "") break;
+
+    int from = -1;
+    int to = -1;
+    if (input.length() == 5) {
+        from = parseSquare(input.substring(0, 2));
+        to = parseSquare(input.substring(3, 5));
+    }
+
+    int found = -1;
+    for (int i = 0; i < moves.length(); i++) {
+        if (moves[i].from == from && moves[i].to == to) found = i;
+    }
+    if (found < 0) {
+        write("Tsy azo atao izany. Fidio ao amin'ny lisitra.");
+        continue;
+    }
+
+    Move m = moves[found];
+    bool wasKing = board.cells[m.from] == 2 || board.cells[m.from] == -2;
+    if (wasKing && !m.capture) quiet++;
+    else quiet = 0;
+
+    bool crowned = board.apply(m);
+
+    if (m.capture && !crowned) {
+        Move[] more = [];
+        board.collect(m.to, more, true);
+        if (more.length() > 0) {
+            forced = m.to;
+            write("Mbola tsy maintsy mihinana!");
+            continue;
+        }
+    }
+    forced = -1;
+    side = -side;
+}
