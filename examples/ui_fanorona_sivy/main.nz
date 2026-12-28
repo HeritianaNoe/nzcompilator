@@ -361,6 +361,8 @@ class Game {
             + ",\"busy\":" + JSON.stringifyBool(busy)
             + ",\"over\":" + JSON.stringifyBool(this.isOver())
             + ",\"human\":" + this.human.toString()
+            + ",\"whiteCount\":" + this.board.count(WHITE).toString()
+            + ",\"blackCount\":" + this.board.count(BLACK).toString()
             + ",\"status\":" + JSON.stringifyString(status) + "}";
     }
 }
@@ -388,7 +390,8 @@ if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
             string msg = nexus_window_wait_message_handle(window);
 
             while (nexus_window_is_open_handle(window) == 1 && msg != "") {
-                JsonValue d = JSON.parse(msg);
+                // JsonDocument (tsy JsonValue) no manana getString / getInt — toy ny ui_fanorona_dimy
+                JsonDocument d = JsonDocument(msg);
                 string cmd = d.getString("cmd");
 
                 if (cmd == "new") {
