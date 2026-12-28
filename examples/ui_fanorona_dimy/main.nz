@@ -131,12 +131,19 @@ void pause(int window, int ms) {
     }
 }
 
-// page.html dia eo akaikin'ny main.nz (NZ_APP_DIR apetraky ny "nzc run").
-string appDir = Process.env("NZ_APP_DIR");
-string pagePath = appDir == "" ? "page.html" : appDir + "/page.html";
+// page.html: akaikin'ny main.nz (NZ_APP_DIR), na ny folder misy anao, na avy amin'ny racine.
+string findPage() {
+    string appDir = Process.env("NZ_APP_DIR");
+    if (appDir != "" && File(appDir + "/page.html").isExists()) return appDir + "/page.html";
+    if (File(pagePath).isExists()) return "page.html";
+    return "examples/ui_fanorona_dimy/page.html";
+}
+string pagePath = findPage();
 
-if (nexus_webview_available() == 0 || !File(pagePath).isExists()) {
-    write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
+if (nexus_webview_available() == 0) {
+    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NexusNative.dll ary NEXUS_HEADLESS.");
+} else if (!File(pagePath).isExists()) {
+    write("Tsy hita ny page.html: apetraho akaikin'ny main.nz na akaikin'ny .exe.");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {

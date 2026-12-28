@@ -19,9 +19,14 @@ string state(string hafatra) {
         + ",\"hafatra\":" + JSON.stringifyString(hafatra) + "}";
 }
 
-// page.html dia eo akaikin'ny main.nz (NZ_APP_DIR apetraky ny "nzc run").
-string appDir = Process.env("NZ_APP_DIR");
-string pagePath = appDir == "" ? "page.html" : appDir + "/page.html";
+// page.html: akaikin'ny main.nz (NZ_APP_DIR), na ny folder misy anao, na avy amin'ny racine.
+string findPage() {
+    string appDir = Process.env("NZ_APP_DIR");
+    if (appDir != "" && File(appDir + "/page.html").isExists()) return appDir + "/page.html";
+    if (File(pagePath).isExists()) return "page.html";
+    return "examples/ui_separate/page.html";
+}
+string pagePath = findPage();
 
 if (nexus_webview_available() == 0) {
     write("WebView tsy misy amin'ity build ity.");
