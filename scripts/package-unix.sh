@@ -62,9 +62,9 @@ mkdir -p "$STAGE"/{bin,include,runtime,lib,examples,docs,tests} "$STAGE"/libs/{r
 # compiler + runtime sources (nzc compiles runtime on demand, found at ../runtime)
 cp "$BUILD/nzc" "$STAGE/bin/"
 # NexusNative: nzc looks for the library next to itself and for the loader in ../runtime
-cp "$BUILD/nexusnative/libNexusNative.$SHARED" "$STAGE/bin/"
+cp "$BUILD/nexusnative/libnz_native.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_nexusnative_loader.c" "$STAGE/runtime/"
-cp "$BUILD/libNZStd.$SHARED" "$STAGE/bin/"
+cp "$BUILD/libnz_libstd.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_runtime.c" "$ROOT/runtime/nz_runtime.h" "$STAGE/runtime/"
 cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"
 cp -R "$ROOT/lib/." "$STAGE/lib/"
@@ -161,7 +161,7 @@ CNAME="nzc-compiler-$OS-$ARCH"
 CSTAGE="$TMP_ROOT/$CNAME"
 mkdir -p "$CSTAGE"/{bin,runtime,lib,libs}
 cp -R "$STAGE/third_party" "$CSTAGE/"
-cp "$STAGE/bin/nzc" "$STAGE/bin/libNexusNative.$SHARED" "$STAGE/bin/libNZStd.$SHARED" "$CSTAGE/bin/"
+cp "$STAGE/bin/nzc" "$STAGE/bin/libnz_native.$SHARED" "$STAGE/bin/libnz_libstd.$SHARED" "$CSTAGE/bin/"
 cp "$STAGE/runtime/"* "$CSTAGE/runtime/"
 cp -R "$STAGE/lib/." "$CSTAGE/lib/"
 cp -R "$STAGE/libs/." "$CSTAGE/libs/"

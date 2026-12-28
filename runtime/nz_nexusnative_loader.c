@@ -11,8 +11,8 @@ static void nz_load_nexusnative(void) {
     DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
     if (!n || n >= MAX_PATH) return;
     while (n && path[n - 1] != '\\' && path[n - 1] != '/') --n;
-    if (n + sizeof("NexusNative.dll") >= MAX_PATH) return;
-    snprintf(path + n, MAX_PATH - n, "%s", "NexusNative.dll");
+    if (n + sizeof("nz_native.dll") >= MAX_PATH) return;
+    snprintf(path + n, MAX_PATH - n, "%s", "nz_native.dll");
     nz_nexusnative_module = LoadLibraryA(path);
 }
 #  if defined(__GNUC__) || defined(__clang__)   /* llvm-mingw, the toolchain nzc drives */
@@ -33,7 +33,7 @@ __attribute__((constructor)) static void nz_load_nexusnative(void) {
     char path[PATH_MAX]; uint32_t size = sizeof(path);
     if (_NSGetExecutablePath(path, &size) != 0) return;
     char *slash = strrchr(path, '/'); if (!slash) return;
-    strcpy(slash + 1, "libNexusNative.dylib");
+    strcpy(slash + 1, "libnz_native.dylib");
     nz_nexusnative_module = dlopen(path, RTLD_NOW | RTLD_LOCAL);
 }
 #else
@@ -49,7 +49,7 @@ __attribute__((constructor)) static void nz_load_nexusnative(void) {
     if (n <= 0 || (size_t)n >= sizeof(path)) return;
     path[n] = '\0';
     char *slash = strrchr(path, '/'); if (!slash) return;
-    strcpy(slash + 1, "libNexusNative.so");
+    strcpy(slash + 1, "libnz_native.so");
     nz_nexusnative_module = dlopen(path, RTLD_NOW | RTLD_LOCAL);
 }
 #endif

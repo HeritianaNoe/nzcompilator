@@ -651,11 +651,11 @@ int main(int argc, char** argv) {
     {
         std::vector<fs::path> candidates;
 #  if defined(_WIN32)
-        const char* libraryName = "NexusNative.dll";
+        const char* libraryName = "nz_native.dll";
 #  elif defined(__APPLE__)
-        const char* libraryName = "libNexusNative.dylib";
+        const char* libraryName = "libnz_native.dylib";
 #  else
-        const char* libraryName = "libNexusNative.so";
+        const char* libraryName = "libnz_native.so";
 #  endif
 #  ifdef NZ_NEXUSNATIVE_LIBRARY_DIR
         candidates.emplace_back(fs::u8path(NZ_NEXUSNATIVE_LIBRARY_DIR) / libraryName);
@@ -675,7 +675,7 @@ int main(int argc, char** argv) {
         } else {
 #  if defined(_WIN32)
             // The linker consumes the import library; the DLL itself is copied beside the app below.
-            fs::path importCandidate = nexusNativeLibrary.parent_path() / "NexusNative.lib";
+            fs::path importCandidate = nexusNativeLibrary.parent_path() / "nz_native.lib";
             if (fs::is_regular_file(importCandidate, libraryEc)) nexusNativeLinkLibrary = importCandidate;
 #  else
             nexusNativeLinkLibrary = nexusNativeLibrary;
@@ -814,13 +814,13 @@ int main(int argc, char** argv) {
         fs::path stdShared, stdLink;
         if (targetTriple.empty() && !std::getenv("NZ_STATIC") && !std::getenv("NZ_RUNTIME") && !std::getenv("NZ_NO_GC")) {
             std::error_code sec;
-            const fs::path lib = binDir / (kWindows ? "NZStd.dll" :
+            const fs::path lib = binDir / (kWindows ? "nz_libstd.dll" :
 #if defined(__APPLE__)
-                                           "libNZStd.dylib");
+                                           "libnz_libstd.dylib");
 #else
-                                           "libNZStd.so");
+                                           "libnz_libstd.so");
 #endif
-            const fs::path imp = kWindows ? binDir / "libNZStd.dll.a" : lib;
+            const fs::path imp = kWindows ? binDir / "libnz_libstd.dll.a" : lib;
             if (fs::is_regular_file(lib, sec) && fs::is_regular_file(imp, sec)) { stdShared = lib; stdLink = imp; }
         }
         fs::path runtime = !stdShared.empty() ? stdLink

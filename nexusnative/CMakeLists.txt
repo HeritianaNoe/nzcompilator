@@ -66,7 +66,7 @@ target_include_directories(nexusnative PUBLIC include PRIVATE src "${CMAKE_CURRE
 target_link_libraries(nexusnative PRIVATE ${NATIVE_PLATFORM_LIBS})
 target_compile_definitions(nexusnative PRIVATE NEXUS_NATIVE=1 NEXUS_NATIVE_BUILD=1)
 set_target_properties(nexusnative PROPERTIES
-  OUTPUT_NAME NexusNative
+  OUTPUT_NAME nz_native
   WINDOWS_EXPORT_ALL_SYMBOLS ON
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN YES

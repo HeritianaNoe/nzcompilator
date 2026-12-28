@@ -71,7 +71,7 @@ try {
   # compiler (+ app-local VC++ runtime) and sources
   Copy-Item "$Build\nzc.exe" "$stage\bin\"
   # NexusNative: nzc looks for the DLL (and its import library) next to itself, the loader in ..\runtime
-  Copy-Item "$Build\nexusnative\NexusNative.dll","$Build\nexusnative\NexusNative.lib" "$stage\bin\"
+  Copy-Item "$Build\nexusnative\nz_native.dll","$Build\nexusnative\nz_native.lib" "$stage\bin\"
   Copy-Item "$root\runtime\nz_nexusnative_loader.c" "$stage\runtime\"
   foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
     Copy-Item "$env:WINDIR\System32\$dll" "$stage\bin\" -ErrorAction SilentlyContinue
@@ -114,12 +114,12 @@ try {
     Invoke-NativeTool -FilePath $clang -Arguments $sharedArgs -Label "shared runtime ($cfg)"
   }
 
-  # NZStd.dll: the runtime + collector that NZ programs link to (lives next to nzc.exe)
+  # nz_libstd.dll: the runtime + collector that NZ programs link to (lives next to nzc.exe)
   $stdArgs = @("--target=$target", "-shared", "-O2", "-w") + $gcFlags + @(
     "-I$root\runtime", "$root\runtime\nz_runtime.c", "$root\third_party\bdwgc\extra\gc.c",
-    "-o", "$stage\bin\NZStd.dll", "-Wl,--export-all-symbols", "-Wl,--out-implib,$stage\bin\libNZStd.dll.a", "-lws2_32"
+    "-o", "$stage\bin\nz_libstd.dll", "-Wl,--export-all-symbols", "-Wl,--out-implib,$stage\bin\libnz_libstd.dll.a", "-lws2_32"
   )
-  Invoke-NativeTool -FilePath $clang -Arguments $stdArgs -Label "NZStd.dll"
+  Invoke-NativeTool -FilePath $clang -Arguments $stdArgs -Label "nz_libstd.dll"
 
   # library test: build + run against the release static library BEFORE packaging
   Copy-Item "$root\tests\test_runtime.c" "$stage\tests\"

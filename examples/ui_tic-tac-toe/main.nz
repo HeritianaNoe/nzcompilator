@@ -137,7 +137,7 @@ string assetsDir = Assets.dir("examples/ui_tic-tac-toe/assets");
 string pagePath = assetsDir + "/html/page.html";
 
 if (nexus_webview_available() == 0) {
-    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NexusNative.dll ary NEXUS_HEADLESS.");
+    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny nz_native.dll ary NEXUS_HEADLESS.");
 } else if (!File(pagePath).isExists()) {
     write("Tsy hita ny assets/html/page.html: apetraho akaikin'ny main.nz ny folder assets.");
 } else {

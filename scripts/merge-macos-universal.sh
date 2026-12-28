@@ -16,7 +16,7 @@ for PREFIX in nz nzc-compiler; do
   unzip -q "$IN/$X.zip" -d "$TMP"
   unzip -q "$IN/$A.zip" -d "$TMP"
   cp -R "$TMP/$A" "$TMP/$U"
-  for f in bin/nzc bin/libNexusNative.dylib bin/libNZStd.dylib libs/{release,debug}/static/libnz_runtime.a libs/{release,debug}/shared/libnz_runtime.dylib; do
+  for f in bin/nzc bin/libnz_native.dylib bin/libnz_libstd.dylib libs/{release,debug}/static/libnz_runtime.a libs/{release,debug}/shared/libnz_runtime.dylib; do
     "$LIPO" -create "$TMP/$X/$f" "$TMP/$A/$f" -output "$TMP/$U/$f"
   done
   sed 's/"arch": "arm64"/"arch": "universal"/' "$TMP/$A/manifest.json" > "$TMP/$U/manifest.json"

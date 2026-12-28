@@ -112,7 +112,7 @@ if(NOT MSVC)
     target_compile_definitions(nz_std PRIVATE
         $<TARGET_PROPERTY:nz_runtime_gc,COMPILE_DEFINITIONS>)
     target_link_libraries(nz_std PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-    set_target_properties(nz_std PROPERTIES OUTPUT_NAME NZStd MACOSX_RPATH ON
+    set_target_properties(nz_std PROPERTIES OUTPUT_NAME nz_libstd MACOSX_RPATH ON
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     if(WIN32)

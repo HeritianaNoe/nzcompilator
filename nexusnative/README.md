@@ -1,6 +1,6 @@
 # NexusNative inside NZ
 
-NexusNative is a shared runtime: `NexusNative.dll` on Windows, `libNexusNative.so` on Linux, and `libNexusNative.dylib` on macOS. The C ABI is the stable boundary for NZ native calls.
+NexusNative is a shared runtime: `nz_native.dll` on Windows, `libnz_native.so` on Linux, and `libnz_native.dylib` on macOS. The C ABI is the stable boundary for NZ native calls.
 
 ## Direct NZ FFI
 
@@ -16,7 +16,7 @@ extern int nexus_app_run_handle(int app);
 
 `extern` declarations preserve the exact native symbol name and use C linkage; normal NZ functions keep their existing internal linkage and name mangling. NexusNative provides an integer-handle ABI (`int64_t`) so opaque native objects can be held in NZ `int` values without exposing C++ object layout. String parameters are UTF-8 C strings.
 
-See `examples/ui/nexusnative_ffi.nz` for a complete example. When `nzc` is built with `NZ_ENABLE_NEXUSNATIVE=ON`, it links the adjacent NexusNative library automatically and copies the runtime beside generated applications. For a separately installed library, pass `--link <native-library>`; Linux and macOS builds receive an executable-relative runtime search path. Windows builds use the import library for linking and deploy `NexusNative.dll` beside the NZ executable.
+See `examples/ui/nexusnative_ffi.nz` for a complete example. When `nzc` is built with `NZ_ENABLE_NEXUSNATIVE=ON`, it links the adjacent NexusNative library automatically and copies the runtime beside generated applications. For a separately installed library, pass `--link <native-library>`; Linux and macOS builds receive an executable-relative runtime search path. Windows builds use the import library for linking and deploy `nz_native.dll` beside the NZ executable.
 
 ## Native WebView backends
 

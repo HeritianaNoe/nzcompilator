@@ -2,7 +2,7 @@
 
 ## Shared runtime changes
 
-- NexusNative is built as a shared library: `NexusNative.dll` (Windows), `libNexusNative.so` (Linux), or `libNexusNative.dylib` (macOS).
+- NexusNative is built as a shared library: `nz_native.dll` (Windows), `libnz_native.so` (Linux), or `libnz_native.dylib` (macOS).
 - The C ABI functions are explicitly exported and intended to be the stable NZ/native boundary.
 - With `NZ_ENABLE_NEXUSNATIVE=ON`, CMake builds NexusNative before `nzc` and provides its build output directory to the compiler driver.
 - `nzc` locates the platform shared library, compiles `runtime/nz_nexusnative_loader.c` into generated applications, and copies the library beside each generated executable.
@@ -29,7 +29,7 @@
 
 The compiler accepts top-level native declarations using this grammar: `extern <return-type> <symbol>(<typed parameters>);`. The declaration is emitted as an external LLVM symbol with its exact C name (no NZ mangling). The stable NexusNative integer-handle API uses `int64_t` for opaque handles and integer dimensions because NZ `int` is 64-bit. See `examples/ui/nexusnative_ffi.nz`.
 
-When `nzc` is built with `NZ_ENABLE_NEXUSNATIVE=ON`, it links the adjacent NexusNative library automatically and deploys the shared runtime beside the generated executable. For a separately installed runtime, use `--link <library-or-import-library>`. Windows links the import library and deploys `NexusNative.dll`; Linux/macOS link their shared library and set an executable-relative runtime search path.
+When `nzc` is built with `NZ_ENABLE_NEXUSNATIVE=ON`, it links the adjacent NexusNative library automatically and deploys the shared runtime beside the generated executable. For a separately installed runtime, use `--link <library-or-import-library>`. Windows links the import library and deploys `nz_native.dll`; Linux/macOS link their shared library and set an executable-relative runtime search path.
 
 ## Platform WebView implementations
 
