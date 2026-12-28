@@ -2,6 +2,7 @@
 import nz.math;
 import nz.system;
 import nz.io;
+import nz.assets;
 import nz.json;
 
 extern int nexus_webview_available();
@@ -132,23 +133,17 @@ string stateJson(Board b, bool busy) {
         + JSON.stringifyBool(busy || isOver(b)) + ",\"status\":" + JSON.stringifyString(status) + "}";
 }
 
-// page.html: akaikin'ny main.nz (NZ_APP_DIR), na ny folder misy anao, na avy amin'ny racine.
-string findPage() {
-    string appDir = Process.env("NZ_APP_DIR");
-    if (appDir != "" && File(appDir + "/page.html").isExists()) return appDir + "/page.html";
-    if (File(pagePath).isExists()) return "page.html";
-    return "examples/ui_tic-tac-toe/page.html";
-}
-string pagePath = findPage();
+string assetsDir = Assets.dir("examples/ui_tic-tac-toe/assets");
+string pagePath = assetsDir + "/html/page.html";
 
 if (nexus_webview_available() == 0) {
     write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NexusNative.dll ary NEXUS_HEADLESS.");
 } else if (!File(pagePath).isExists()) {
-    write("Tsy hita ny page.html: apetraho akaikin'ny main.nz na akaikin'ny .exe.");
+    write("Tsy hita ny assets/html/page.html: apetraho akaikin'ny main.nz ny folder assets.");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_data_handle(app, "Tic-tac-toe", 520, 680, File(pagePath).readAsString(), "{}");
+        int window = nexus_window_create_data_handle(app, "Tic-tac-toe", 520, 680, Assets.page(assetsDir), "{}");
         if (window != 0) {
             nexus_window_show_handle(window);
             Board board = Board();

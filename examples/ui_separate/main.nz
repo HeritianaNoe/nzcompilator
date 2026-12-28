@@ -1,5 +1,6 @@
 import nz.json;
 import nz.io;
+import nz.assets;
 
 extern int nexus_webview_available();
 extern int nexus_app_create_handle();
@@ -19,21 +20,15 @@ string state(string hafatra) {
         + ",\"hafatra\":" + JSON.stringifyString(hafatra) + "}";
 }
 
-// page.html: akaikin'ny main.nz (NZ_APP_DIR), na ny folder misy anao, na avy amin'ny racine.
-string findPage() {
-    string appDir = Process.env("NZ_APP_DIR");
-    if (appDir != "" && File(appDir + "/page.html").isExists()) return appDir + "/page.html";
-    if (File(pagePath).isExists()) return "page.html";
-    return "examples/ui_separate/page.html";
-}
-string pagePath = findPage();
+string assetsDir = Assets.dir("examples/ui_separate/assets");
+string pagePath = assetsDir + "/html/page.html";
 
 if (nexus_webview_available() == 0) {
     write("WebView tsy misy amin'ity build ity.");
 } else if (!File(pagePath).isExists()) {
     write("Tsy hita ny page.html: alefaso ao amin'ny folder misy azy ny programa.");
 } else {
-    string page = File(pagePath).readAsString();
+    string page = Assets.page(assetsDir);
     int app = nexus_app_create_handle();
     if (app != 0) {
         int window = nexus_window_create_data_handle(app, "NZ bridge", 900, 600, page, state("Vonona"));

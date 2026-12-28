@@ -48,7 +48,19 @@ void* window_create(void* app,const WindowOptions&o,const char*html,const char*u
       return S_OK;
      }).Get(),&token);
     if(!urlS.empty())raw->webview->Navigate(widen(urlS.c_str()).c_str());
-    else raw->webview->NavigateToString(widen(htmlS.c_str()).c_str());
+    else {
+     std::wstring page=widen(htmlS.c_str());
+     // https://nz.assets/ -> assets folder (NEXUS_ASSETS_DIR): images and audio next to html/.
+     wchar_t env[MAX_PATH]; wchar_t full[MAX_PATH];
+     DWORD n=GetEnvironmentVariableW(L"NEXUS_ASSETS_DIR",env,MAX_PATH);
+     ComPtr<ICoreWebView2_3> v3;
+     if(n>0&&n<MAX_PATH&&GetFullPathNameW(env,MAX_PATH,full,nullptr)&&SUCCEEDED(raw->webview->QueryInterface(IID_PPV_ARGS(&v3)))){
+      v3->SetVirtualHostNameToFolderMapping(L"nz.assets",full,COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+      const size_t head=page.find(L"<head>");
+      if(head!=std::wstring::npos)page.insert(head+6,L"<base href=\"https://nz.assets/html/\">");
+     }
+     raw->webview->NavigateToString(page.c_str());
+    }
     ShowWindow(raw->hwnd,SW_SHOW);return S_OK;
    }).Get());
   }).Get()); return w;

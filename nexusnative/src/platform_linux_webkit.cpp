@@ -25,7 +25,12 @@ void* window_create(void* app,const WindowOptions& o,const char* html,const char
  webkit_user_content_manager_register_script_message_handler(manager,"nz");
  w->view=WEBKIT_WEB_VIEW(webkit_web_view_new_with_user_content_manager(manager)); g_object_unref(manager); gtk_container_add(GTK_CONTAINER(w->top),GTK_WIDGET(w->view));
  if(url&&*url) webkit_web_view_load_uri(w->view,url);
- else if(html&&*html) webkit_web_view_load_html(w->view,html,nullptr);
+ else if(html&&*html) {
+  // Relative URLs (../images, ../audio) resolve against the assets/html folder.
+  gchar* base=nullptr;
+  if(const char* dir=g_getenv("NEXUS_ASSETS_DIR")){ gchar* full=g_canonicalize_filename(dir,nullptr); gchar* htmlDir=g_build_filename(full,"html","",nullptr); gchar* uri=g_filename_to_uri(htmlDir,nullptr,nullptr); base=g_strconcat(uri,"/",nullptr); g_free(uri); g_free(htmlDir); g_free(full); }
+  webkit_web_view_load_html(w->view,html,base); g_free(base);
+ }
  else webkit_web_view_load_html(w->view,"<!doctype html><html><body></body></html>",nullptr);
  g_signal_connect(w->top,"destroy",G_CALLBACK(+[](GtkWidget*,gpointer data){ auto* closed=static_cast<Window*>(data); closed->top=nullptr; closed->view=nullptr; if(gtk_main_level()) gtk_main_quit(); }),w);
  return w;

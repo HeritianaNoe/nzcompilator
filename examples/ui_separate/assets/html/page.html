@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <!--nz:bootstrap-css-->
-  <style>.isa { width: 8rem; }</style>
+  <link rel="stylesheet" href="../css/style.css">
 </head>
 <body class="bg-light">
   <div class="container py-4">
@@ -26,11 +26,6 @@
 
   <!--nz:data-->
   <!--nz:bootstrap-js-->
-  <script>
-    // JavaScript manokana: lasa mena ny total raha mihoatra ny 100
-    nz.on(update => {
-      document.getElementById('total').classList.toggle('text-bg-danger', update.total > 100);
-    });
-  </script>
+  <script src="../js/app.js"></script>
 </body>
 </html>

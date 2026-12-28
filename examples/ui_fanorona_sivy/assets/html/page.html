@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="mg">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Fanorona 9 — LakaBe</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+
+  <div id="home">
+    <div class="brand">
+      <h1>LAKABE</h1>
+      <div class="sub">FANORONA 9</div>
+      <div class="ver">NZ · UI</div>
+    </div>
+    <div class="menu" id="mainMenu">
+      <button class="menu-btn play" id="btnPlay">▶  HALAO</button>
+    </div>
+    <div id="settings">
+      <h2>SAFIDY</h2>
+      <div class="field">
+        <label>Ianao</label>
+        <select id="first">
+          <option value="2">O — mainty</option>
+          <option value="1">X — fotsy (manomboka)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Haavon'ny AI</label>
+        <select id="depth">
+          <option value="1">1 — Mora</option>
+          <option value="2">2</option>
+          <option value="3" selected>3 — Antonony</option>
+          <option value="4">4</option>
+          <option value="5">5 — Sarotra</option>
+        </select>
+      </div>
+      <div class="settings-actions">
+        <button class="btn-back" id="btnBack">HIVERINA</button>
+        <button class="btn-start" id="btnStart">ATOMBOHY</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="game">
+    <div class="topbar">
+      <button class="icon-btn" id="btnHome" title="Menu">⌂</button>
+      <div class="title">FANORONA 9</div>
+      <button class="icon-btn" id="btnStop" disabled title="Ajanony">⏹</button>
+    </div>
+
+    <div class="hud">
+      <div class="player" id="pBlack">
+        <div class="avatar" id="avBlack">●</div>
+        <div class="score" id="scBlack">22</div>
+        <div class="label" id="lbBlack">Mainty</div>
+      </div>
+      <div class="player" id="pWhite">
+        <div class="avatar" id="avWhite">○</div>
+        <div class="score" id="scWhite">22</div>
+        <div class="label" id="lbWhite">Fotsy</div>
+      </div>
+    </div>
+
+    <div id="status">…</div>
+
+    <div class="board-area">
+      <div class="board-frame">
+        <div id="board"><svg viewBox="0 0 180 100"></svg></div>
+      </div>
+    </div>
+
+    <div class="footer-hint">
+      Tsindrio vato → toerana · Raha 2 safidy: tsindrio ny vato hobaboina
+    </div>
+  </div>
+
+  <script src="../js/app.js"></script>
+</body>
+</html>

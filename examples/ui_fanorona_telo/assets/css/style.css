@@ -1,0 +1,3 @@
+    #board { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; max-width: 22rem; margin: auto; }
+    #board button { aspect-ratio: 1; font-size: 3rem; }
+  
