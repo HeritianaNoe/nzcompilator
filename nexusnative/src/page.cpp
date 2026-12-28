@@ -16,19 +16,55 @@ std::string expand(const char* html) {
     return page;
 }
 
-// data-nz="key"            -> textContent = NZ.key
-// <tbody data-nz-rows="k"> -> one <tr> per element of NZ.k, one <td> per field
+// NZ -> page: data-nz="key" (textContent), <tbody data-nz-rows="k"> (one row per element).
+// page -> NZ: data-nz-send="cmd" on a button sends {cmd, <name>: value of each input[name] in its
+// [data-nz-form]}. Custom scripts can use window.nz.send(obj) and window.nz.on(fn).
 static const char* binder = R"JS(<script>
-document.addEventListener('DOMContentLoaded', () => {
-  window.NZ = JSON.parse(document.getElementById('nz-data').textContent);
-  document.querySelectorAll('[data-nz]').forEach(e => e.textContent = NZ[e.dataset.nz] ?? '');
-  document.querySelectorAll('[data-nz-rows]').forEach(body => {
-    for (const row of NZ[body.dataset.nzRows] ?? []) {
-      const tr = body.insertRow();
-      for (const v of Object.values(row)) tr.insertCell().textContent = v;
+(() => {
+  const listeners = [];
+  const render = () => {
+    document.querySelectorAll('[data-nz]').forEach(e => e.textContent = NZ[e.dataset.nz] ?? '');
+    document.querySelectorAll('[data-nz-rows]').forEach(body => {
+      body.replaceChildren();
+      for (const row of NZ[body.dataset.nzRows] ?? []) {
+        const tr = body.insertRow();
+        for (const v of Object.values(row)) tr.insertCell().textContent = v;
+      }
+    });
+  };
+  window.nz = {
+    send(message) {
+      const text = JSON.stringify(message);
+      if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(text);
+      else window.webkit.messageHandlers.nz.postMessage(text);
+    },
+    on(fn) { listeners.push(fn); },
+    receive(text) {
+      const update = JSON.parse(text);
+      Object.assign(NZ, update);
+      render();
+      listeners.forEach(fn => fn(update));
     }
+  };
+  document.addEventListener('DOMContentLoaded', () => {
+    window.NZ = JSON.parse(document.getElementById('nz-data').textContent);
+    render();
   });
-});
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-nz-send]');
+    if (!button) return;
+    const message = { cmd: button.dataset.nzSend };
+    const form = button.closest('[data-nz-form]');
+    if (form) {
+      const inputs = [...form.querySelectorAll('input[name]')];
+      if (!inputs.every(i => i.reportValidity())) return;
+      for (const i of inputs)
+        message[i.name] = i.type === 'number' ? Math.trunc(Number(i.value)) : i.value;
+      inputs.forEach(i => i.value = '');
+    }
+    window.nz.send(message);
+  });
+})();
 </script>)JS";
 
 std::string with_data(const char* html, const char* json) {

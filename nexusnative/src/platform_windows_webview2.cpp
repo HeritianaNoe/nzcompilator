@@ -6,6 +6,7 @@
 #include "platform_backend.hpp"
 #include <string>
 #include <cstring>
+#include <queue>
 using Microsoft::WRL::ComPtr;
 namespace nexus::platform {
 // NZ strings are UTF-8; Win32 and WebView2 expect UTF-16.
@@ -15,10 +16,15 @@ static std::wstring widen(const char* s){
  std::wstring out(static_cast<size_t>(n),L'\0'); MultiByteToWideChar(CP_UTF8,0,s,-1,&out[0],n); out.resize(static_cast<size_t>(n-1)); return out;
 }
 struct App { int exit_code{0}; bool com_initialized{false}; };
-struct Window { HWND hwnd{}; ComPtr<ICoreWebView2Controller> controller; ComPtr<ICoreWebView2> webview; };
+struct Window { HWND hwnd{}; ComPtr<ICoreWebView2Controller> controller; ComPtr<ICoreWebView2> webview; std::queue<std::string> inbox; };
+static std::string narrow(const wchar_t* s){
+ if(!s||!*s) return std::string();
+ int n=WideCharToMultiByte(CP_UTF8,0,s,-1,nullptr,0,nullptr,nullptr); if(n<=1) return std::string();
+ std::string out(static_cast<size_t>(n),'\0'); WideCharToMultiByte(CP_UTF8,0,s,-1,&out[0],n,nullptr,nullptr); out.resize(static_cast<size_t>(n-1)); return out;
+}
 static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_SIZE){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p&&p->controller){RECT r{};GetClientRect(h,&r);p->controller->put_Bounds(r);}return 0;}
- if(m==WM_DESTROY){PostQuitMessage(0);return 0;} return DefWindowProcW(h,m,w,l);
+ if(m==WM_DESTROY){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p)p->hwnd=nullptr;PostQuitMessage(0);return 0;} return DefWindowProcW(h,m,w,l);
 }
 void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NexusNativeWindow"; RegisterClassW(&wc); return app; }
 int app_run(void*p){ MSG m{}; while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);} return p?static_cast<App*>(p)->exit_code:1; }
@@ -34,12 +40,24 @@ void* window_create(void* app,const WindowOptions&o,const char*html,const char*u
    return env->CreateCoreWebView2Controller(raw->hwnd,Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([raw,htmlS,urlS](HRESULT ch,ICoreWebView2Controller*c)->HRESULT{
     if(FAILED(ch)||!c)return ch; raw->controller=c; raw->controller->get_CoreWebView2(&raw->webview);
     RECT r{};GetClientRect(raw->hwnd,&r);raw->controller->put_Bounds(r);
+    EventRegistrationToken token{};
+    raw->webview->add_WebMessageReceived(Microsoft::WRL::Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+     [raw](ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs* args)->HRESULT{
+      LPWSTR text=nullptr;
+      if(SUCCEEDED(args->TryGetWebMessageAsString(&text))&&text){raw->inbox.push(narrow(text));CoTaskMemFree(text);}
+      return S_OK;
+     }).Get(),&token);
     if(!urlS.empty())raw->webview->Navigate(widen(urlS.c_str()).c_str());
     else raw->webview->NavigateToString(widen(htmlS.c_str()).c_str());
     ShowWindow(raw->hwnd,SW_SHOW);return S_OK;
    }).Get());
   }).Get()); return w;
 }
+bool window_wait(void*p,std::string& out){auto*w=static_cast<Window*>(p);if(!w)return false;
+ MSG m{};
+ while(w->inbox.empty()&&w->hwnd){ if(GetMessageW(&m,nullptr,0,0)<=0)break; TranslateMessage(&m);DispatchMessageW(&m); }
+ if(!w->hwnd||w->inbox.empty())return false;
+ out=w->inbox.front();w->inbox.pop();return true;}
 void window_destroy(void*p){auto*w=static_cast<Window*>(p);if(!w)return;if(w->hwnd)DestroyWindow(w->hwnd);delete w;}
 void window_show(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_SHOW);}
 void window_hide(void*p){auto*w=static_cast<Window*>(p);if(w&&w->hwnd)ShowWindow(w->hwnd,SW_HIDE);}

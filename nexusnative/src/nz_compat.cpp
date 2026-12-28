@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <cstdio>
+#include <list>
 #include <new>
 
 // NEXUS_HEADLESS=1 (CI, servers): report no WebView, so programs never open a window and block.
@@ -77,6 +79,27 @@ int64_t nexus_window_create_data_handle(int64_t a, const char* title, int64_t wi
                                         const char* html, const char* json) {
     const std::string page = nexus::page::with_data(html, json);
     return nexus_window_create_handle(a, title, width, height, page.c_str(), "");
+}
+// JS -> NZ. Returns "" once the window is closed.
+const char* nexus_window_wait_message_handle(int64_t h) {
+    auto* w = static_cast<NexusWindow*>(from_handle(h));
+    std::string message;
+    if (!w || !nexus::platform::window_wait(w->native, message)) return "";
+    static std::list<std::string> kept;   // NZ keeps the pointer, so the text must stay alive
+    kept.push_back(std::move(message));
+    return kept.back().c_str();
+}
+// NZ -> JS. The text travels as an escaped string literal: it is never run as code.
+void nexus_window_post_handle(int64_t h, const char* json) {
+    std::string js = "window.nz && window.nz.receive(\"";
+    for (const char* p = json ? json : ""; *p; ++p) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        if (c == '"' || c == '\\') { js += '\\'; js += *p; }
+        else if (c < 32) { char u[8]; std::snprintf(u, sizeof u, "\\u%04x", c); js += u; }
+        else js += *p;
+    }
+    js += "\")";
+    nexus_window_eval_handle(h, js.c_str());
 }
 void nexus_window_destroy_handle(int64_t h) { nexus_window_destroy(static_cast<NexusWindow*>(from_handle(h))); }
 void nexus_window_show_handle(int64_t h) { nexus_window_show(static_cast<NexusWindow*>(from_handle(h))); }
