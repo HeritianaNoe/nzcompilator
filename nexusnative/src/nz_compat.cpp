@@ -1,5 +1,6 @@
 #include "nexus/nexusnative.hpp"
 #include "platform_backend.hpp"
+#include "page.hpp"
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -23,11 +24,11 @@ NexusWindow* nexus_window_create(NexusApp* a,const NexusWindowOptions* o){
  w->title = o->title ? o->title : "NZ";
  w->width = o->width > 0 ? o->width : 800;
  w->height = o->height > 0 ? o->height : 600;
- if (o->html) w->html = o->html;
+ if (o->html) w->html = nexus::page::expand(o->html);
  if (o->url) w->url = o->url;
  nexus::WindowOptions opts; opts.title=w->title; opts.width=w->width; opts.height=w->height;
  opts.resizable=o->resizable!=0; opts.decorated=o->decorated!=0; opts.fullscreen=o->fullscreen!=0;
- w->native=nexus::platform::window_create(a->app.native_handle(),opts,o->html,o->url);
+ w->native=nexus::platform::window_create(a->app.native_handle(),opts,w->html.c_str(),o->url);
  if (!w->native) { delete w; return nullptr; }
  return w;
 }
@@ -71,6 +72,11 @@ int64_t nexus_window_create_handle(int64_t a, const char* title, int64_t width, 
     NexusWindowOptions o{}; o.title=title; o.width=static_cast<int>(width); o.height=static_cast<int>(height);
     o.resizable=1; o.decorated=1; o.html=html; o.url=url;
     return to_handle(nexus_window_create(static_cast<NexusApp*>(from_handle(a)), &o));
+}
+int64_t nexus_window_create_data_handle(int64_t a, const char* title, int64_t width, int64_t height,
+                                        const char* html, const char* json) {
+    const std::string page = nexus::page::with_data(html, json);
+    return nexus_window_create_handle(a, title, width, height, page.c_str(), "");
 }
 void nexus_window_destroy_handle(int64_t h) { nexus_window_destroy(static_cast<NexusWindow*>(from_handle(h))); }
 void nexus_window_show_handle(int64_t h) { nexus_window_show(static_cast<NexusWindow*>(from_handle(h))); }

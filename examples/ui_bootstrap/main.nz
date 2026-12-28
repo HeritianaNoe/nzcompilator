@@ -1,0 +1,49 @@
+import nz.json;
+
+extern int nexus_webview_available();
+extern int nexus_app_create_handle();
+extern void nexus_app_destroy_handle(int app);
+extern int nexus_app_run_handle(int app);
+extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nexus_window_destroy_handle(int window);
+extern void nexus_window_show_handle(int window);
+
+string row(string anarana, int isa) {
+    return "{\"anarana\":" + JSON.stringifyString(anarana) + ",\"isa\":" + JSON.stringifyInt(isa) + "}";
+}
+
+// 1) variables NZ
+string lohateny = "Tahiry NZ";
+int isan = 3;
+
+// 2) variables -> JSON
+string data = "{\"lohateny\":" + JSON.stringifyString(lohateny)
+    + ",\"isan\":" + JSON.stringifyInt(isan)
+    + ",\"entana\":[" + row("Vary", 120) + "," + row("Menaka", 35) + "," + row("Siramamy <1kg>", 60) + "]}";
+
+// 3) HTML + Bootstrap
+string page = "<!doctype html><html><head><meta charset='utf-8'>"
+    + "<!--nz:bootstrap-css-->"
+    + "</head><body class='bg-light'><div class='container py-4'>"
+    + "<h1 class='mb-3'><span data-nz='lohateny'></span> "
+    + "<span class='badge text-bg-primary' data-nz='isan'></span></h1>"
+    + "<table class='table table-striped bg-white shadow-sm'>"
+    + "<thead><tr><th>Entana</th><th>Isa</th></tr></thead><tbody data-nz-rows='entana'></tbody></table>"
+    + "<button class='btn btn-primary' data-bs-toggle='collapse' data-bs-target='#info'>Fanazavana</button>"
+    + "<div class='collapse mt-3' id='info'><div class='card card-body'>Avy amin'ny NZ ireo data ireo.</div></div>"
+    + "</div><!--nz:data--><!--nz:bootstrap-js--></body></html>";
+
+if (nexus_webview_available() == 0) {
+    write("WebView tsy misy amin'ity build ity.");
+} else {
+    int app = nexus_app_create_handle();
+    if (app != 0) {
+        int window = nexus_window_create_data_handle(app, "NZ + Bootstrap", 900, 600, page, data);
+        if (window != 0) {
+            nexus_window_show_handle(window);
+            nexus_app_run_handle(app);
+            nexus_window_destroy_handle(window);
+        }
+        nexus_app_destroy_handle(app);
+    }
+}

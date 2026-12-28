@@ -84,6 +84,9 @@ NEXUS_API void nexus_app_quit_handle(int64_t app, int64_t code);
 NEXUS_API int64_t nexus_window_create_handle(int64_t app, const char* title,
                                               int64_t width, int64_t height,
                                               const char* html, const char* url);
+NEXUS_API int64_t nexus_window_create_data_handle(int64_t app, const char* title,
+                                                   int64_t width, int64_t height,
+                                                   const char* html, const char* json);
 NEXUS_API void nexus_window_destroy_handle(int64_t window);
 NEXUS_API void nexus_window_show_handle(int64_t window);
 NEXUS_API void nexus_window_hide_handle(int64_t window);

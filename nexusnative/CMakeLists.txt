@@ -45,12 +45,24 @@ if(NEXUS_NATIVE_REQUIRE_WEBVIEW AND NATIVE_PLATFORM_SOURCE STREQUAL "src/platfor
   message(FATAL_ERROR "No native WebView backend: set WEBVIEW2_SDK_DIR (Windows) or install webkit2gtk-4.1 (Linux)")
 endif()
 
+set(NZ_BOOTSTRAP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bootstrap")
+set(NZ_BOOTSTRAP_HEADER "${CMAKE_CURRENT_BINARY_DIR}/bootstrap_assets.h")
+add_custom_command(OUTPUT "${NZ_BOOTSTRAP_HEADER}"
+  COMMAND ${CMAKE_COMMAND} "-DCSS=${NZ_BOOTSTRAP_DIR}/css/bootstrap.min.css"
+          "-DJS=${NZ_BOOTSTRAP_DIR}/js/bootstrap.bundle.min.js" "-DOUT=${NZ_BOOTSTRAP_HEADER}"
+          -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
+  DEPENDS "${NZ_BOOTSTRAP_DIR}/css/bootstrap.min.css" "${NZ_BOOTSTRAP_DIR}/js/bootstrap.bundle.min.js"
+          "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
+  VERBATIM)
+
 add_library(nexusnative SHARED
+  src/page.cpp
+  "${NZ_BOOTSTRAP_HEADER}"
   src/nexusnative.cpp
   src/nz_compat.cpp
   ${NATIVE_PLATFORM_SOURCE}
 )
-target_include_directories(nexusnative PUBLIC include PRIVATE src ${NATIVE_PLATFORM_INCLUDES})
+target_include_directories(nexusnative PUBLIC include PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}" ${NATIVE_PLATFORM_INCLUDES})
 target_link_libraries(nexusnative PRIVATE ${NATIVE_PLATFORM_LIBS})
 target_compile_definitions(nexusnative PRIVATE NEXUS_NATIVE=1 NEXUS_NATIVE_BUILD=1)
 set_target_properties(nexusnative PROPERTIES
