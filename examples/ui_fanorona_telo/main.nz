@@ -360,12 +360,16 @@ string stateJson(FanoronaBoard board, int selected, int turns, bool busy) {
         + ",\"busy\":" + JSON.stringifyBool(busy || over) + ",\"status\":" + JSON.stringifyString(status) + "}";
 }
 
-if (nexus_webview_available() == 0 || !File("page.html").isExists()) {
+// page.html dia eo akaikin'ny main.nz (NZ_APP_DIR apetraky ny "nzc run").
+string appDir = Process.env("NZ_APP_DIR");
+string pagePath = appDir == "" ? "page.html" : appDir + "/page.html";
+
+if (nexus_webview_available() == 0 || !File(pagePath).isExists()) {
     write("Mila WebView sy page.html (alefaso ao amin'ny folder misy azy).");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_data_handle(app, "Fanorona telo", 520, 680, File("page.html").readAsString(), "{}");
+        int window = nexus_window_create_data_handle(app, "Fanorona telo", 520, 680, File(pagePath).readAsString(), "{}");
         if (window != 0) {
             nexus_window_show_handle(window);
             FanoronaBoard board = FanoronaBoard();

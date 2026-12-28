@@ -973,6 +973,14 @@ int main(int argc, char** argv) {
         } else if (runAfter) {
             std::cout << "[nzc] Running...\n";
             fs::path abs = fs::absolute(exePath, ec);
+            // Lets the program find the files stored beside main.nz (e.g. page.html),
+            // whatever directory "nzc run" was started from. The working directory is unchanged.
+            const std::string appDir = fs::absolute(fs::path(inputPath), ec).parent_path().u8string();
+#ifdef _WIN32
+            _putenv_s("NZ_APP_DIR", appDir.c_str());
+#else
+            setenv("NZ_APP_DIR", appDir.c_str(), 1);
+#endif
             return runCmd({arg(abs)});
         }
         return 0;
