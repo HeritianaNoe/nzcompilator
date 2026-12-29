@@ -577,8 +577,10 @@ int64_t nz_hash_str(const char* s) {
     return nz_hash_bits(h);
 }
 
-/* "file:line" of the statement being run (stored by the generated code, one per thread). */
-NZ_TLS const char* nz_location = NULL;
+/* "file:line" of the statement being run, one per thread. The generated code asks for the slot's
+ * address: a thread-local variable itself cannot be imported from a Windows DLL (nz_libstd.dll). */
+static NZ_TLS const char* nz_location = NULL;
+const char** nz_location_slot(void) { return &nz_location; }
 
 /* Throw an exception of the given kind (NULL or "" = deduced from the message). */
 void nz_throw_kind(const char* kind, const char* msg) {

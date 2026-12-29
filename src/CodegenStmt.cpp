@@ -21,11 +21,15 @@
 
 namespace nz {
 
-static llvm::GlobalVariable* locationVar(llvm::Module& m) {
-    if (auto* g = m.getNamedGlobal("nz_location")) return g;
-    return new llvm::GlobalVariable(m, llvm::PointerType::getUnqual(m.getContext()), false,
-                                    llvm::GlobalValue::ExternalLinkage, nullptr, "nz_location", nullptr,
-                                    llvm::GlobalValue::GeneralDynamicTLSModel);
+// This function's copy of nz_location_slot(), requested once on entry.
+llvm::Value* Codegen::locationSlot(llvm::Function& fn) {
+    llvm::FunctionCallee get = module_->getOrInsertFunction(
+        "nz_location_slot", llvm::FunctionType::get(ptrTy(), {}, false));
+    for (llvm::Instruction& in : fn.getEntryBlock())
+        if (auto* call = llvm::dyn_cast<llvm::CallInst>(&in))
+            if (call->getCalledFunction() == get.getCallee()) return call;
+    llvm::IRBuilder<> b(&fn.getEntryBlock(), fn.getEntryBlock().begin());
+    return b.CreateCall(get, {}, "loc.slot");
 }
 
 void Codegen::markLocation(const Token& at) {
@@ -35,26 +39,29 @@ void Codegen::markLocation(const Token& at) {
     const llvm::StringRef dir = llvm::sys::path::parent_path(path);
     if (llvm::sys::path::filename(dir) == "nz" &&
         llvm::sys::path::filename(llvm::sys::path::parent_path(dir)) == "lib") return;
-    builder_->CreateStore(getOrCreateString(path + ":" + std::to_string(at.line)), locationVar(*module_));
+    llvm::Value* text = getOrCreateString(path + ":" + std::to_string(at.line));
+    builder_->CreateStore(text, locationSlot(*currentFn_));
 }
 
 void Codegen::restoreLocationOnReturn() {
-    llvm::GlobalVariable* var = module_->getNamedGlobal("nz_location");
-    if (!var) return;
+    llvm::Function* get = module_->getFunction("nz_location_slot");
+    if (!get) return;
     for (llvm::Function& fn : *module_) {
-        bool marks = false;
+        if (fn.isDeclaration()) continue;
+        llvm::CallInst* slot = nullptr;
         std::vector<llvm::ReturnInst*> returns;
         for (llvm::BasicBlock& bb : fn)
             for (llvm::Instruction& in : bb) {
-                if (auto* st = llvm::dyn_cast<llvm::StoreInst>(&in)) marks |= st->getPointerOperand() == var;
+                if (auto* call = llvm::dyn_cast<llvm::CallInst>(&in))
+                    if (call->getCalledFunction() == get) slot = call;
                 if (auto* r = llvm::dyn_cast<llvm::ReturnInst>(&in)) returns.push_back(r);
             }
-        if (!marks) continue;
-        llvm::IRBuilder<> b(&*fn.getEntryBlock().getFirstInsertionPt());
-        llvm::Value* saved = b.CreateLoad(llvm::PointerType::getUnqual(*context_), var, "caller.loc");
+        if (!slot) continue;
+        llvm::IRBuilder<> b(slot->getNextNode());
+        llvm::Value* saved = b.CreateLoad(llvm::PointerType::getUnqual(*context_), slot, "caller.loc");
         for (llvm::ReturnInst* r : returns) {
             b.SetInsertPoint(r);
-            b.CreateStore(saved, var);
+            b.CreateStore(saved, slot);
         }
     }
 }
@@ -480,12 +487,12 @@ void Codegen::genTry(TryStmt* t) {
     builder_->CreateStore(callRuntime(module_->getFunction("nz_caught_message"), {}, "pendmsg"), msgSlot);
     builder_->CreateStore(callRuntime(module_->getFunction("nz_caught_kind"), {}, "pendkind"), kindSlot);
     callRuntime(module_->getFunction("nz_try_end"), {});
-    llvm::Value* thrownAt = builder_->CreateLoad(ptrTy(), locationVar(*module_), "pend.loc");
+    llvm::Value* thrownAt = builder_->CreateLoad(ptrTy(), locationSlot(*currentFn_), "pend.loc");
     llvm::AllocaInst* locSlot = createEntryBlockAlloca(currentFn_, ptrTy(), "finally.loc");
     builder_->CreateStore(thrownAt, locSlot);
     genStmt(fin);
     if (!builder_->GetInsertBlock()->getTerminator()) {
-        builder_->CreateStore(builder_->CreateLoad(ptrTy(), locSlot), locationVar(*module_));
+        builder_->CreateStore(builder_->CreateLoad(ptrTy(), locSlot), locationSlot(*currentFn_));
         llvm::Value* m = builder_->CreateLoad(i8PtrTy(), msgSlot);
         llvm::Value* k = builder_->CreateLoad(i8PtrTy(), kindSlot);
         callRuntime(module_->getFunction("nz_throw_kind"), {k, m});

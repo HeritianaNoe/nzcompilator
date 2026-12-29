@@ -225,6 +225,7 @@ private:
 
     // Statements
     void genStmt(Stmt* s);
+    llvm::Value* locationSlot(llvm::Function& fn);
     void markLocation(const Token& at);   // "file:line" for uncaught exceptions
     void restoreLocationOnReturn();       // a callee must not leave its own line behind
     void genBlock(BlockStmt* b);
