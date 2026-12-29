@@ -90,8 +90,9 @@ int main() {
     expect(errorsMatching("string[][] g = [[1]];", "Type mismatch") == 1, "E6 int rows in string[][] rejected");
 
     // E7: expression-bodied function syntax is no longer part of NZ.
-    expect(parseFails("string name() => \"Square\";"), "E7 expression-bodied function syntax rejected");
-    expect(parseFails("class Shape { string name() => \"Square\"; }"), "E8 expression-bodied method syntax rejected");
+    expect(!parseFails("string name() => \"Square\";"), "E7 expression-bodied function accepted");
+    expect(!parseFails("class Shape { string name() => \"Square\"; }"), "E8 expression-bodied method accepted");
+    expect(parseFails("int f() => 1"), "E8b expression body needs a semicolon");
 
     // F: generic function type parameters must be scoped and preserved in signatures.
     expect(errorsMatching("T identity<T>(T value) { return value; } ", "") == 0,

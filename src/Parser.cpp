@@ -389,7 +389,7 @@ DeclPtr Parser::parseDeclaration() {
                     if (param.defaultValue) error(nameTok, "Native extern parameters cannot have default values");
                 consume(TokenType::Semicolon, "Expected ';' after native function declaration");
             } else {
-                body = parseBlock();
+                body = check(TokenType::FatArrow) ? parseArrowBody(retType) : parseBlock();
             }
 
             auto fn = std::make_unique<FunctionDecl>(nameTok, std::move(retType), nameTok.lexeme,
@@ -508,7 +508,9 @@ DeclPtr Parser::parseClassOrInterfaceOrStruct() {
                     params = parseParameterList();
                 }
                 StmtPtr body = nullptr;
-                if (check(TokenType::LBrace)) {
+                if (check(TokenType::FatArrow)) {
+                    body = parseArrowBody(t);
+                } else if (check(TokenType::LBrace)) {
                     body = parseBlock();
                 } else {
                     // abstract / interface style – just signature
@@ -810,6 +812,17 @@ StmtPtr Parser::parseStatement() {
     return std::make_unique<ExprStmt>(previous_, std::move(expr));
 }
 
+// `=> expression;` is short for `{ return expression; }` (`{ expression; }` when void).
+StmtPtr Parser::parseArrowBody(const Type& returnType) {
+    Token arrow = consume(TokenType::FatArrow, "Expected '=>'");
+    ExprPtr value = parseExpr();
+    consume(TokenType::Semicolon, "Expected ';' after '=>' body");
+    std::vector<StmtPtr> stmts;
+    if (returnType.kind == TypeKind::Void) stmts.push_back(std::make_unique<ExprStmt>(arrow, std::move(value)));
+    else stmts.push_back(std::make_unique<ReturnStmt>(arrow, std::move(value)));
+    return std::make_unique<BlockStmt>(arrow, std::move(stmts));
+}
+
 StmtPtr Parser::parseBlock() {
     Token lbrace = consume(TokenType::LBrace, "Expected '{' to start a block");
     const int myDepth = depth_;
@@ -1092,6 +1105,19 @@ ExprPtr Parser::parseExpr() { return parseAssignment(); }
 
 ExprPtr Parser::parseAssignment() {
     NestingGuard guard(*this);
+    // Lambda: n => expr   or   (n) => expr
+    const bool bare = check(TokenType::Ident) && lexer_.peekToken().type == TokenType::FatArrow;
+    const bool paren = check(TokenType::LParen) && lexer_.peekAhead(0).type == TokenType::Ident &&
+                       lexer_.peekAhead(1).type == TokenType::RParen &&
+                       lexer_.peekAhead(2).type == TokenType::FatArrow;
+    if (bare || paren) {
+        if (paren) advance();
+        Token param = consume(TokenType::Ident, "Expected lambda parameter name");
+        if (paren) consume(TokenType::RParen, "Expected ')'");
+        consume(TokenType::FatArrow, "Expected '=>'");
+        ExprPtr body = parseExpr();
+        return std::make_unique<LambdaExpr>(param, param.lexeme, std::move(body));
+    }
     auto expr = parseTernary();
 
     if (match(TokenType::Assign) || match(TokenType::PlusEq) || match(TokenType::MinusEq) ||

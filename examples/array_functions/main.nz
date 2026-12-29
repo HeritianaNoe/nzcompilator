@@ -1,4 +1,4 @@
-// Fonctions de tableau : insert, reverse, sort, tolist, max, min, sum
+// Fonctions de tableau : insert, reverse, sort, toList, max, min, sum
 import nz.collections;
 
 string[] fruits = ["paoma", "akondro", "manga"];
@@ -8,7 +8,7 @@ fruits.reverse();
 write(fruits);
 fruits.sort();
 write(fruits);
-List<string> list = fruits.tolist();
+List<string> list = fruits.toList();
 list.add("voasary");
 write("list={list.size()} array={fruits.length()} farany={list.get(4)}");
 

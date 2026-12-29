@@ -92,6 +92,7 @@ Type Codegen::typeOf(Expr* e) {
                 if (ot.kind == TypeKind::Array && ot.element &&
                     (m->member == "max" || m->member == "min" || m->member == "sum"))
                     return *ot.element;
+                if (ot.kind == TypeKind::Array && m->member == "filter") return ot;
                 if (m->member == "length") return Type(TypeKind::Int);
                 if (m->member == "isEmpty") return Type(TypeKind::Bool);
                 if (m->member == "substring" || m->member == "trim" || m->member == "toLowerCase" || m->member == "toUpperCase" ||
@@ -231,6 +232,61 @@ llvm::Value* Codegen::arrayPush(llvm::Value* arr, llvm::Value* v, const Type& el
     }
     llvm::Type* want = elem.kind == TypeKind::Bool ? llvm::Type::getInt8Ty(*context_) : intTy();
     return rt("nz_int_array_push", {arr, coerceValue(coerceValue(v, want), intTy())});
+}
+
+// for (x in arr) if (lambda(x)) out.add(x);  expanded in place: no function pointer, no closure object.
+llvm::Value* Codegen::genArrayFilter(llvm::Value* arr, LambdaExpr* fn, const Type& elem) {
+    const int kind = elemKindOf(elem);
+    llvm::Value* out = rt(kind == 1 ? "nz_str_array_new" : kind == 2 ? "nz_wide_array_new" : "nz_int_array_new", {});
+    llvm::Type* ty = toLLVMType(elem);
+    auto* index = createEntryBlockAlloca(currentFn_, intTy(), "filter.i");
+    auto* slot = createEntryBlockAlloca(currentFn_, ty, fn->param);
+    builder_->CreateStore(llvm::ConstantInt::get(intTy(), 0), index);
+
+    // the parameter hides any variable of the same name while the lambda runs
+    const bool hadValue = namedValues_.count(fn->param), hadType = localTypes_.count(fn->param);
+    llvm::Value* oldValue = hadValue ? namedValues_[fn->param] : nullptr;
+    const Type oldType = hadType ? localTypes_[fn->param] : Type();
+    namedValues_[fn->param] = slot;
+    localTypes_[fn->param] = elem;
+
+    auto* cond = llvm::BasicBlock::Create(*context_, "filter.cond", currentFn_);
+    auto* body = llvm::BasicBlock::Create(*context_, "filter.body", currentFn_);
+    auto* keep = llvm::BasicBlock::Create(*context_, "filter.keep", currentFn_);
+    auto* next = llvm::BasicBlock::Create(*context_, "filter.next", currentFn_);
+    auto* done = llvm::BasicBlock::Create(*context_, "filter.done", currentFn_);
+    builder_->CreateBr(cond);
+    builder_->SetInsertPoint(cond);
+    llvm::Value* i = builder_->CreateLoad(intTy(), index);
+    llvm::Value* n = rt("nz_int_array_length", {arr});   // valid for every kind of array
+    builder_->CreateCondBr(builder_->CreateICmpSLT(i, n), body, done);
+
+    builder_->SetInsertPoint(body);
+    LValue item;
+    item.isIndex = true;
+    item.arr = arr;
+    item.idx = i;
+    item.elem = elem;
+    item.ty = ty;
+    builder_->CreateStore(coerceValue(loadLValue(item), ty), slot);
+    if (llvm::Value* test = genExpr(fn->body.get()))
+        builder_->CreateCondBr(toConditionI1(test), keep, next);
+    else
+        builder_->CreateBr(next);
+
+    builder_->SetInsertPoint(keep);
+    arrayPush(out, builder_->CreateLoad(ty, slot), elem);
+    builder_->CreateBr(next);
+
+    builder_->SetInsertPoint(next);
+    builder_->CreateStore(builder_->CreateAdd(builder_->CreateLoad(intTy(), index),
+                                              llvm::ConstantInt::get(intTy(), 1)), index);
+    builder_->CreateBr(cond);
+    builder_->SetInsertPoint(done);
+
+    if (hadValue) namedValues_[fn->param] = oldValue; else namedValues_.erase(fn->param);
+    if (hadType) localTypes_[fn->param] = oldType; else localTypes_.erase(fn->param);
+    return out;
 }
 
 llvm::Value* Codegen::genArrayLiteral(ArrayLiteralExpr* lit, int kind, const Type* declElem) {
@@ -1374,6 +1430,9 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         }
 
         const Type elem = (ot.kind == TypeKind::Array && ot.element) ? *ot.element : Type();
+        if (method == "filter" && ot.kind == TypeKind::Array && obj && c->args.size() == 1 &&
+            c->args[0]->kind == ExprKind::Lambda)
+            return genArrayFilter(obj, static_cast<LambdaExpr*>(c->args[0].get()), elem);
         (void)strArr;
         if ((method == "add" || method == "append") && c->args.size() == 1 && obj) {
             llvm::Value* val;

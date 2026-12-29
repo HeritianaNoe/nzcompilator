@@ -17,11 +17,14 @@ class List<T> {
     }
 
 
-    // Used by the compiler for `array.tolist()`: copies the items and returns the list itself.
+    // Used by the compiler for `array.toList()`: copies the items and returns the list itself.
     List<T> __fill(T[] items) {
         this.addArray(items);
         return this;
     }
+
+    // Used by the compiler for `list.filter(x => ...)`.
+    T[] __items() => this.data;
 
     int size() { return this.data.length(); }
     bool isEmpty() { return this.data.length() == 0; }

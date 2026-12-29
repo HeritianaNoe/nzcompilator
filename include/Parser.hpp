@@ -93,6 +93,7 @@ private:
 
     // Statements
     StmtPtr parseBlock();
+    StmtPtr parseArrowBody(const Type& returnType);
     StmtPtr parseVarDecl(bool isConst);
     StmtPtr parseIf();
     StmtPtr parseWhile();

@@ -1,0 +1,42 @@
+import nz.collections;
+
+int ampiana(int a, int b) => a + b;
+void ampiana() => write('Salama daholo');
+void ampiana(string s) => write('Salama daholo {s}');
+
+class Sivana {
+    int fetra = 4;
+    int[] kely(int[] a) => a.filter(n => n < this.fetra);
+}
+
+write(ampiana(2, 3));
+ampiana();
+ampiana('Aina');
+
+int[] array = [0,1,2,3,4,5];
+int[] a = array.filter(n => n < 3);
+int[] b = array.filter(n => n % 2 == 0);
+write("{a} {b}");
+
+List<int> list = array.toList();
+List<int> c = list.filter(n => n < 3);
+List<int> d = list.filter((n) => n % 2 == 0);
+write("{c.size()} {c.get(2)} {d.size()} {d.get(2)} {list.size()}");
+
+int limit = 4;
+int n = 100;
+write("{array.filter(n => n >= limit)} {n}");
+write("{array.filter(n => n > 0).filter(x => x % 2 == 1)}");
+write("{array.filter(v => v > 99).length()}");
+
+string[] anarana = ["Aina", "Bema", "Ando"];
+write("{anarana.filter(s => s.left(1) == 'A')}");
+double[] vidiny = [1.5, 8.0, 3.25];
+write("{vidiny.filter(v => v > 2.0)}");
+int[][] matrix = [[1], [1, 2], [1, 2, 3]];
+write("{matrix.filter(row => row.length() > 1)}");
+write("{Sivana().kely(array)}");
+for (int x : array.filter(q => q > 3)) write(x);
+write(list.filter(x => x > 1).filter(x => x < 5).size());
+List<string> names = anarana.toList();
+write(names.filter(s => s == "Bema").get(0));

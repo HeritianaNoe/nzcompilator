@@ -13,20 +13,58 @@ extern void nexus_window_show_handle(int window);
 // HTML + CSS + JS
 string PEJY = r"""
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NZ Pong</title><style>
-body{background:#101820;color:#eaf2f8;font:16px system-ui;text-align:center;margin:0;padding:18px}canvas{background:#07111b;border:2px solid #4e6478;border-radius:8px}button{padding:10px 16px;margin:6px;border:0;border-radius:6px;background:#00a6a6;color:white;font-weight:bold;cursor:pointer}p{color:#b8c7d5}
-canvas{max-width:94vw;max-height:56vh;width:auto}
-</style></head><body><h1>NZ · Pong</h1><p>Player: W / S or ↑ / ↓ · Play against AI</p><canvas id="c" width="800" height="460"></canvas><h2 id="score">0 : 0</h2><button onclick="start()">Restart</button><button onclick="toggle()">Pause / Resume</button><p>AI difficulty: <select id="level"><option value="0.10">Easy</option><option value="0.18" selected>Normal</option><option value="0.28">Hard</option></select></p><script>
-const c=document.getElementById('c'),x=c.getContext('2d');let py=180,ay=180,bx=400,by=230,vx=5,vy=3,ps=0,as=0,run=true,keys={};const ph=100,bh=9;
-function start(){py=ay=180;bx=400;by=230;vx=Math.random()<.5?5:-5;vy=3;ps=as=0;run=true;score()}
-function score(){document.getElementById('score').textContent=ps+' : '+as}
-onkeydown=e=>{if(e.key.startsWith('Arrow'))e.preventDefault();keys[e.key.toLowerCase()]=true};onkeyup=e=>keys[e.key.toLowerCase()]=false;
-function predict(){if(vx<=0)return by;let t=(735-bx)/vx,y=by+vy*t;while(y<0||y>460)y=y<0?-y:920-y;return y}
-function step(){if(run){if(keys.w||keys.arrowup)py-=7;if(keys.s||keys.arrowdown)py+=7;py=Math.max(0,Math.min(360,py));let target=predict()-ph/2,rate=+document.getElementById('level').value;ay+=Math.max(-6,Math.min(6,(target-ay)*rate*8));ay=Math.max(0,Math.min(360,ay));bx+=vx;by+=vy;if(by<bh||by>460-bh)vy=-vy;if(bx<52&&by>py&&by<py+ph){vx=Math.abs(vx)*1.04;vy+=((by-(py+ph/2))/50)}if(bx>738&&by>ay&&by<ay+ph){vx=-Math.abs(vx)*1.04;vy+=((by-(ay+ph/2))/50)}if(bx<0){as++;serve(1)}if(bx>800){ps++;serve(-1)}score()}x.clearRect(0,0,800,460);x.strokeStyle='#355064';x.setLineDash([9,12]);x.beginPath();x.moveTo(400,0);x.lineTo(400,460);x.stroke();x.setLineDash([]);x.fillStyle='#00d1b2';x.fillRect(30,py,12,ph);x.fillStyle='#ffca64';x.fillRect(758,ay,12,ph);x.fillStyle='white';x.beginPath();x.arc(bx,by,bh,0,Math.PI*2);x.fill();}
-function serve(dir){bx=400;by=230;vx=5*dir;vy=(Math.random()*4-2)||2}
-function toggle(){run=!run}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#101820;color:#eaf2f8;font:15px system-ui;display:flex;flex-direction:column;align-items:center;padding:10px;gap:8px}
+h1,h2,p{margin:0}h1{font-size:22px}p{color:#b8c7d5}
+#area{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+canvas{background:#07111b;border:2px solid #4e6478;border-radius:8px;max-width:100%;max-height:100%;touch-action:none}
+button{padding:8px 14px;margin:0 4px;border:0;border-radius:6px;background:#00a6a6;color:white;font-weight:bold;cursor:pointer}
+</style></head><body><h1>NZ · Pong</h1><p>W / S, ↑ / ↓ na souris · Space: pause · R: restart · hatramin'ny 7</p><h2 id="score">0 : 0</h2><div id="area"><canvas id="c" width="800" height="460"></canvas></div><div><button id="restart">Restart</button><button id="pause">Pause / Resume</button> AI: <select id="level"><option value="3.5">Easy</option><option value="5" selected>Normal</option><option value="7">Hard</option></select></div><script>
+const W=800,H=460,PH=100,PW=12,R=9,LEFT=30,RIGHT=758,MAXV=13,WIN=7;
+const c=document.getElementById('c'),g=c.getContext('2d'),keys={};
+let py,ay,ball,ps,cs,paused,over,wait,aim;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function score(){document.getElementById('score').textContent=ps+' : '+cs}
+function serve(dir){ball={x:W/2,y:H/2,vx:5*dir,vy:(Math.random()<.5?-1:1)*(1.5+Math.random()*2)};wait=45;aim=Math.random()*70-35}
+function start(){py=ay=(H-PH)/2;ps=cs=0;paused=over=false;score();serve(Math.random()<.5?1:-1)}
+function predict(){if(ball.vx<=0)return H/2;const t=(RIGHT-R-ball.x)/ball.vx,span=H-2*R;let y=(ball.y-R+ball.vy*t)%(2*span);if(y<0)y+=2*span;return R+(y>span?2*span-y:y)}
+function bounce(top,dir){const rel=clamp((ball.y-(top+PH/2))/(PH/2),-1,1),v=Math.min(MAXV,Math.hypot(ball.vx,ball.vy)*1.05),angle=rel*Math.PI/3.2;ball.vx=dir*v*Math.cos(angle);ball.vy=v*Math.sin(angle);aim=Math.random()*90-45}
+function step(){
+  if(paused||over)return;
+  if(keys.w||keys.arrowup)py-=8;
+  if(keys.s||keys.arrowdown)py+=8;
+  py=clamp(py,0,H-PH);
+  const speed=+document.getElementById('level').value;
+  ay=clamp(ay+clamp(predict()+aim-PH/2-ay,-speed,speed),0,H-PH);
+  if(wait>0){wait--;return}
+  const oldX=ball.x;
+  ball.x+=ball.vx;ball.y+=ball.vy;
+  if(ball.y<R){ball.y=R;ball.vy=Math.abs(ball.vy)}
+  if(ball.y>H-R){ball.y=H-R;ball.vy=-Math.abs(ball.vy)}
+  const hit=top=>ball.y+R>=top&&ball.y-R<=top+PH;
+  if(ball.vx<0&&oldX-R>=LEFT+PW&&ball.x-R<=LEFT+PW&&hit(py)){ball.x=LEFT+PW+R;bounce(py,1)}
+  if(ball.vx>0&&oldX+R<=RIGHT&&ball.x+R>=RIGHT&&hit(ay)){ball.x=RIGHT-R;bounce(ay,-1)}
+  if(ball.x<-R){cs++;score();serve(1)}
+  else if(ball.x>W+R){ps++;score();serve(-1)}
+  over=ps>=WIN||cs>=WIN;
+}
+function draw(){
+  g.clearRect(0,0,W,H);g.strokeStyle='#355064';g.setLineDash([9,12]);g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,H);g.stroke();g.setLineDash([]);
+  g.fillStyle='#00d1b2';g.fillRect(LEFT,py,PW,PH);g.fillStyle='#ffca64';g.fillRect(RIGHT,ay,PW,PH);
+  g.fillStyle='white';if(!over){g.beginPath();g.arc(ball.x,ball.y,R,0,Math.PI*2);g.fill()}
+  if(over||paused){g.font='bold 36px system-ui';g.textAlign='center';g.fillText(over?(ps>cs?'Nandresy ianao!':'Nandresy ny AI!'):'Pause',W/2,H/2-30)}
+}
+function toggle(){paused=!paused}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k.startsWith('arrow')||k===' ')e.preventDefault();if(k===' '&&!e.repeat)toggle();if(k==='r')start();keys[k]=true});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();if(!paused&&!over)py=clamp((e.clientY-r.top)*H/r.height-PH/2,0,H-PH)});
+for(const [id,fn] of [['restart',start],['pause',toggle]])document.getElementById(id).addEventListener('click',e=>{fn();e.currentTarget.blur()});
+document.getElementById('level').addEventListener('change',e=>e.target.blur());
 let last=performance.now(),acc=0;
-function frame(now){acc=Math.min(acc+now-last,100);last=now;while(acc>=1000/60){step();acc-=1000/60}requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
+function frame(now){acc=Math.min(acc+now-last,100);last=now;while(acc>=1000/60){step();acc-=1000/60}draw();requestAnimationFrame(frame)}
+start();requestAnimationFrame(frame);
 </script></body></html>
 """;
 

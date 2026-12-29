@@ -12,6 +12,18 @@
 
 namespace nz {
 
+void SemanticAnalyzer::checkFilterLambda(LambdaExpr* fn, const Type& elem) {
+    symbols_.pushScope();
+    Symbol param(SymbolKind::Variable, fn->param, elem, fn->location);
+    param.initialized = true;
+    symbols_.define(fn->param, param);
+    analyzeExpr(fn->body.get());
+    const Type result = typeOf(fn->body.get());
+    if (result.kind != TypeKind::Bool && result.kind != TypeKind::Unknown)
+        error(fn->location, "filter(): the lambda must give a bool, not " + typeToString(result));
+    symbols_.popScope();
+}
+
 void SemanticAnalyzer::analyzeExpr(Expr* expr) {
     if (!expr) return;
 
@@ -268,11 +280,49 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             break;
         }
         case ExprKind::Call: {
-            {   // `array.tolist()` becomes __nzToList(array), a generic function of nz.collections
+            {   // array.filter(x => cond) and list.filter(x => cond)
+                auto* call = static_cast<CallExpr*>(expr);
+                auto* mem = call->callee->kind == ExprKind::Member
+                                ? static_cast<MemberExpr*>(call->callee.get()) : nullptr;
+                if (mem && mem->member == "filter") {
+                    const Type ot = typeOf(mem->object.get());
+                    const bool isList = ot.name == "List" && ot.typeArgs.size() == 1;
+                    if (ot.kind == TypeKind::Array || isList) {
+                        analyzeExpr(mem->object.get());
+                        if (call->args.size() != 1 || call->args[0]->kind != ExprKind::Lambda) {
+                            error(call->location, "filter() expects one lambda, e.g. filter(n => n < 3)");
+                            break;
+                        }
+                        const Type elem = isList ? ot.typeArgs[0] : (ot.element ? *ot.element : Type());
+                        if (elem.kind == TypeKind::Unknown) {
+                            error(call->location, "filter(): the element type is unknown");
+                            break;
+                        }
+                        checkFilterLambda(static_cast<LambdaExpr*>(call->args[0].get()), elem);
+                        if (isList) {   // becomes List<T>().__fill(list.__items().filter(lambda)), already checked
+                            const Token at = call->location;
+                            auto items = std::make_unique<CallExpr>(at,
+                                std::make_unique<MemberExpr>(at, std::move(mem->object), "__items"),
+                                std::vector<ExprPtr>{});
+                            auto filtered = std::make_unique<CallExpr>(at,
+                                std::make_unique<MemberExpr>(at, std::move(items), "filter"), std::move(call->args));
+                            auto ctor = std::make_unique<ConstructExpr>(at, "List", std::vector<ExprPtr>{});
+                            ctor->typeArgs = ot.typeArgs;
+                            analyzeExpr(ctor.get());
+                            call->args.clear();
+                            call->args.push_back(std::move(filtered));
+                            call->callee = std::make_unique<MemberExpr>(at, std::move(ctor), "__fill");
+                        }
+                        break;
+                    }
+                }
+            }
+
+            {   // `array.toList()` becomes List<T>().__fill(array) (class of nz.collections)
                 auto* call = static_cast<CallExpr*>(expr);
                 if (call->callee->kind == ExprKind::Member) {
                     auto* mem = static_cast<MemberExpr*>(call->callee.get());
-                    if (mem->member == "tolist" &&
+                    if (mem->member == "toList" &&
                         typeOf(mem->object.get()).kind == TypeKind::Array) {
                         if (!call->args.empty())
                             error(call->location, mem->member + "() takes no argument");
@@ -513,7 +563,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 if (at.kind == TypeKind::Array) {
                     // length is a method (length()), not a property
                     static const std::vector<std::string> arrayMembers = {"length", "isEmpty", "append", "add", "remove", "removeAt",
-                        "insert", "reverse", "sort", "max", "min", "sum", "tolist"};
+                        "insert", "reverse", "sort", "max", "min", "sum", "toList", "filter"};
                     if (m->member == "push") {
                         error(m->location, "Arrays have no push(): use add(value) to add an element at the end");
                     } else if (m->member == "pop") {
@@ -522,7 +572,7 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                         // already reported above
                     } else if (std::find(arrayMembers.begin(), arrayMembers.end(), m->member) == arrayMembers.end()) {
                         std::string s = closest(m->member, arrayMembers);
-                        error(m->location, "Arrays have no member '" + m->member + "' (available: length(), isEmpty, add, append, insert, remove, removeAt, reverse, sort, max, min, sum, tolist)" +
+                        error(m->location, "Arrays have no member '" + m->member + "' (available: length(), isEmpty, add, append, insert, remove, removeAt, reverse, sort, max, min, sum, toList, filter)" +
                                            (s.empty() ? "" : " - did you mean '" + s + "'?"));
                     }
                 }
@@ -692,6 +742,9 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             }
             break;
         }
+        case ExprKind::Lambda:
+            error(expr->location, "A lambda (x => ...) can only be written as the argument of filter()");
+            break;
         default:
             break;
     }
@@ -833,6 +886,18 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         case ExprKind::Assign:
             return typeOf(static_cast<const AssignExpr*>(expr)->value.get());
         case ExprKind::Call: {
+            {
+                auto* call = static_cast<const CallExpr*>(expr);
+                if (call->callee->kind == ExprKind::Member) {
+                    auto* mem = static_cast<const MemberExpr*>(call->callee.get());
+                    if (mem->member == "__fill" && mem->object->kind == ExprKind::Construct)
+                        return typeOf(mem->object.get());
+                    if (mem->member == "filter") {   // list.filter(...) keeps the list type
+                        const Type ot = typeOf(mem->object.get());
+                        if (ot.name == "List" && ot.typeArgs.size() == 1) return ot;
+                    }
+                }
+            }
             auto* c = static_cast<const CallExpr*>(expr);
             if (c->callee->kind == ExprKind::Ident) {
                 const std::string& cname = static_cast<const IdentExpr*>(c->callee.get())->name;
@@ -857,6 +922,7 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                         m->member == "remove" || m->member == "removeAt") return makeBuiltin(TypeKind::Void);
                     if (m->member == "length") return makeBuiltin(TypeKind::Int);
                     if (m->member == "isEmpty") return makeBuiltin(TypeKind::Bool);
+                    if (m->member == "filter") return ot;
                     if (m->member == "insert" || m->member == "reverse" || m->member == "sort")
                         return makeBuiltin(TypeKind::Void);
                     if ((m->member == "max" || m->member == "min" || m->member == "sum") && ot.element)

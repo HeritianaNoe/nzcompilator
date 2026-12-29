@@ -22,6 +22,7 @@ enum class TokenType {
     PlusEq, MinusEq, StarEq, SlashEq, PercentEq, // += -= *= /= %=
     BitOrEq, BitAndEq, BitXorEq, ShlEq, ShrEq, // |= &= ^= <<= >>=
     PlusPlus, MinusMinus,               // ++ --
+    FatArrow,                           // =>
     BitOr, BitAnd, BitXor, BitNot,      // | & ^ ~
     Shl, Shr,                           // << >>
     OrOr, AndAnd, Not,                  // || && !

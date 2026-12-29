@@ -77,7 +77,12 @@ std::string with_data(const char* html, const char* json) {
     std::string page = html ? html : "";
     const char* marker = "<!--nz:data-->";
     if (page.find(marker) != std::string::npos) replace_once(page, marker, block);
-    else page += block;
+    else {
+        // no marker: window.nz must exist before the first script of the page runs
+        const auto script = page.find("<script");
+        if (script != std::string::npos) page.insert(script, block);
+        else page += block;
+    }
     return page;
 }
 }

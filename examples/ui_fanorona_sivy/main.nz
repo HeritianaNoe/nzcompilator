@@ -335,6 +335,10 @@ class Game {
     string json(bool busy) {
         int[] targets = [];
         int[] choices = [];
+        int[] movable = [];
+        if (this.side == this.human && this.pending.length() == 0) {
+            for (Step s : this.legal) movable.add(s.from);
+        }
         for (Step s : this.legal) {
             if (s.from == this.selected) targets.add(s.to);
         }
@@ -357,6 +361,7 @@ class Game {
         return "{\"cells\":" + join(this.board.cells)
             + ",\"targets\":" + join(targets)
             + ",\"choices\":" + join(choices)
+            + ",\"movable\":" + join(movable)
             + ",\"selected\":" + this.selected.toString()
             + ",\"chain\":" + JSON.stringifyBool(this.chain >= 0 && !busy)
             + ",\"busy\":" + JSON.stringifyBool(busy)
@@ -576,7 +581,7 @@ string PEJY = r"""
       max-width: 100%; max-height: 100%;
     }
     #board {
-      position: relative; width: min(92vw, 520px); aspect-ratio: 9 / 5;
+      position: relative; width: min(92vw, 640px, calc((100vh - 270px) * 1.8)); min-width: 270px; aspect-ratio: 9 / 5;
       background: var(--wood-400); border-radius: 6px;
     }
     #board svg {
@@ -584,7 +589,7 @@ string PEJY = r"""
       pointer-events: none;
     }
     #board button {
-      position: absolute; width: 11%; height: 20%;
+      position: absolute; width: 9.6%; height: 17.3%;
       transform: translate(-50%, -50%); border-radius: 50%; border: 0;
       background: transparent; padding: 0; cursor: pointer; z-index: 2;
     }
@@ -616,6 +621,8 @@ string PEJY = r"""
       border: 2px dashed var(--target); box-shadow: none;
     }
     #board button.target .dot { display: none; }
+    #board button.movable { outline: 2px solid var(--target); outline-offset: 2px; }
+    #board button.w .dot, #board button.b .dot { display: none; }
     #board button:disabled { cursor: default; }
     #board.busy { opacity: 0.85; pointer-events: none; }
 
@@ -661,13 +668,14 @@ string PEJY = r"""
     </div>
   </div>
 
+  <!--nz:data-->
   <script>
     const COLS = 9, ROWS = 5, TOTAL = 45;
     const atX = c => 10 + c * 20;
     const atY = r => 10 + r * 20;
 
     const state = {
-      cells: [], targets: [], choices: [],
+      cells: [], targets: [], choices: [], movable: [],
       selected: -1, chain: false, busy: false, over: false,
       status: '', human: -1, whiteCount: 22, blackCount: 22
     };
@@ -776,6 +784,7 @@ string PEJY = r"""
         if (state.targets && state.targets.indexOf(i) >= 0) b.classList.add('target');
         if (state.selected === i) b.classList.add('selected');
         if (state.choices && state.choices.indexOf(i) >= 0) b.classList.add('choice');
+        if (!state.busy && !state.over && state.movable.indexOf(i) >= 0) b.classList.add('movable');
         b.disabled = !!(state.busy || state.over);
       });
     }

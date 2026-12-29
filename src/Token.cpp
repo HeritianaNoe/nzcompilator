@@ -49,6 +49,7 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::RawStringLiteral: return "RawStringLiteral";
         case TokenType::Ident:         return "Ident";
 
+        case TokenType::FatArrow:      return "=>";
         case TokenType::Plus:          return "+";
         case TokenType::Minus:         return "-";
         case TokenType::Star:          return "*";

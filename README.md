@@ -111,13 +111,13 @@ et attend sa fermeture. Limites : une seule fenêtre, et pas encore d’appel de
 ## Fonctions de tableau
 
 ```nz
-import nz.collections;                 // seulement pour tolist()
+import nz.collections;                 // seulement pour toList()
 
 string[] fruits = ["paoma", "akondro", "manga"];
 fruits.insert(1, "paiso");             // index de 0 à length()
 fruits.reverse();                      // modifie le tableau
 fruits.sort();                         // croissant : int, double, string, bool
-List<string> list = fruits.tolist();   // copie
+List<string> list = fruits.toList();   // copie
 
 int[] a = [1, 2, 3];
 a.max(); a.min(); a.sum();             // int[] et double[]
@@ -142,3 +142,16 @@ string html = Assets.page(Assets.dir("assets"), PEJY);
 ```
 
 `assets/` dia ho an'ny sary, feo sns. ihany: `images/x.png`, `audio/y.mp3`.
+
+## `=>` sy `filter`
+
+```nz
+int ampiana(int a, int b) => a + b;
+void ampiana(string s) => write('Salama daholo {s}');
+
+int[] kely = array.filter(n => n < 3);
+List<int> list = array.toList();          // import nz.collections;
+List<int> ankasa = list.filter(n => n % 2 == 0);
+```
+
+`n => fepetra` dia eo amin'ny `filter()` ihany no azo soratana; mahazo mampiasa ny variable manodidina azy izy.

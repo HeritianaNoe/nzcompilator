@@ -113,7 +113,8 @@ private:
     void analyzeField(FieldDecl* field);
 
     void analyzeStmt(Stmt* stmt);
-    void analyzeExpr(Expr* expr);                      // type-checks and may annotate later
+    void analyzeExpr(Expr* expr);
+    void checkFilterLambda(LambdaExpr* fn, const Type& elem);                      // type-checks and may annotate later
 
     // Specific checks
     void checkOverride(FunctionDecl* method, ClassDecl* cls);

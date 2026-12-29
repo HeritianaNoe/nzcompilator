@@ -181,6 +181,7 @@ private:
     // Arrays: int/bool -> 32-bit slots, string -> string array, others -> 64-bit slots
     llvm::Value* toWide(llvm::Value* v);
     llvm::Value* arrayPush(llvm::Value* arr, llvm::Value* v, const Type& elem);
+    llvm::Value* genArrayFilter(llvm::Value* arr, LambdaExpr* fn, const Type& elem);
 
     // Threads / locks
     llvm::Value* genThread(ConstructExpr* n);
