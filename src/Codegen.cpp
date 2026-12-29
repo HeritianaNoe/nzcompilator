@@ -161,7 +161,7 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_hmac_sha256_hex", llvm::FunctionType::get(i8p, {i8p, i8p}, false));
     declare("nz_pbkdf2_hex", llvm::FunctionType::get(i8p, {i8p, i8p, nzInt}, false));
     declare("nz_str_compare", llvm::FunctionType::get(nzInt, {i8p, i8p}, false));
-    declare("nz_check_divisor", llvm::FunctionType::get(voidT, {nzInt}, false));
+    declare("nz_check_divisor", llvm::FunctionType::get(nzInt, {nzInt}, false));
     declare("nz_int_to_base", llvm::FunctionType::get(i8p, {nzInt, nzInt}, false));
     declare("nz_file_write", llvm::FunctionType::get(voidT, {i8p, i8p, i32}, false));
     declare("nz_file_write_bytes", llvm::FunctionType::get(voidT, {i8p, ptrTy(), i32}, false));
@@ -173,6 +173,10 @@ void Codegen::declareRuntimeHelpers() {
     declare("nz_from_char_code", llvm::FunctionType::get(i8p, {nzInt}, false));
     declare("nz_file_read", llvm::FunctionType::get(i8p, {i8p}, false));
     declare("nz_file_exists", llvm::FunctionType::get(boolTy(), {i8p}, false));
+    declare("nz_hash_int", llvm::FunctionType::get(nzInt, {nzInt}, false));
+    declare("nz_hash_double", llvm::FunctionType::get(nzInt, {doubleTy()}, false));
+    declare("nz_hash_str", llvm::FunctionType::get(nzInt, {i8p}, false));
+    declare("nz_hash_ptr", llvm::FunctionType::get(nzInt, {i8p}, false));
     declare("nz_try_end", llvm::FunctionType::get(voidT, {}, false));
     declare("nz_throw", llvm::FunctionType::get(voidT, {i8p}, false));
     declare("nz_caught_message", llvm::FunctionType::get(i8p, {}, false));

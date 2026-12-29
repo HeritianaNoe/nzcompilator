@@ -225,6 +225,8 @@ private:
 
     // Statements
     void genStmt(Stmt* s);
+    void markLocation(const Token& at);   // "file:line" for uncaught exceptions
+    void restoreLocationOnReturn();       // a callee must not leave its own line behind
     void genBlock(BlockStmt* b);
     void genVarDecl(VarDeclStmt* v);
     void genIf(IfStmt* i);

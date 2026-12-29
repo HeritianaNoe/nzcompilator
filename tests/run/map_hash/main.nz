@@ -1,0 +1,28 @@
+import nz.collections;
+
+Map<int, int> m = Map<int, int>();
+for (int i = 0; i < 100000; i = i + 1) { m.put(i * 7, i); }
+m.put(0, -1);
+write("{m.size()} {m.get(0)} {m.get(699993)} {m.containsKey(5)}");
+
+for (int i = 0; i < 100; i = i + 1) { m.remove(i * 7); }
+write("{m.size()} {m.containsKey(0)} {m.get(700)} {m.keyAt(0)}");
+
+// keys built at run time must be found by their text, in insertion order
+Map<string, int> s = {"b": 2, "a": 1, "é": 3};
+string key = "b";
+key = key + "";
+s.put(key, 20);
+write("{s.toString()} {s.get("é")}");
+string[] copy = s.keySet();
+copy.add("zz");
+write("{s.size()} {s.containsKey("zz")}");
+s.clear();
+s.put("a", 5);
+write("{s.size()} {s.get("a")} {s.containsKey("b")}");
+
+Map<double, int> d = Map<double, int>();
+d.put(0.0, 1);
+double zero = 0.0;
+d.put(zero * -1.0, 2);
+write("{d.size()} {d.get(0.0)}");

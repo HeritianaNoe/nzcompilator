@@ -5,12 +5,14 @@ package nz.map;
 // Map<K, V>
 // ---------------------------------------------------------------------------
 class Map<K, V> {
-    K[] keys;
+    K[] keys;       // insertion order
     V[] values;
+    int[] slots;    // hash table: position in keys + 1, 0 = free. The size is a power of two.
 
     Map() {
         this.keys = [];
         this.values = [];
+        this.rehash(8);
     }
 
     // used by map literals:  Map<string, int> m = {"a": 1};
@@ -23,13 +25,16 @@ class Map<K, V> {
     bool isEmpty() { return this.keys.length() == 0; }
 
     void put(K key, V value) {
-        int idx = this.indexOfKey(key);
-        if (idx >= 0) {
-            this.values[idx] = value;
-        } else {
-            this.keys.add(key);
-            this.values.add(value);
+        int slot = this.slotOf(key);
+        if (this.slots[slot] != 0) {
+            this.values[this.slots[slot] - 1] = value;
+            return;
         }
+        this.keys.add(key);
+        this.values.add(value);
+        this.slots[slot] = this.keys.length();
+        // keep the table at most half full, so that a free slot is always found quickly
+        if (this.keys.length() * 2 > this.slots.length()) this.rehash(this.slots.length() * 2);
     }
 
     V get(K key) {
@@ -66,29 +71,54 @@ class Map<K, V> {
         }
     }
 
+    // O(n): the entries after the removed one move down, so the table is rebuilt
     bool remove(K key) {
         int idx = this.indexOfKey(key);
         if (idx < 0) return false;
         this.keys.removeAt(idx);
         this.values.removeAt(idx);
+        this.rehash(this.slots.length());
         return true;
     }
 
     void clear() {
         while (this.keys.length() > 0) {
-            this.keys.removeAt(0);
-            this.values.removeAt(0);
+            this.keys.removeAt(this.keys.length() - 1);
+            this.values.removeAt(this.values.length() - 1);
         }
+        this.rehash(8);
     }
 
     int indexOfKey(K key) {
-        for (int i = 0; i < this.keys.length(); i = i + 1) {
-            if (this.keys[i] == key) return i;
-        }
-        return -1;
+        return this.slots[this.slotOf(key)] - 1;
     }
 
-    K[] keySet() { return this.keys; }
+    // the slot holding this key, or the free slot where it would go
+    int slotOf(K key) {
+        int mask = this.slots.length() - 1;
+        int slot = nzHash(key) & mask;
+        while (this.slots[slot] != 0) {
+            if (this.keys[this.slots[slot] - 1] == key) return slot;
+            slot = (slot + 1) & mask;
+        }
+        return slot;
+    }
+
+    void rehash(int capacity) {
+        int[] table = [];
+        for (int i = 0; i < capacity; i = i + 1) table.add(0);
+        this.slots = table;
+        for (int i = 0; i < this.keys.length(); i = i + 1) {
+            this.slots[this.slotOf(this.keys[i])] = i + 1;
+        }
+    }
+
+    // a copy: changing it cannot corrupt the map
+    K[] keySet() {
+        K[] copy = [];
+        for (int i = 0; i < this.keys.length(); i = i + 1) copy.add(this.keys[i]);
+        return copy;
+    }
 
     string toString() {
         string s = "{";

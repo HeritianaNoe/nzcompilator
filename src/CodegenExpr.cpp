@@ -67,7 +67,7 @@ Type Codegen::typeOf(Expr* e) {
             auto* c = static_cast<CallExpr*>(e);
             if (c->callee->kind == ExprKind::Ident) {
                 const std::string& fn = static_cast<IdentExpr*>(c->callee.get())->name;
-                if (fn == "nzByteLength" || fn == "nzCharCode") return Type(TypeKind::Int);
+                if (fn == "nzByteLength" || fn == "nzCharCode" || fn == "nzHash") return Type(TypeKind::Int);
                 if (fn == "nzByteLeft" || fn == "nzFromCharCode") return Type(TypeKind::String);
             }
             if (c->callee->kind == ExprKind::Member) {
@@ -589,7 +589,9 @@ llvm::Value* Codegen::emitBinaryOp(TokenType op, llvm::Value* L, llvm::Value* R)
 
     const bool isFP = L->getType()->isFloatingPointTy();
     if (!isFP && (op == TokenType::Slash || op == TokenType::Percent) && L->getType()->isIntegerTy(64)) {
-        rt("nz_check_divisor", {R});
+        // Divide by the value the check returns: the data dependency keeps the backend from
+        // scheduling the division (which traps on x86) before the check.
+        R = rt("nz_check_divisor", {R});
         // INT64_MIN / -1 overflows (UB in LLVM, SIGFPE on x86): divide by 1 and negate instead
         auto* minusOne = llvm::ConstantInt::getSigned(intTy(), -1);
         llvm::Value* isNeg1 = builder_->CreateICmpEQ(R, minusOne);
@@ -1117,6 +1119,17 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
         // Command line (nz.system: System.args())
         if (id->name == "nzArgs" && c->args.empty())
             return rt("nz_args", {});
+
+        // Hash of a Map key, consistent with `==`: text for strings, value for numbers, identity otherwise.
+        if (id->name == "nzHash" && c->args.size() == 1) {
+            llvm::Value* v = genExpr(c->args[0].get());
+            if (v->getType()->isFloatingPointTy())
+                return rt("nz_hash_double", {coerceValue(v, doubleTy())});
+            if (v->getType()->isIntegerTy())
+                return rt("nz_hash_int", {builder_->CreateSExtOrTrunc(v, intTy())});
+            const bool text = typeOf(c->args[0].get()).kind == TypeKind::String;
+            return rt(text ? "nz_hash_str" : "nz_hash_ptr", {v});
+        }
 
         // Throw an exception of a given kind (nz.exception: Err.failKind)
         if (id->name == "nzThrow" && c->args.size() == 2)

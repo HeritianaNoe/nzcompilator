@@ -335,6 +335,7 @@ bool Codegen::generate(CompilationUnit& unit) {
     if (failed_) return false;
 
     std::string err;
+    restoreLocationOnReturn();
     llvm::raw_string_ostream eos(err);
     if (llvm::verifyModule(*module_, &eos)) {
         std::cerr << "LLVM module verification failed:\n" << err << "\n";

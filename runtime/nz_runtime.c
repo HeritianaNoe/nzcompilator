@@ -340,8 +340,9 @@ int64_t nz_str_compare(const char* a, const char* b) {
     return (r > 0) - (r < 0);
 }
 
-void nz_check_divisor(int64_t d) {
+int64_t nz_check_divisor(int64_t d) {
     if (d == 0) nz_throw_kind("DivisionByZeroException", "division by zero");
+    return d;
 }
 
 int64_t nz_str_array_length(NzStrArray* a) {
@@ -555,12 +556,37 @@ static const char* nz_kind_of_message(const char* msg, char* buf, size_t cap) {
     return "Exception";
 }
 
+/* Hashes for Map keys: never negative, equal for values that compare equal with `==`. */
+static int64_t nz_hash_bits(uint64_t x) {
+    x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ULL;
+    x ^= x >> 27; x *= 0x94d049bb133111ebULL;
+    x ^= x >> 31;
+    return (int64_t)(x >> 1);
+}
+int64_t nz_hash_int(int64_t v) { return nz_hash_bits((uint64_t)v); }
+int64_t nz_hash_ptr(const void* p) { return nz_hash_bits((uint64_t)(uintptr_t)p); }
+int64_t nz_hash_double(double d) {
+    uint64_t bits;
+    if (d == 0.0) d = 0.0;                 /* -0.0 == 0.0 */
+    memcpy(&bits, &d, sizeof(bits));
+    return nz_hash_bits(bits);
+}
+int64_t nz_hash_str(const char* s) {
+    uint64_t h = 1469598103934665603ULL;   /* FNV-1a */
+    for (; s && *s; ++s) { h ^= (unsigned char)*s; h *= 1099511628211ULL; }
+    return nz_hash_bits(h);
+}
+
+/* "file:line" of the statement being run (stored by the generated code, one per thread). */
+NZ_TLS const char* nz_location = NULL;
+
 /* Throw an exception of the given kind (NULL or "" = deduced from the message). */
 void nz_throw_kind(const char* kind, const char* msg) {
     char kbuf[96];
     if (!kind || !*kind) kind = nz_kind_of_message(msg, kbuf, sizeof(kbuf));
     if (nz_try_sp <= 0) {
         fprintf(stderr, "Uncaught exception: %s\n", msg ? msg : "(null)");
+        if (nz_location) fprintf(stderr, "    at %s\n", nz_location);
         exit(1);
     }
     NzTryFrame* f = nz_try_frame_at(nz_try_sp - 1);
