@@ -51,7 +51,8 @@ bool Parser::isKeywordToken(TokenType t) {
 std::string Parser::describe(const Token& t) {
     switch (t.type) {
         case TokenType::Eof:           return "end of file";
-        case TokenType::StringLiteral: return "a string literal";
+        case TokenType::StringLiteral:
+        case TokenType::RawStringLiteral: return "a string literal";
         case TokenType::IntLiteral:
         case TokenType::DoubleLiteral: return "the number " + t.lexeme;
         case TokenType::Ident:         return "identifier '" + t.lexeme + "'";
@@ -1277,6 +1278,17 @@ ExprPtr Parser::parsePrimary() {
     if (match(TokenType::StringLiteral)) {
         return std::make_unique<LiteralExpr>(previous_, LiteralExpr::LitKind::String,
                                              previous_.lexeme, previous_.hasInterpolation);
+    }
+    if (match(TokenType::RawStringLiteral)) {
+        // Escape the text so that splitInterpolation() gives it back unchanged.
+        std::string value;
+        value.reserve(previous_.lexeme.size());
+        for (char ch : previous_.lexeme) {
+            if (ch == '\r') continue;  // same result with CRLF and LF source files
+            if (ch == '\\' || ch == '{' || ch == '}') value.push_back('\\');
+            value.push_back(ch);
+        }
+        return std::make_unique<LiteralExpr>(previous_, LiteralExpr::LitKind::String, value);
     }
     if (match(TokenType::KwTrue)) {
         return std::make_unique<LiteralExpr>(previous_, LiteralExpr::LitKind::Bool, "true");

@@ -15,7 +15,7 @@ enum class TokenType {
     KwPublic, KwPrivate, KwProtected,
 
     // Literals
-    IntLiteral, DoubleLiteral, StringLiteral, Ident,
+    IntLiteral, DoubleLiteral, StringLiteral, RawStringLiteral, Ident,
 
     // Operators & punctuation
     Plus, Minus, Star, Slash, Percent,  // + - * / %

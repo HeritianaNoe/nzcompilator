@@ -1,0 +1,4 @@
+body { color: "red"; }
+if (a) { s = 'x\n' + `${a}`; }
+
+{n} """ \{ 2

@@ -251,6 +251,24 @@ Token Lexer::scanString(size_t start, char quote) {
     return makeToken(TokenType::StringLiteral, start + 1, pos_ - 1, hasInterp);
 }
 
+// r"""...""" : multi-line text kept exactly as written (no escapes, no {...} interpolation).
+Token Lexer::scanRawString(size_t start, char quote) {
+    advance(); advance(); advance();  // the three opening quotes
+    // the line break right after the opening quotes is not part of the text
+    if (peek() == '\r' && peek(1) == '\n') advance();
+    if (peek() == '\n') advance();
+    const size_t begin = pos_;
+    while (pos_ < source_.size()) {
+        if (peek() == quote && peek(1) == quote && peek(2) == quote) {
+            const size_t end = pos_;
+            advance(); advance(); advance();
+            return makeToken(TokenType::RawStringLiteral, begin, end);
+        }
+        advance();
+    }
+    return errorToken(std::string("Unterminated raw string: missing closing ") + std::string(3, quote), start);
+}
+
 Token Lexer::nextToken() {
     skipWhitespaceAndComments();
 
@@ -263,6 +281,11 @@ Token Lexer::nextToken() {
         return errorToken("Unterminated block comment", start);
     }
     if (c == '\0' && start >= source_.size()) return makeToken(TokenType::Eof, start, pos_);
+
+    // Raw multi-line string: r""" ... """
+    if (c == 'r' && (peek() == '"' || peek() == '\'') && peek(1) == peek() && peek(2) == peek()) {
+        return scanRawString(start, peek());
+    }
 
     // Identifiers / keywords
     if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {

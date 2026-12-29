@@ -47,6 +47,7 @@ private:
 
     Token scanIdentifierOrKeyword(size_t start);
     Token scanNumber(size_t start);
+    Token scanRawString(size_t start, char quote);       // r"""...""" / r'''...'''
     Token scanString(size_t start, char quote);          // handles "..." and detects {...}
 };
 

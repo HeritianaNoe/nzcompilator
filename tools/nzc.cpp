@@ -990,7 +990,7 @@ int main(int argc, char** argv) {
         } else if (runAfter) {
             std::cout << "[nzc] Running...\n";
             fs::path abs = fs::absolute(exePath, ec);
-            // Lets the program find the files stored beside main.nz (e.g. page.html),
+            // Lets the program find the files stored beside main.nz (images, audio...),
             // whatever directory "nzc run" was started from. The working directory is unchanged.
             const std::string appDir = fs::absolute(fs::path(inputPath), ec).parent_path().u8string();
 #ifdef _WIN32

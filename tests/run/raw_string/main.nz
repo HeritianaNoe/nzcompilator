@@ -1,0 +1,7 @@
+string css = r"""
+body { color: "red"; }
+if (a) { s = 'x\n' + `${a}`; }
+""";
+write(css);
+int n = 2;
+write(r'''{n} """ \{''' + " {n}");

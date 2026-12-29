@@ -97,6 +97,7 @@ public:
     static int tokenSpan(const Token& t) {
         switch (t.type) {
             case TokenType::StringLiteral: return int(t.lexeme.size()) + 2;
+            case TokenType::RawStringLiteral: return 4;  // r""" (the text spans several lines)
             case TokenType::Eof:
             case TokenType::Error:         return 1;
             default:                       return t.lexeme.empty() ? 1 : int(t.lexeme.size());

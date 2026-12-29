@@ -1,4 +1,4 @@
-// Lalao NZ amin'ny fenêtre (WebView); ny pejy dia ao amin'ny assets/.
+// Lalao NZ amin'ny fenêtre (WebView); ny HTML/CSS/JS dia ato anatin'ity rakitra ity.
 import nz.io;
 import nz.assets;
 
@@ -10,16 +10,31 @@ extern int nexus_window_create_handle(int app, string title, int width, int heig
 extern void nexus_window_destroy_handle(int window);
 extern void nexus_window_show_handle(int window);
 
+// HTML + CSS + JS
+string PEJY = r"""
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NZ Breakout</title><style>
+body{background:#121a2a;color:#eef;text-align:center;font:16px system-ui;padding:18px}canvas{background:#080f1c;border:2px solid #445}button{padding:10px 16px;margin:5px;background:#5965d8;color:white;border:0;border-radius:6px;cursor:pointer}p{color:#bbc}
+canvas{max-width:94vw;max-height:56vh;width:auto}
+</style></head><body><h1>NZ · Breakout</h1><p>Move paddle with ← → or mouse. Let AI control the paddle automatically.</p><canvas id="c" width="700" height="500"></canvas><h2 id="info">Score: 0 · Lives: 3</h2><button onclick="reset()">Restart</button><button onclick="ai=!ai">Toggle AI</button><span id="mode">AI ON</span><script>
+const c=document.getElementById('c'),g=c.getContext('2d');let px=300,bx=350,by=420,vx=3.2,vy=-4,bricks=[],score=0,lives=3,ai=true,keys={};const pw=100,ph=12,r=8;
+function reset(){px=300;bx=350;by=420;vx=3.2;vy=-4;score=0;lives=3;bricks=[];for(let row=0;row<5;row++)for(let col=0;col<10;col++)bricks.push({x:18+col*67,y:35+row*25,on:true});}
+onkeydown=e=>{if(e.key.startsWith('Arrow'))e.preventDefault();keys[e.key]=true};onkeyup=e=>keys[e.key]=false;c.onmousemove=e=>{let rect=c.getBoundingClientRect();if(!ai)px=(e.clientX-rect.left)*700/rect.width-pw/2};
+function landing(){if(vy>=0){let t=(470-by)/vy,y=bx+vx*t;while(y<r||y>700-r)y=y<r?-y:1400-y;return y}return bx}
+function step(){if(ai){let target=landing()-pw/2;px+=(target-px)*.12}else{if(keys.ArrowLeft)px-=7;if(keys.ArrowRight)px+=7}px=Math.max(0,Math.min(700-pw,px));bx+=vx;by+=vy;if(bx<r||bx>700-r)vx=-vx;if(by<r)vy=Math.abs(vy);if(vy>0&&by+r>=470-ph&&by-r<=470&&bx>=px&&bx<=px+pw){vy=-Math.abs(vy);vx+=((bx-(px+pw/2))/28)}for(let b of bricks)if(b.on&&bx>b.x&&bx<b.x+62&&by>b.y&&by<b.y+18){b.on=false;vy=-vy;score+=10;break}if(by>510){lives--;bx=350;by=420;vx=3.2;vy=-4;if(!lives){reset()}}g.clearRect(0,0,700,500);bricks.forEach((b,i)=>{if(b.on){g.fillStyle=['#e76f51','#f4a261','#e9c46a','#2a9d8f','#457b9d'][Math.floor(i/10)];g.fillRect(b.x,b.y,62,18)}});g.fillStyle='#e8edff';g.fillRect(px,470,pw,ph);g.beginPath();g.arc(bx,by,r,0,Math.PI*2);g.fill();document.getElementById('info').textContent='Score: '+score+' · Lives: '+lives;document.getElementById('mode').textContent=ai?'AI ON':'AI OFF';}reset();
+let last=performance.now(),acc=0;
+function frame(now){acc=Math.min(acc+now-last,100);last=now;while(acc>=1000/60){step();acc-=1000/60}requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
+""";
+
 string dir = Assets.dir("examples/ui_breakout/assets");
 
 if (nexus_webview_available() == 0) {
     write("Tsy misy WebView amin'ity build ity (Windows: apetraho ny WebView2 Runtime).");
-} else if (!File(dir + "/html/page.html").isExists()) {
-    write("Tsy hita ny folder assets.");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_handle(app, "NZ / BREAKOUT", 900, 760, Assets.page(dir), "");
+        int window = nexus_window_create_handle(app, "NZ / BREAKOUT", 900, 760, Assets.page(dir, PEJY), "");
         if (window != 0) {
             nexus_window_show_handle(window);
             nexus_app_run_handle(app);

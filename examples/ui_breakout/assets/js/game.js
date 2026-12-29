@@ -1,8 +1,0 @@
-const c=document.getElementById('c'),g=c.getContext('2d');let px=300,bx=350,by=420,vx=3.2,vy=-4,bricks=[],score=0,lives=3,ai=true,keys={};const pw=100,ph=12,r=8;
-function reset(){px=300;bx=350;by=420;vx=3.2;vy=-4;score=0;lives=3;bricks=[];for(let row=0;row<5;row++)for(let col=0;col<10;col++)bricks.push({x:18+col*67,y:35+row*25,on:true});}
-onkeydown=e=>{if(e.key.startsWith('Arrow'))e.preventDefault();keys[e.key]=true};onkeyup=e=>keys[e.key]=false;c.onmousemove=e=>{let rect=c.getBoundingClientRect();if(!ai)px=(e.clientX-rect.left)*700/rect.width-pw/2};
-function landing(){if(vy>=0){let t=(470-by)/vy,y=bx+vx*t;while(y<r||y>700-r)y=y<r?-y:1400-y;return y}return bx}
-function step(){if(ai){let target=landing()-pw/2;px+=(target-px)*.12}else{if(keys.ArrowLeft)px-=7;if(keys.ArrowRight)px+=7}px=Math.max(0,Math.min(700-pw,px));bx+=vx;by+=vy;if(bx<r||bx>700-r)vx=-vx;if(by<r)vy=Math.abs(vy);if(vy>0&&by+r>=470-ph&&by-r<=470&&bx>=px&&bx<=px+pw){vy=-Math.abs(vy);vx+=((bx-(px+pw/2))/28)}for(let b of bricks)if(b.on&&bx>b.x&&bx<b.x+62&&by>b.y&&by<b.y+18){b.on=false;vy=-vy;score+=10;break}if(by>510){lives--;bx=350;by=420;vx=3.2;vy=-4;if(!lives){reset()}}g.clearRect(0,0,700,500);bricks.forEach((b,i)=>{if(b.on){g.fillStyle=['#e76f51','#f4a261','#e9c46a','#2a9d8f','#457b9d'][Math.floor(i/10)];g.fillRect(b.x,b.y,62,18)}});g.fillStyle='#e8edff';g.fillRect(px,470,pw,ph);g.beginPath();g.arc(bx,by,r,0,Math.PI*2);g.fill();document.getElementById('info').textContent='Score: '+score+' · Lives: '+lives;document.getElementById('mode').textContent=ai?'AI ON':'AI OFF';}reset();
-let last=performance.now(),acc=0;
-function frame(now){acc=Math.min(acc+now-last,100);last=now;while(acc>=1000/60){step();acc-=1000/60}requestAnimationFrame(frame)}
-requestAnimationFrame(frame);

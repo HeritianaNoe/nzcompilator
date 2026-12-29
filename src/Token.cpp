@@ -46,6 +46,7 @@ std::string_view tokenTypeName(TokenType t) {
         case TokenType::IntLiteral:    return "IntLiteral";
         case TokenType::DoubleLiteral: return "DoubleLiteral";
         case TokenType::StringLiteral: return "StringLiteral";
+        case TokenType::RawStringLiteral: return "RawStringLiteral";
         case TokenType::Ident:         return "Ident";
 
         case TokenType::Plus:          return "+";

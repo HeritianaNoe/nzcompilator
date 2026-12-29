@@ -1,8 +1,0 @@
-    #grid { display: grid; grid-template-columns: repeat(9, 1fr); width: min(94vw, 27rem); margin: auto; border: 2px solid #222; }
-    #grid button { aspect-ratio: 1; border: 1px solid #bbb; background: #fff; font-size: 1.4rem; padding: 0; color: #0d6efd; }
-    #grid button.given { color: #222; font-weight: 700; background: #eee; }
-    #grid button.wrong { color: #dc3545; background: #f8d7da; }
-    #grid button.selected { background: #fff3cd; }
-    #grid button:nth-child(3n):not(:nth-child(9n)) { border-right: 2px solid #222; }
-    #grid button:nth-child(n+19):nth-child(-n+27), #grid button:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid #222; }
-  

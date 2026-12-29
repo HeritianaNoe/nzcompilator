@@ -125,3 +125,20 @@ a.max(); a.min(); a.sum();             // int[] et double[]
 
 `max()` et `min()` d’un tableau vide lèvent une exception ; `sum()` vaut 0.
 Exemple complet : `examples/array_functions/main.nz`.
+
+## HTML / CSS / JS ao anatin'ny `.nz`
+
+`r"""..."""` (na `r'''...'''`): string maromaro andalana, raisina araka ny nanoratana azy (tsy misy escape, tsy misy interpolation).
+
+```nz
+import nz.assets;
+
+string PEJY = r"""
+<!doctype html><html><head><style>body { color: red; }</style></head>
+<body><img src="images/logo.png"><script>console.log(`ok`);</script></body></html>
+""";
+
+string html = Assets.page(Assets.dir("assets"), PEJY);
+```
+
+`assets/` dia ho an'ny sary, feo sns. ihany: `images/x.png`, `audio/y.mp3`.

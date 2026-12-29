@@ -1,4 +1,4 @@
-// Lalao NZ amin'ny fenêtre (WebView); ny pejy dia ao amin'ny assets/.
+// Lalao NZ amin'ny fenêtre (WebView); ny HTML/CSS/JS dia ato anatin'ity rakitra ity.
 import nz.io;
 import nz.assets;
 
@@ -10,16 +10,36 @@ extern int nexus_window_create_handle(int app, string title, int width, int heig
 extern void nexus_window_destroy_handle(int window);
 extern void nexus_window_show_handle(int window);
 
+// HTML + CSS + JS
+string PEJY = r"""
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NZ 2048</title><style>
+body{font:16px system-ui;background:#faf8ef;color:#776e65;text-align:center;margin:0;padding:22px}main{max-width:470px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center}.score{background:#bbada0;color:white;padding:9px 16px;border-radius:7px}#board{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;background:#bbada0;padding:9px;border-radius:9px;margin:18px auto;touch-action:none}.tile{aspect-ratio:1;background:#eee4da;border-radius:6px;display:grid;place-items:center;font-size:clamp(20px,6vw,38px);font-weight:bold}.v0{background:#cdc1b4}.v2{background:#eee4da}.v4{background:#ede0c8}.v8{background:#f2b179;color:white}.v16{background:#f59563;color:white}.v32{background:#f67c5f;color:white}.v64{background:#f65e3b;color:white}.v128,.v256,.v512,.v1024,.v2048{background:#edcf72;color:white;font-size:clamp(17px,5vw,30px)}button{border:0;border-radius:7px;background:#8f7a66;color:white;padding:10px 15px;margin:4px;cursor:pointer;font-weight:bold}p{line-height:1.5}.hint{font-size:13px}
+</style></head><body><main><h1>NZ · 2048</h1><div class="top"><button onclick="reset()">New game</button><div class="score">Score: <b id="score">0</b></div></div><div id="board"></div><button onclick="aiMove()">AI move</button><button onclick="autoAI()">Auto AI</button><button onclick="stopAI()">Stop AI</button><p id="status">Use arrow keys or WASD. Combine equal tiles to reach 2048.</p><p class="hint">AI: depth-limited expectimax with empty-cell and smoothness evaluation.</p></main><script>
+let b,score=0,timer=null;const $=id=>document.getElementById(id);
+function reset(){stopAI();b=Array(16).fill(0);score=0;spawn();spawn();draw();$('status').textContent='New game';}
+function spawn(){let e=b.map((v,i)=>v? -1:i).filter(i=>i>=0);if(e.length)b[e[Math.floor(Math.random()*e.length)]]=Math.random()<.9?2:4}
+function draw(){ $('board').innerHTML='';b.forEach(v=>{let d=document.createElement('div');d.className='tile v'+v;d.textContent=v||'';$('board').appendChild(d)});$('score').textContent=score;}
+function slideLine(a){let x=a.filter(v=>v),out=[],gain=0;for(let i=0;i<x.length;i++){if(x[i]===x[i+1]){out.push(x[i]*2);gain+=x[i]*2;i++}else out.push(x[i])}while(out.length<4)out.push(0);return {line:out,gain}}
+function move(dir,board=b){let n=board.slice(),gain=0;for(let k=0;k<4;k++){let ids=[];for(let j=0;j<4;j++){let r,c;if(dir==='L'){r=k;c=j}else if(dir==='R'){r=k;c=3-j}else if(dir==='U'){r=j;c=k}else{r=3-j;c=k}ids.push(r*4+c)}let res=slideLine(ids.map(i=>board[i]));gain+=res.gain;ids.forEach((id,j)=>n[id]=res.line[j])}return {board:n,gain,changed:n.some((v,i)=>v!==board[i])}}
+function apply(d){let m=move(d);if(!m.changed)return false;b=m.board;score+=m.gain;spawn();draw();if(!movesLeft())$('status').textContent='Game over — start a new game';return true}
+function movesLeft(){return ['L','R','U','D'].some(d=>move(d).changed)}
+function evaluate(x){let empty=x.filter(v=>!v).length;let vals=x.map(v=>v?Math.log2(v):0);let smooth=0,mono=0;for(let r=0;r<4;r++)for(let c=0;c<4;c++){let i=r*4+c;if(c<3&&x[i]&&x[i+1])smooth-=Math.abs(vals[i]-vals[i+1]);if(r<3&&x[i]&&x[i+4])smooth-=Math.abs(vals[i]-vals[i+4])}let max=Math.max(...x);return empty*270+smooth*13+Math.log2(max||1)*22}
+function expecti(x,depth,chance){if(depth===0)return evaluate(x);let empty=x.map((v,i)=>v? -1:i).filter(i=>i>=0);if(chance){if(!empty.length)return expecti(x,depth-1,false);let sum=0;for(let i of empty){for(let [v,p] of [[2,.9],[4,.1]]){let n=x.slice();n[i]=v;sum+=p*expecti(n,depth-1,false)}}return sum/empty.length}let best=-Infinity;for(let d of ['L','R','U','D']){let m=move(d,x);if(m.changed)best=Math.max(best,expecti(m.board,depth-1,true))}return best===-Infinity?evaluate(x):best}
+function aiMove(){let best=-Infinity,choice=null;for(let d of ['L','R','U','D']){let m=move(d);if(m.changed){let val=expecti(m.board,3,true);if(val>best){best=val;choice=d}}}if(choice)apply(choice)}
+function autoAI(){if(timer)return;timer=setInterval(()=>{if(!movesLeft()){stopAI();return}aiMove()},120)}
+function stopAI(){if(timer)clearInterval(timer);timer=null}
+document.addEventListener('keydown',e=>{let d={ArrowLeft:'L',a:'L',ArrowRight:'R',d:'R',ArrowUp:'U',w:'U',ArrowDown:'D',s:'D'}[e.key];if(d){e.preventDefault();apply(d)}});reset();
+</script></body></html>
+""";
+
 string dir = Assets.dir("examples/ui_2048/assets");
 
 if (nexus_webview_available() == 0) {
     write("Tsy misy WebView amin'ity build ity (Windows: apetraho ny WebView2 Runtime).");
-} else if (!File(dir + "/html/page.html").isExists()) {
-    write("Tsy hita ny folder assets.");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_handle(app, "NZ / 2048", 900, 820, Assets.page(dir), "");
+        int window = nexus_window_create_handle(app, "NZ / 2048", 900, 820, Assets.page(dir, PEJY), "");
         if (window != 0) {
             nexus_window_show_handle(window);
             nexus_app_run_handle(app);

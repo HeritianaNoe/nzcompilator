@@ -1,4 +1,4 @@
-// Checkers 8x8, mpilalao 2: ny fitsipika ao amin'ny NZ, ny sary ao amin'ny assets/.
+// Checkers 8x8, mpilalao 2: ny fitsipika ao amin'ny NZ, ny HTML/CSS/JS koa ato; sary sy feo ao amin'ny assets/.
 import nz.io;
 import nz.assets;
 
@@ -164,16 +164,72 @@ void play(string move) {
     }
 }
 
+// HTML + CSS + JS
+string PEJY = r"""
+<!doctype html><html><head><meta charset="utf-8"><title>NZ Checkers</title><style>
+body{font:16px system-ui;text-align:center;background:#1d232b;color:#eee;margin:0;padding:12px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(92vw,68vh);margin:12px auto}
+.cell{aspect-ratio:1;display:grid;place-items:center;background:#eed9b5;cursor:pointer}
+.dark{background:#8b5a3c}
+.selected{outline:4px solid #ffd54a;outline-offset:-4px}
+.target{box-shadow:inset 0 0 0 4px #4ade80}
+.piece{width:76%;height:76%;border-radius:50%;display:grid;place-items:center;font-size:24px}
+.x{background:#f5f5f5;color:#b8860b}
+.o{background:#202020;color:#ffd54a}
+button{padding:10px 16px;border:0;border-radius:6px;background:#00a6a6;color:#fff;cursor:pointer}
+</style></head><body><h1>NZ · Checkers</h1><p id="status">...</p><div id="board"></div><button id="new">Lalao vaovao</button><script>
+const board = document.getElementById('board');
+let cells = '', moves = [], selected = -1;
+const send = text => window.chrome && window.chrome.webview
+  ? window.chrome.webview.postMessage(text)
+  : window.webkit.messageHandlers.nz.postMessage(text);
+
+function draw() {
+  board.replaceChildren();
+  for (let i = 0; i < 64; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + ((Math.floor(i / 8) + i % 8) % 2 ? ' dark' : '');
+    if (i === selected) cell.classList.add('selected');
+    if (moves.some(([f, t]) => f === selected && t === i)) cell.classList.add('target');
+    const v = cells[i];
+    if ('xXoO'.includes(v)) {
+      const piece = document.createElement('div');
+      piece.className = 'piece ' + v.toLowerCase();
+      piece.textContent = v === 'X' || v === 'O' ? '♛' : '';
+      cell.appendChild(piece);
+    }
+    cell.onclick = () => {
+      if (moves.some(([f, t]) => f === selected && t === i)) { send(selected + '-' + i); selected = -1; }
+      else selected = moves.some(([f]) => f === i) ? i : -1;
+      draw();
+    };
+    board.appendChild(cell);
+  }
+}
+
+window.nz = {
+  receive(text) {
+    const [c, status, list] = text.split('|');
+    cells = c;
+    moves = list.split(',').filter(Boolean).map(m => m.split('-').map(Number));
+    selected = -1;
+    document.getElementById('status').textContent = status;
+    draw();
+  }
+};
+document.getElementById('new').onclick = () => send('new');
+send('ready');
+</script></body></html>
+""";
+
 string dir = Assets.dir("examples/ui_checkers/assets");
 
 if (nexus_webview_available() == 0) {
     write("Tsy misy WebView. Ny version console dia ao amin'ny examples/checkers.");
-} else if (!File(dir + "/html/page.html").isExists()) {
-    write("Tsy hita ny folder assets.");
 } else {
     int app = nexus_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_handle(app, "NZ / CHECKERS", 640, 760, Assets.page(dir), "");
+        int window = nexus_window_create_handle(app, "NZ / CHECKERS", 640, 760, Assets.page(dir, PEJY), "");
         if (window != 0) {
             nexus_window_show_handle(window);
             while (true) {

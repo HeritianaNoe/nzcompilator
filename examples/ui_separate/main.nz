@@ -20,15 +20,55 @@ string state(string hafatra) {
         + ",\"hafatra\":" + JSON.stringifyString(hafatra) + "}";
 }
 
+// HTML + CSS + JS
+string PEJY = r"""
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!--nz:bootstrap-css-->
+  <style>
+.isa { width: 8rem; }
+</style>
+</head>
+<body class="bg-light">
+  <div class="container py-4">
+    <h1 class="mb-3">Tahiry <span id="total" class="badge text-bg-primary" data-nz="total"></span></h1>
+
+    <div class="input-group mb-3" data-nz-form>
+      <input class="form-control" name="anarana" placeholder="Entana" required>
+      <input class="form-control isa" name="isa" type="number" min="1" max="1000000" placeholder="Isa" required>
+      <button class="btn btn-primary" data-nz-send="ampio">Ampio</button>
+    </div>
+
+    <table class="table table-striped bg-white">
+      <thead><tr><th>Entana</th><th>Isa</th></tr></thead>
+      <tbody data-nz-rows="entana"></tbody>
+    </table>
+
+    <button class="btn btn-outline-danger" data-nz-send="fafao">Fafao</button>
+    <p class="text-muted mt-3" data-nz="hafatra"></p>
+  </div>
+
+  <!--nz:data-->
+  <!--nz:bootstrap-js-->
+  <script>
+    // JavaScript manokana: lasa mena ny total raha mihoatra ny 100
+    nz.on(update => {
+      document.getElementById('total').classList.toggle('text-bg-danger', update.total > 100);
+    });
+  
+</script>
+</body>
+</html>
+""";
+
 string assetsDir = Assets.dir("examples/ui_separate/assets");
-string pagePath = assetsDir + "/html/page.html";
 
 if (nexus_webview_available() == 0) {
     write("WebView tsy misy amin'ity build ity.");
-} else if (!File(pagePath).isExists()) {
-    write("Tsy hita ny page.html: alefaso ao amin'ny folder misy azy ny programa.");
 } else {
-    string page = Assets.page(assetsDir);
+    string page = Assets.page(assetsDir, PEJY);
     int app = nexus_app_create_handle();
     if (app != 0) {
         int window = nexus_window_create_data_handle(app, "NZ bridge", 900, 600, page, state("Vonona"));

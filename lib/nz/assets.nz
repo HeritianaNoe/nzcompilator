@@ -1,33 +1,18 @@
-// assets/{html,css,js,images,audio} eo akaikin'ny main.nz.
+// HTML, CSS ary JS: ao anaty .nz (r"""..."""). assets/{images,audio}: eo akaikin'ny main.nz.
 import nz.io;
 
 class Assets {
-    // Folder "assets": akaikin'ny main.nz (nzc run), ny folder misy anao, na "fallback".
+    // Folder "assets": akaikin'ny main.nz (nzc run), eo amin'ny folder misy anao, na "fallback".
     static string dir(string fallback) {
         string appDir = Process.env("NZ_APP_DIR");
-        if (appDir != "" && File(appDir + "/assets/html/page.html").isExists()) return appDir + "/assets";
-        if (File("assets/html/page.html").isExists()) return "assets";
+        if (appDir != "") return appDir + "/assets";
+        if (Path("assets").isDir()) return "assets";
         return fallback;
     }
 
-    // Manatsofoka ny css sy js ao anaty pejy; ny sary sy feo dia vakin'ny WebView avy amin'ny ../images sy ../audio.
-    static string page(string dir) {
+    // Ilazana ny WebView hoe aiza ny sary sy feo: "images/x.png", "audio/y.mp3".
+    static string page(string dir, string html) {
         Process.setEnv("NEXUS_ASSETS_DIR", dir);
-        string html = File(dir + "/html/page.html").readAsString();
-        html = Assets.inline(html, dir + "/css/", "<link rel=\"stylesheet\" href=\"../css/", "\">", "<style>", "</style>");
-        return Assets.inline(html, dir + "/js/", "<script src=\"../js/", "\"></script>", "<script>", "</script>");
-    }
-
-    static string inline(string html, string folder, string start, string end, string open, string close) {
-        string[] parts = html.split(start);
-        string result = parts[0];
-        for (int i = 1; i < parts.length(); i = i + 1) {
-            string part = parts[i];
-            int stop = part.indexOf(end);
-            string name = part.substring(0, stop);
-            string rest = part.substring(stop + end.length(), part.length());
-            result = result + open + "\n" + File(folder + name).readAsString() + close + rest;
-        }
-        return result;
+        return html;
     }
 }
