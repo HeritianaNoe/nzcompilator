@@ -27,7 +27,10 @@ if (!Path(imgPath).isExists()) {
     int w = 32;
     int h = 32;
     int ch = 3;
-    int[] px = new int[w * h * ch];
+    int[] px = [];
+    while (px.length() < w * h * ch) {
+        px.add(0);
+    }
     int i = 0;
     while (i < px.length) {
         px[i] = 220;     // R
