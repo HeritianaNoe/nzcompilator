@@ -8,7 +8,7 @@
 #include <cstring>
 #include <queue>
 using Microsoft::WRL::ComPtr;
-namespace nexus::platform {
+namespace nz::platform {
 // NZ strings are UTF-8; Win32 and WebView2 expect UTF-16.
 static std::wstring widen(const char* s){
  if(!s||!*s) return std::wstring();
@@ -29,13 +29,13 @@ static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l){
  if(m==WM_SETFOCUS){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p&&p->controller)p->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);return 0;}
  if(m==WM_DESTROY){auto* p=reinterpret_cast<Window*>(GetWindowLongPtrW(h,GWLP_USERDATA));if(p)p->hwnd=nullptr;PostQuitMessage(0);return 0;} return DefWindowProcW(h,m,w,l);
 }
-void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NexusNativeWindow"; wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)); /* IDC_ARROW */ RegisterClassW(&wc); return app; }
+void* app_create(){ auto* app=new App; HRESULT com=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED); app->com_initialized=SUCCEEDED(com); WNDCLASSW wc{}; wc.lpfnWndProc=wndproc; wc.hInstance=GetModuleHandleW(nullptr); wc.lpszClassName=L"NZNativeWindow"; wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)); /* IDC_ARROW */ RegisterClassW(&wc); return app; }
 int app_run(void*p){ MSG m{}; while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);} return p?static_cast<App*>(p)->exit_code:1; }
 void app_quit(void*p,int c){if(p)static_cast<App*>(p)->exit_code=c;PostQuitMessage(c);}
 void app_destroy(void*p){auto*a=static_cast<App*>(p);if(a&&a->com_initialized)CoUninitialize();delete a;}
 bool available() noexcept{LPWSTR version=nullptr;HRESULT hr=GetAvailableCoreWebView2BrowserVersionString(nullptr,&version);if(version)CoTaskMemFree(version);return SUCCEEDED(hr);}
 void* window_create(void* app,const WindowOptions&o,const char*html,const char*url){if(!app)return nullptr;auto*w=new Window;
- w->hwnd=CreateWindowExW(0,L"NexusNativeWindow",widen(o.title.c_str()).c_str(),WS_OVERLAPPEDWINDOW,
+ w->hwnd=CreateWindowExW(0,L"NZNativeWindow",widen(o.title.c_str()).c_str(),WS_OVERLAPPEDWINDOW,
  CW_USEDEFAULT,CW_USEDEFAULT,o.width,o.height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr); if(!w->hwnd){delete w;return nullptr;} SetWindowLongPtrW(w->hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(w));
  auto* raw=w; CreateCoreWebView2EnvironmentWithOptions(nullptr,nullptr,nullptr,
   Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([raw,htmlS=std::string(html?html:""),urlS=std::string(url?url:"")](HRESULT hr,ICoreWebView2Environment* env)->HRESULT{
@@ -53,9 +53,9 @@ void* window_create(void* app,const WindowOptions&o,const char*html,const char*u
     if(!urlS.empty())raw->webview->Navigate(widen(urlS.c_str()).c_str());
     else {
      std::wstring page=widen(htmlS.c_str());
-     // https://nz.assets/ -> assets folder (NEXUS_ASSETS_DIR): images/ and audio/.
+     // https://nz.assets/ -> assets folder (NZ_ASSETS_DIR): images/ and audio/.
      wchar_t env[MAX_PATH]; wchar_t full[MAX_PATH];
-     DWORD n=GetEnvironmentVariableW(L"NEXUS_ASSETS_DIR",env,MAX_PATH);
+     DWORD n=GetEnvironmentVariableW(L"NZ_ASSETS_DIR",env,MAX_PATH);
      ComPtr<ICoreWebView2_3> v3;
      if(n>0&&n<MAX_PATH&&GetFullPathNameW(env,MAX_PATH,full,nullptr)&&SUCCEEDED(raw->webview->QueryInterface(IID_PPV_ARGS(&v3)))){
       v3->SetVirtualHostNameToFolderMapping(L"nz.assets",full,COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);

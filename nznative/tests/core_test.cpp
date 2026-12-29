@@ -1,10 +1,10 @@
-#include "nexus/nexusnative.hpp"
+#include "nz/nznative.hpp"
 #include <cassert>
 #include <stdexcept>
 #include <string>
 
 int main() {
-    nexus::CommandRouter router;
+    nz::CommandRouter router;
     router.register_command("echo", [](std::string_view payload) {
         return std::string(payload);
     });
@@ -15,25 +15,25 @@ int main() {
     router.allow("echo");
     assert(router.invoke("echo", "{\"ok\":true}") == "{\"ok\":true}");
 
-    NexusApp* app = nexus_app_create();
+    NZApp* app = nz_app_create();
     assert(app != nullptr);
-    NexusWindowOptions opts{};
+    NZWindowOptions opts{};
     opts.title = "NZ test"; opts.width = 640; opts.height = 480;
-    NexusWindow* win = nexus_window_create(app, &opts);
-    if (nexus_webview_available()) {
+    NZWindow* win = nz_window_create(app, &opts);
+    if (nz_webview_available()) {
         assert(win != nullptr);
-        nexus_window_set_title(win, "NZ updated");
-        nexus_window_set_size(win, 800, 600);
-        nexus_window_destroy(win);
+        nz_window_set_title(win, "NZ updated");
+        nz_window_set_size(win, 800, 600);
+        nz_window_destroy(win);
     } else {
         assert(win == nullptr);
     }
-    nexus_app_destroy(app);
-    assert(nexus_platform_name() != nullptr);
-    const int64_t appHandle = nexus_app_create_handle();
-    if (nexus_webview_available()) {
+    nz_app_destroy(app);
+    assert(nz_platform_name() != nullptr);
+    const int64_t appHandle = nz_app_create_handle();
+    if (nz_webview_available()) {
         assert(appHandle != 0);
-        nexus_app_destroy_handle(appHandle);
+        nz_app_destroy_handle(appHandle);
     } else {
         assert(appHandle == 0);
     }

@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 env:
-  NEXUS_HEADLESS: "1"     # no runner can close a window
+  NZ_HEADLESS: "1"     # no runner can close a window
   LLVM_VERSION: "18.1.8"
   LLVM_MINGW_TAG: "20240619"   # llvm-mingw built on LLVM 18.1.8
 
@@ -53,7 +53,7 @@ jobs:
         with:
           arch: x64
 
-      - name: Download the WebView2 SDK (headers + static loader for NexusNative)
+      - name: Download the WebView2 SDK (headers + static loader for NZNative)
         shell: pwsh
         run: |
           $v = "1.0.2903.40"
@@ -69,7 +69,7 @@ jobs:
             -DCMAKE_C_COMPILER=cl `
             -DCMAKE_CXX_COMPILER=cl `
             -DLLVM_DIR=C:/llvm/lib/cmake/llvm `
-            -DNEXUS_NATIVE_REQUIRE_WEBVIEW=ON
+            -DNZ_NATIVE_REQUIRE_WEBVIEW=ON
 
       - name: Build nzc.exe and tests
         run: cmake --build build

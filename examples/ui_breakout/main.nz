@@ -2,13 +2,13 @@
 import nz.io;
 import nz.assets;
 
-extern int nexus_webview_available();
-extern int nexus_app_create_handle();
-extern void nexus_app_destroy_handle(int app);
-extern int nexus_app_run_handle(int app);
-extern int nexus_window_create_handle(int app, string title, int width, int height, string html, string url);
-extern void nexus_window_destroy_handle(int window);
-extern void nexus_window_show_handle(int window);
+extern int nz_webview_available();
+extern int nz_app_create_handle();
+extern void nz_app_destroy_handle(int app);
+extern int nz_app_run_handle(int app);
+extern int nz_window_create_handle(int app, string title, int width, int height, string html, string url);
+extern void nz_window_destroy_handle(int window);
+extern void nz_window_show_handle(int window);
 
 // HTML + CSS + JS
 string PEJY = r"""
@@ -29,17 +29,17 @@ requestAnimationFrame(frame);
 
 string dir = Assets.dir("examples/ui_breakout/assets");
 
-if (nexus_webview_available() == 0) {
+if (nz_webview_available() == 0) {
     write("Tsy misy WebView amin'ity build ity (Windows: apetraho ny WebView2 Runtime).");
 } else {
-    int app = nexus_app_create_handle();
+    int app = nz_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_handle(app, "NZ / BREAKOUT", 900, 760, Assets.page(dir, PEJY), "");
+        int window = nz_window_create_handle(app, "NZ / BREAKOUT", 900, 760, Assets.page(dir, PEJY), "");
         if (window != 0) {
-            nexus_window_show_handle(window);
-            nexus_app_run_handle(app);
-            nexus_window_destroy_handle(window);
+            nz_window_show_handle(window);
+            nz_app_run_handle(app);
+            nz_window_destroy_handle(window);
         }
-        nexus_app_destroy_handle(app);
+        nz_app_destroy_handle(app);
     }
 }

@@ -1,5 +1,5 @@
 #include "platform_backend.hpp"
-namespace nexus::platform {
+namespace nz::platform {
 void* app_create(){return nullptr;} int app_run(void*){return 1;} void app_quit(void*,int){}
 void app_destroy(void*){} bool available() noexcept{return false;}
 void* window_create(void*,const WindowOptions&,const char*,const char*){return nullptr;}

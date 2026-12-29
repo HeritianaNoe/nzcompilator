@@ -1,8 +1,8 @@
 /**
- * NZ UI compatibility module — migration to NexusNative.
+ * NZ UI compatibility module — migration to NZNative.
  *
  * The legacy external-browser launcher has been removed. The native C ABI is
- * provided by the nexusnative CMake target. Direct NZ calls require compiler
+ * provided by the nznative CMake target. Direct NZ calls require compiler
  * FFI support, which is not yet present in this compiler revision.
  *
  * Until FFI is implemented, UI.webviewAvailable() returns false rather than
@@ -39,7 +39,7 @@ class UI {
         return "linux";
     }
     static void run() {
-        write("nz.ui: NexusNative library is linked, but the NZ-to-C++ FFI adapter is not implemented yet.");
+        write("nz.ui: NZNative library is linked, but the NZ-to-C++ FFI adapter is not implemented yet.");
         write("No external browser will be launched.");
     }
     static void quit(int code) { exit(code); }

@@ -61,9 +61,9 @@ mkdir -p "$STAGE"/{bin,include,runtime,lib,examples,docs,tests} "$STAGE"/libs/{r
 
 # compiler + runtime sources (nzc compiles runtime on demand, found at ../runtime)
 cp "$BUILD/nzc" "$STAGE/bin/"
-# NexusNative: nzc looks for the library next to itself and for the loader in ../runtime
-cp "$BUILD/nexusnative/libnz_native.$SHARED" "$STAGE/bin/"
-cp "$ROOT/runtime/nz_nexusnative_loader.c" "$STAGE/runtime/"
+# NZNative: nzc looks for the library next to itself and for the loader in ../runtime
+cp "$BUILD/nznative/libnz_native.$SHARED" "$STAGE/bin/"
+cp "$ROOT/runtime/nz_nznative_loader.c" "$STAGE/runtime/"
 cp "$BUILD/libnz_libstd.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_runtime.c" "$ROOT/runtime/nz_runtime.h" "$STAGE/runtime/"
 cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"

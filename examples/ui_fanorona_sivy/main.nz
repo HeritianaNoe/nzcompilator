@@ -5,16 +5,16 @@ import nz.io;
 import nz.assets;
 import nz.json;
 
-extern int nexus_webview_available();
-extern int nexus_app_create_handle();
-extern void nexus_app_destroy_handle(int app);
-extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
-extern void nexus_window_show_handle(int window);
-extern void nexus_window_destroy_handle(int window);
-extern int nexus_window_is_open_handle(int window);
-extern string nexus_window_wait_message_handle(int window);
-extern string nexus_window_poll_message_handle(int window);
-extern void nexus_window_post_handle(int window, string json);
+extern int nz_webview_available();
+extern int nz_app_create_handle();
+extern void nz_app_destroy_handle(int app);
+extern int nz_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nz_window_show_handle(int window);
+extern void nz_window_destroy_handle(int window);
+extern int nz_window_is_open_handle(int window);
+extern string nz_window_wait_message_handle(int window);
+extern string nz_window_poll_message_handle(int window);
+extern void nz_window_post_handle(int window, string json);
 
 // 1 = X (fotsy), -1 = O (mainty), 0 = banga
 const int WHITE = 1;
@@ -374,8 +374,8 @@ class Game {
 }
 
 void pause(int window, int ms) {
-    for (int t = 0; t < ms && nexus_window_is_open_handle(window) == 1; t += 15) {
-        string ignored = nexus_window_poll_message_handle(window);
+    for (int t = 0; t < ms && nz_window_is_open_handle(window) == 1; t += 15) {
+        string ignored = nz_window_poll_message_handle(window);
         Thread.sleep(15);
     }
 }
@@ -806,22 +806,22 @@ string PEJY = r"""
 
 string assetsDir = Assets.dir("examples/ui_fanorona_sivy/assets");
 
-if (nexus_webview_available() == 0) {
-    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NexusNative.dll ary NEXUS_HEADLESS.");
+if (nz_webview_available() == 0) {
+    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny NZNative.dll ary NZ_HEADLESS.");
 } else {
-    int app = nexus_app_create_handle();
+    int app = nz_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_data_handle(
+        int window = nz_window_create_data_handle(
             app, "Fanoron-tsivy", 820, 620, Assets.page(assetsDir, PEJY), "{}");
         if (window != 0) {
-            nexus_window_show_handle(window);
+            nz_window_show_handle(window);
             Game game = Game(BLACK);   // default: olona = O (mainty), AI = X
             int depth = 3;
 
-            nexus_window_post_handle(window, game.json(false));
-            string msg = nexus_window_wait_message_handle(window);
+            nz_window_post_handle(window, game.json(false));
+            string msg = nz_window_wait_message_handle(window);
 
-            while (nexus_window_is_open_handle(window) == 1 && msg != "") {
+            while (nz_window_is_open_handle(window) == 1 && msg != "") {
                 // JsonDocument (tsy JsonValue) no manana getString / getInt — toy ny ui_fanorona_dimy
                 JsonDocument d = JsonDocument(msg);
                 string cmd = d.getString("cmd");
@@ -841,15 +841,15 @@ if (nexus_webview_available() == 0) {
 
                 // AI turn (mety misesy raha chain)
                 while (game.side == game.cpu && !game.isOver()
-                       && nexus_window_is_open_handle(window) == 1) {
-                    nexus_window_post_handle(window, game.json(true));
+                       && nz_window_is_open_handle(window) == 1) {
+                    nz_window_post_handle(window, game.json(true));
                     Step[] found = [];
                     Board snapshot = game.board.clone();
                     Future<int> answer = Future<int>(
                         aiThink, snapshot, game.cpu, depth,
                         game.chain, game.seen, game.lastDir, found);
 
-                    while (!answer.isDone() && nexus_window_is_open_handle(window) == 1) {
+                    while (!answer.isDone() && nz_window_is_open_handle(window) == 1) {
                         pause(window, 15);
                     }
                     int count = answer.get();
@@ -859,16 +859,16 @@ if (nexus_webview_available() == 0) {
                         game.endTurn();
                     } else {
                         game.apply(found[0]);
-                        nexus_window_post_handle(window, game.json(true));
+                        nz_window_post_handle(window, game.json(true));
                         pause(window, 400);
                     }
                 }
 
-                nexus_window_post_handle(window, game.json(false));
-                msg = nexus_window_wait_message_handle(window);
+                nz_window_post_handle(window, game.json(false));
+                msg = nz_window_wait_message_handle(window);
             }
-            nexus_window_destroy_handle(window);
+            nz_window_destroy_handle(window);
         }
-        nexus_app_destroy_handle(app);
+        nz_app_destroy_handle(app);
     }
 }

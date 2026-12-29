@@ -139,7 +139,7 @@ endif()
 install(FILES
     runtime/nz_runtime.c
     runtime/nz_runtime.h
-    runtime/nz_nexusnative_loader.c
+    runtime/nz_nznative_loader.c
   DESTINATION runtime)
 install(DIRECTORY examples/ DESTINATION examples)
 install(DIRECTORY lib/ DESTINATION lib)
@@ -332,14 +332,14 @@ endif()
 add_test(NAME diagnostics_cli_e2e COMMAND sh ${CMAKE_SOURCE_DIR}/tests/diagnostics_cli.sh $<TARGET_FILE:nzc>)
 
 # ---------------------------------------------------------------------------
-# NexusNative C++20 desktop runtime (replaces the legacy sdk/ + bridge/).
-#   cmake -S . -B build -DNZ_ENABLE_NEXUSNATIVE=ON
+# NZNative C++20 desktop runtime (replaces the legacy sdk/ + bridge/).
+#   cmake -S . -B build -DNZ_ENABLE_NZNATIVE=ON
 # ---------------------------------------------------------------------------
-option(NZ_ENABLE_NEXUSNATIVE "Build NexusNative C++20 desktop runtime" ON)
-if(NZ_ENABLE_NEXUSNATIVE)
-    add_subdirectory(nexusnative)
-    # nzc locates and deploys the shared NexusNative runtime beside generated apps.
-    target_compile_definitions(nzc PRIVATE NZ_ENABLE_NEXUSNATIVE=1
-        NZ_NEXUSNATIVE_LIBRARY_DIR=\"$<TARGET_FILE_DIR:nexusnative>\")
-    add_dependencies(nzc nexusnative)
+option(NZ_ENABLE_NZNATIVE "Build NZNative C++20 desktop runtime" ON)
+if(NZ_ENABLE_NZNATIVE)
+    add_subdirectory(nznative)
+    # nzc locates and deploys the shared NZNative runtime beside generated apps.
+    target_compile_definitions(nzc PRIVATE NZ_ENABLE_NZNATIVE=1
+        NZ_NZNATIVE_LIBRARY_DIR=\"$<TARGET_FILE_DIR:nznative>\")
+    add_dependencies(nzc nznative)
 endif()

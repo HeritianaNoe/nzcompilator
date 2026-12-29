@@ -70,9 +70,9 @@ try {
 
   # compiler (+ app-local VC++ runtime) and sources
   Copy-Item "$Build\nzc.exe" "$stage\bin\"
-  # NexusNative: nzc looks for the DLL (and its import library) next to itself, the loader in ..\runtime
-  Copy-Item "$Build\nexusnative\nz_native.dll","$Build\nexusnative\nz_native.lib" "$stage\bin\"
-  Copy-Item "$root\runtime\nz_nexusnative_loader.c" "$stage\runtime\"
+  # NZNative: nzc looks for the DLL (and its import library) next to itself, the loader in ..\runtime
+  Copy-Item "$Build\nznative\nz_native.dll","$Build\nznative\nz_native.lib" "$stage\bin\"
+  Copy-Item "$root\runtime\nz_nznative_loader.c" "$stage\runtime\"
   foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
     Copy-Item "$env:WINDIR\System32\$dll" "$stage\bin\" -ErrorAction SilentlyContinue
   }

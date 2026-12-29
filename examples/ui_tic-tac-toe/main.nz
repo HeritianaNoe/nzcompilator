@@ -5,16 +5,16 @@ import nz.io;
 import nz.assets;
 import nz.json;
 
-extern int nexus_webview_available();
-extern int nexus_app_create_handle();
-extern void nexus_app_destroy_handle(int app);
-extern int nexus_window_create_data_handle(int app, string title, int width, int height, string html, string json);
-extern void nexus_window_show_handle(int window);
-extern void nexus_window_destroy_handle(int window);
-extern int nexus_window_is_open_handle(int window);
-extern string nexus_window_wait_message_handle(int window);
-extern string nexus_window_poll_message_handle(int window);
-extern void nexus_window_post_handle(int window, string json);
+extern int nz_webview_available();
+extern int nz_app_create_handle();
+extern void nz_app_destroy_handle(int app);
+extern int nz_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nz_window_show_handle(int window);
+extern void nz_window_destroy_handle(int window);
+extern int nz_window_is_open_handle(int window);
+extern string nz_window_wait_message_handle(int window);
+extern string nz_window_poll_message_handle(int window);
+extern void nz_window_post_handle(int window, string json);
 
 class Board {
     public string[] cells;
@@ -199,18 +199,18 @@ string PEJY = r"""
 
 string assetsDir = Assets.dir("examples/ui_tic-tac-toe/assets");
 
-if (nexus_webview_available() == 0) {
-    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny nz_native.dll ary NEXUS_HEADLESS.");
+if (nz_webview_available() == 0) {
+    write("WebView tsy misy: hamarino ny WebView2 Runtime, ny nz_native.dll ary NZ_HEADLESS.");
 } else {
-    int app = nexus_app_create_handle();
+    int app = nz_app_create_handle();
     if (app != 0) {
-        int window = nexus_window_create_data_handle(app, "Tic-tac-toe", 520, 680, Assets.page(assetsDir, PEJY), "{}");
+        int window = nz_window_create_data_handle(app, "Tic-tac-toe", 520, 680, Assets.page(assetsDir, PEJY), "{}");
         if (window != 0) {
-            nexus_window_show_handle(window);
+            nz_window_show_handle(window);
             Board board = Board();
             int depth = 4;
             bool aiTurn = false;
-            string msg = nexus_window_wait_message_handle(window);
+            string msg = nz_window_wait_message_handle(window);
             while (msg != "") {
                 JsonDocument d = JsonDocument(msg);
                 string cmd = d.getString("cmd");
@@ -226,21 +226,21 @@ if (nexus_webview_available() == 0) {
                     }
                 }
                 if (aiTurn && !isOver(board)) {
-                    nexus_window_post_handle(window, stateJson(board, true));
+                    nz_window_post_handle(window, stateJson(board, true));
                     Future<int> answer = Future<int>(aiThink, copyOf(board), depth);
-                    while (!answer.isDone() && nexus_window_is_open_handle(window) == 1) {
-                        string ignored = nexus_window_poll_message_handle(window);
+                    while (!answer.isDone() && nz_window_is_open_handle(window) == 1) {
+                        string ignored = nz_window_poll_message_handle(window);
                         Thread.sleep(15);
                     }
                     int move = answer.get();
                     if (move >= 0) board.play(move, "O");
                 }
                 aiTurn = false;
-                nexus_window_post_handle(window, stateJson(board, false));
-                msg = nexus_window_wait_message_handle(window);
+                nz_window_post_handle(window, stateJson(board, false));
+                msg = nz_window_wait_message_handle(window);
             }
-            nexus_window_destroy_handle(window);
+            nz_window_destroy_handle(window);
         }
-        nexus_app_destroy_handle(app);
+        nz_app_destroy_handle(app);
     }
 }

@@ -1,7 +1,7 @@
 #pragma once
-#include "nexus/nexusnative.hpp"
+#include "nz/nznative.hpp"
 #include <string>
-namespace nexus::platform {
+namespace nz::platform {
 void* app_create();
 int app_run(void* app);
 void app_quit(void* app, int code);

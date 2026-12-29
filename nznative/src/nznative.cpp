@@ -1,11 +1,11 @@
-#include "nexus/nexusnative.hpp"
+#include "nz/nznative.hpp"
 #include "platform_backend.hpp"
 #include <stdexcept>
 #if defined(_WIN32)
 #include <windows.h>
 #endif
 
-namespace nexus {
+namespace nz {
 void CommandRouter::allow(std::string command) {
     std::scoped_lock lock(mutex_); allowed_[std::move(command)] = true;
 }
@@ -18,9 +18,9 @@ std::string CommandRouter::invoke(std::string_view command, std::string_view pay
     {
         std::scoped_lock lock(mutex_);
         auto key = std::string(command);
-        if (!allowed_.contains(key)) throw std::runtime_error("NexusNative: command denied");
+        if (!allowed_.contains(key)) throw std::runtime_error("NZNative: command denied");
         auto it = handlers_.find(key);
-        if (it == handlers_.end()) throw std::runtime_error("NexusNative: unknown command");
+        if (it == handlers_.end()) throw std::runtime_error("NZNative: unknown command");
         handler = it->second;
     }
     // Never execute user handlers while holding the registry lock.

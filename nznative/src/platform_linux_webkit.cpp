@@ -3,7 +3,7 @@
 #include <webkit2/webkit2.h>
 #include <memory>
 #include <queue>
-namespace nexus::platform {
+namespace nz::platform {
 struct App { int exit_code{0}; };
 struct Window { GtkWidget* top{}; WebKitWebView* view{}; std::queue<std::string> inbox; };
 void* app_create(){ if(!gtk_init_check(nullptr,nullptr)) return nullptr; return new App; }
@@ -28,7 +28,7 @@ void* window_create(void* app,const WindowOptions& o,const char* html,const char
  else if(html&&*html) {
   // Relative URLs (images/, audio/) resolve against the assets folder.
   gchar* base=nullptr;
-  if(const char* dir=g_getenv("NEXUS_ASSETS_DIR")){ gchar* full=g_canonicalize_filename(dir,nullptr); gchar* uri=g_filename_to_uri(full,nullptr,nullptr); base=g_strconcat(uri,"/",nullptr); g_free(uri); g_free(full); }
+  if(const char* dir=g_getenv("NZ_ASSETS_DIR")){ gchar* full=g_canonicalize_filename(dir,nullptr); gchar* uri=g_filename_to_uri(full,nullptr,nullptr); base=g_strconcat(uri,"/",nullptr); g_free(uri); g_free(full); }
   webkit_web_view_load_html(w->view,html,base); g_free(base);
  }
  else webkit_web_view_load_html(w->view,"<!doctype html><html><body></body></html>",nullptr);

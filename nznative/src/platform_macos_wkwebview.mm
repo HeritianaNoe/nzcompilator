@@ -13,7 +13,7 @@
 }
 - (void)windowWillClose:(NSNotification*)n { closed=true; }
 @end
-namespace nexus::platform {
+namespace nz::platform {
 struct App { int exit_code{0}; };
 struct Window { NSWindow* window; WKWebView* web; NZBridge* bridge; };
 void* app_create(){ @autoreleasepool { [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; return new App; } }

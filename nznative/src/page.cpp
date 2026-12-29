@@ -2,7 +2,7 @@
 #include "bootstrap_assets.h"
 #include <cstring>
 
-namespace nexus::page {
+namespace nz::page {
 static void replace_once(std::string& page, const char* marker, const std::string& value) {
     const auto at = page.find(marker);
     if (at != std::string::npos) page.replace(at, std::strlen(marker), value);

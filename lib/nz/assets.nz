@@ -12,7 +12,7 @@ class Assets {
 
     // Ilazana ny WebView hoe aiza ny sary sy feo: "images/x.png", "audio/y.mp3".
     static string page(string dir, string html) {
-        Process.setEnv("NEXUS_ASSETS_DIR", dir);
+        Process.setEnv("NZ_ASSETS_DIR", dir);
         return html;
     }
 }
