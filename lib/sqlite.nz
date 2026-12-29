@@ -1,0 +1,2 @@
+// Compatibility shim. Canonical implementation: lib/nz/sqlite.nz
+import nz.sqlite;

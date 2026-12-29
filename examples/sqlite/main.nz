@@ -1,0 +1,42 @@
+/**
+ * Demo nz.sqlite
+ *
+ *   nzc run examples/sqlite --link ../../build-nzsqlite/libnzsqlite.so
+ */
+import nz.sqlite;
+import nz.system;
+
+write("=== nz.sqlite demo ===");
+write("Available: {Sqlite.available()}");
+
+if (!Sqlite.available()) {
+    write("Link nzsqlite native library (--link libnzsqlite.so / .dll / .dylib)");
+    exit(0);
+}
+
+Database db = Database.open(":memory:");
+// Or: Database.open("app.db");
+
+db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, score INTEGER)");
+db.exec("INSERT INTO users(name, score) VALUES (?, ?)", ["Alice", "100"]);
+db.exec("INSERT INTO users(name, score) VALUES (?, ?)", ["Bob", "85"]);
+db.exec("INSERT INTO users(name, score) VALUES (?, ?)", ["Charlie", "92"]);
+
+write("Last insert id: {db.lastInsertId()}, changes: {db.changes()}");
+
+Result r = db.query("SELECT id, name, score FROM users ORDER BY score DESC");
+write("Columns: {r.columnCount()}");
+while (r.next()) {
+    write("  #{r.getInt(0)}  {r.getString(1)}  score={r.getInt(2)}");
+}
+r.close();
+
+Result r2 = db.query("SELECT name, score FROM users WHERE score >= ?", ["90"]);
+write("Score >= 90:");
+while (r2.next()) {
+    write("  {r2.getString(0)} = {r2.getInt(1)}");
+}
+r2.close();
+
+db.close();
+write("Done.");

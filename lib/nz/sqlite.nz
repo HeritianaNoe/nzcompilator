@@ -1,0 +1,187 @@
+/**
+ * nz.sqlite — SQLite database access for NZ.
+ *
+ * Backend: SQLite amalgamation (public domain) via the C ABI in nzsqlite.
+ *
+ * Usage:
+ *   import nz.sqlite;
+ *
+ *   Database db = Database.open("app.db");
+ *   db.exec("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT)");
+ *   db.exec("INSERT INTO users(name) VALUES (?)", ["Alice"]);
+ *
+ *   Result r = db.query("SELECT id, name FROM users WHERE id = ?", [1]);
+ *   while (r.next()) {
+ *       write("id={r.getInt(0)} name={r.getString(1)}");
+ *   }
+ *   r.close();
+ *   db.close();
+ *
+ * Requires the nzsqlite native library to be linked (--link libnzsqlite.so / .dll / .dylib).
+ */
+package nz.sqlite;
+
+import nz.system;
+
+// ---------------------------------------------------------------------------
+// C ABI — integer handles (NZ int = i64), C linkage, exact symbol names
+// ---------------------------------------------------------------------------
+extern int nz_sqlite_available();
+
+extern int nz_db_open_handle(string path);           // 0 = failure
+extern void nz_db_close_handle(int db);
+extern int nz_db_exec_handle(int db, string sql);    // 0 = ok, else error
+extern int nz_db_exec_params_handle(int db, string sql, string[] params);
+extern string nz_db_last_error_handle(int db);
+extern int nz_db_last_insert_id_handle(int db);
+extern int nz_db_changes_handle(int db);
+
+extern int nz_stmt_query_handle(int db, string sql); // prepare + step ready, 0 = fail
+extern int nz_stmt_query_params_handle(int db, string sql, string[] params);
+extern int nz_stmt_next_handle(int stmt);            // 1 = row, 0 = done, -1 = error
+extern void nz_stmt_close_handle(int stmt);
+extern int nz_stmt_column_count_handle(int stmt);
+extern string nz_stmt_column_name_handle(int stmt, int col);
+extern string nz_stmt_get_string_handle(int stmt, int col);
+extern int nz_stmt_get_int_handle(int stmt, int col);
+extern double nz_stmt_get_double_handle(int stmt, int col);
+extern int nz_stmt_is_null_handle(int stmt, int col);
+
+class Result {
+    int handle;
+
+    Result(int h) {
+        handle = h;
+    }
+
+    /** Advance to next row. Returns true while a row is available. */
+    bool next() {
+        if (handle == 0) return false;
+        return nz_stmt_next_handle(handle) == 1;
+    }
+
+    int columnCount() {
+        if (handle == 0) return 0;
+        return nz_stmt_column_count_handle(handle);
+    }
+
+    string columnName(int col) {
+        if (handle == 0) return "";
+        return nz_stmt_column_name_handle(handle, col);
+    }
+
+    string getString(int col) {
+        if (handle == 0) return "";
+        return nz_stmt_get_string_handle(handle, col);
+    }
+
+    int getInt(int col) {
+        if (handle == 0) return 0;
+        return nz_stmt_get_int_handle(handle, col);
+    }
+
+    double getDouble(int col) {
+        if (handle == 0) return 0.0;
+        return nz_stmt_get_double_handle(handle, col);
+    }
+
+    bool isNull(int col) {
+        if (handle == 0) return true;
+        return nz_stmt_is_null_handle(handle, col) != 0;
+    }
+
+    void close() {
+        if (handle != 0) {
+            nz_stmt_close_handle(handle);
+            handle = 0;
+        }
+    }
+}
+
+class Database {
+    int handle;
+
+    Database(int h) {
+        handle = h;
+    }
+
+    /** Open (or create) a database file. Use ":memory:" for an in-memory DB. */
+    static Database open(string path) {
+        if (nz_sqlite_available() == 0) {
+            throw "SqliteException: nzsqlite native library not linked";
+        }
+        int h = nz_db_open_handle(path);
+        if (h == 0) {
+            throw "SqliteException: cannot open database: " + path;
+        }
+        return Database(h);
+    }
+
+    bool isOpen() { return handle != 0; }
+
+    /** Execute SQL that does not return rows (CREATE, INSERT, UPDATE, DELETE, …).
+     *  Optional string[] params are bound as text parameters (? placeholders). */
+    void exec(string sql) {
+        if (handle == 0) throw "SqliteException: database closed";
+        int rc = nz_db_exec_handle(handle, sql);
+        if (rc != 0) {
+            throw "SqliteException: " + lastError();
+        }
+    }
+
+    void exec(string sql, string[] params) {
+        if (handle == 0) throw "SqliteException: database closed";
+        int rc = nz_db_exec_params_handle(handle, sql, params);
+        if (rc != 0) {
+            throw "SqliteException: " + lastError();
+        }
+    }
+
+    /** Prepare and run a SELECT (or any statement that produces rows). */
+    Result query(string sql) {
+        if (handle == 0) throw "SqliteException: database closed";
+        int st = nz_stmt_query_handle(handle, sql);
+        if (st == 0) {
+            throw "SqliteException: " + lastError();
+        }
+        return Result(st);
+    }
+
+    Result query(string sql, string[] params) {
+        if (handle == 0) throw "SqliteException: database closed";
+        int st = nz_stmt_query_params_handle(handle, sql, params);
+        if (st == 0) {
+            throw "SqliteException: " + lastError();
+        }
+        return Result(st);
+    }
+
+    string lastError() {
+        if (handle == 0) return "database closed";
+        return nz_db_last_error_handle(handle);
+    }
+
+    int lastInsertId() {
+        if (handle == 0) return 0;
+        return nz_db_last_insert_id_handle(handle);
+    }
+
+    /** Number of rows modified by the last INSERT/UPDATE/DELETE. */
+    int changes() {
+        if (handle == 0) return 0;
+        return nz_db_changes_handle(handle);
+    }
+
+    void close() {
+        if (handle != 0) {
+            nz_db_close_handle(handle);
+            handle = 0;
+        }
+    }
+}
+
+class Sqlite {
+    static bool available() {
+        return nz_sqlite_available() != 0;
+    }
+}
