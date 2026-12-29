@@ -88,7 +88,7 @@ class Image {
 
     /** Flat row-major pixel buffer (bytes as int 0..255). */
     int[] pixels() {
-        if (handle == 0) return new int[0];
+        if (handle == 0) return [];
         return nz_image_pixels_handle(handle);
     }
 
