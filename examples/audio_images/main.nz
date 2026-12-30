@@ -1,8 +1,8 @@
 /**
  * Minimal demo of nz.images + nz.audio.
  *
- * Build / run (after nzaudio is built):
- *   nzc run examples/audio_images --link ../../build-nzaudio/libnzaudio.so
+ * Build / run:
+ *   nzc run examples/audio_images      (nzaudio is linked automatically)
  *
  * Place a PNG and a WAV (or MP3) next to this file or adjust the paths.
  */
@@ -22,7 +22,7 @@ if (!Images.available() || !Audio.available()) {
 
 // ---- Images ---------------------------------------------------------------
 string imgPath = "sample.png";
-if (!Path(imgPath).isExists()) {
+if (!Path(imgPath).exists()) {
     // Create a tiny 32x32 red PNG in memory and save it
     int w = 32;
     int h = 32;
@@ -32,7 +32,7 @@ if (!Path(imgPath).isExists()) {
         px.add(0);
     }
     int i = 0;
-    while (i < px.length) {
+    while (i < px.length()) {
         px[i] = 220;     // R
         px[i + 1] = 40;  // G
         px[i + 2] = 40;  // B
@@ -56,11 +56,17 @@ if (img != null) {
 }
 
 // ---- Audio ----------------------------------------------------------------
-Audio.init();
+// a machine without a sound card (CI) must not crash the demo
+try {
+    Audio.init();
+} catch (e) {
+    write("No audio device: {e}");
+    exit(0);
+}
 write("Audio device ready: {Audio.isReady()}");
 
 string soundPath = "sample.wav";
-if (Path(soundPath).isExists()) {
+if (Path(soundPath).exists()) {
     Sound s = Sound.load(soundPath);
     if (s != null) {
         write("Loaded {soundPath}, duration ≈ {s.duration()} s");

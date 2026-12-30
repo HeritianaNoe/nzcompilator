@@ -1,0 +1,2 @@
+// Compatibility shim. Canonical implementation: lib/nz/video.nz
+import nz.video;

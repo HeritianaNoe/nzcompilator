@@ -346,3 +346,15 @@ if(NZ_ENABLE_NZNATIVE)
         NZ_NZNATIVE_LIBRARY_DIR=\"$<TARGET_FILE_DIR:nznative>\")
     add_dependencies(nzc nznative)
 endif()
+
+# ---------------------------------------------------------------------------
+# Media libraries (nz.audio / nz.images, nz.sqlite, nz.video), built next to nzc.
+# nzc links the ones a program declares externs of.
+# ---------------------------------------------------------------------------
+foreach(lib nzaudio nzsqlite nzvideo)
+    add_subdirectory(${lib})
+    set_target_properties(${lib} PROPERTIES MACOSX_RPATH ON
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+        ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_dependencies(nzc ${lib})
+endforeach()

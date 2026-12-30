@@ -73,6 +73,14 @@ try {
   # NZNative: nzc looks for the DLL (and its import library) next to itself, the loader in ..\runtime
   Copy-Item "$Build\nznative\nz_native.dll","$Build\nznative\nz_native.lib" "$stage\bin\"
   Copy-Item "$root\runtime\nz_nznative_loader.c" "$stage\runtime\"
+  # media libraries + import libraries; FFmpeg DLLs when nz.video was built with FFMPEG_ROOT
+  foreach ($m in "nzaudio","nzsqlite","nzvideo") {
+    Copy-Item "$Build\$m.dll","$Build\$m.lib" "$stage\bin\"
+  }
+  if ($env:FFMPEG_ROOT) {
+    Copy-Item "$env:FFMPEG_ROOT\bin\*.dll" "$stage\bin\"
+    Copy-Item "$env:FFMPEG_ROOT\LICENSE*" "$stage\docs\" -ErrorAction SilentlyContinue
+  }
   foreach ($dll in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll") {
     Copy-Item "$env:WINDIR\System32\$dll" "$stage\bin\" -ErrorAction SilentlyContinue
   }

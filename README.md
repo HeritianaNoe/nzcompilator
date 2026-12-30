@@ -155,3 +155,7 @@ List<int> ankasa = list.filter(n => n % 2 == 0);
 ```
 
 `n => fepetra` dia eo amin'ny `filter()` ihany no azo soratana; mahazo mampiasa ny variable manodidina azy izy.
+
+## nz.video
+
+Lecture et écriture de vidéos via FFmpeg. Voir `nzvideo/README.md` et `examples/video/main.nz`.

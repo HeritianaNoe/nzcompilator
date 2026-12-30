@@ -1,0 +1,123 @@
+/**
+ * nz.video — read and write video files.
+ *
+ * Backend: FFmpeg (LGPL) through the C ABI of the nzvideo library; nzc links it
+ * automatically when a program imports nz.video.
+ *
+ *   VideoWriter w = VideoWriter.create("a.mp4", 320, 240, 25);   // even sizes
+ *   w.fill(255, 0, 0);
+ *   w.addFrame();
+ *   w.close();
+ *
+ *   VideoClip v = VideoClip.open("a.mp4");
+ *   while (v.readFrame()) { write("{v.position()} {v.pixel(0, 0, 0)}"); }
+ *   v.close();
+ *
+ * No audio track and no on-screen playback: decoding, frame access, encoding.
+ */
+package nz.video;
+
+import nz.system;
+
+extern int nz_video_available();
+extern string nz_video_last_error();
+extern int nz_video_open_handle(string path);
+extern void nz_video_close_handle(int handle);
+extern int nz_video_width_handle(int handle);
+extern int nz_video_height_handle(int handle);
+extern double nz_video_fps_handle(int handle);
+extern double nz_video_duration_handle(int handle);
+extern string nz_video_codec_handle(int handle);
+extern int nz_video_read_frame_handle(int handle);
+extern int nz_video_seek_handle(int handle, double seconds);
+extern double nz_video_position_handle(int handle);
+extern int nz_video_pixel_handle(int handle, int x, int y, int channel);
+extern int nz_video_save_frame_handle(int handle, string path);
+extern int nz_video_writer_open_handle(string path, int width, int height, int fps);
+extern void nz_video_writer_fill_handle(int handle, int x, int y, int w, int h, int r, int g, int b);
+extern int nz_video_writer_frame_handle(int handle);
+extern int nz_video_writer_close_handle(int handle);
+
+class Video {
+    static bool available() {
+        return nz_video_available() != 0;
+    }
+
+    /** Reason of the last failed open / create / save on this thread. */
+    static string lastError() {
+        return nz_video_last_error();
+    }
+}
+
+class VideoClip {
+    int handle;
+
+    VideoClip(int h) {
+        handle = h;
+    }
+
+    /** null when the file cannot be opened (see Video.lastError()). */
+    static VideoClip open(string path) {
+        int h = nz_video_open_handle(path);
+        if (h == 0) return null;
+        return VideoClip(h);
+    }
+
+    int width() { return nz_video_width_handle(handle); }
+    int height() { return nz_video_height_handle(handle); }
+    double fps() { return nz_video_fps_handle(handle); }
+    /** Seconds, or -1.0 when unknown. */
+    double duration() { return nz_video_duration_handle(handle); }
+    string codec() { return nz_video_codec_handle(handle); }
+
+    /** Decode the next frame; false at the end of the video. */
+    bool readFrame() { return nz_video_read_frame_handle(handle) != 0; }
+    /** The next readFrame() returns the first frame at or after `seconds`. */
+    bool seek(double seconds) { return nz_video_seek_handle(handle, seconds) != 0; }
+    /** Time of the last decoded frame, in seconds. */
+    double position() { return nz_video_position_handle(handle); }
+    /** Channel 0..2 (R, G, B) of the last decoded frame. */
+    int pixel(int x, int y, int channel) { return nz_video_pixel_handle(handle, x, y, channel); }
+    bool saveFrame(string pngPath) { return nz_video_save_frame_handle(handle, pngPath) != 0; }
+
+    void close() {
+        nz_video_close_handle(handle);
+        handle = 0;
+    }
+}
+
+class VideoWriter {
+    int handle;
+    int w;
+    int h;
+
+    VideoWriter(int id, int width, int height) {
+        handle = id;
+        w = width;
+        h = height;
+    }
+
+    static VideoWriter create(string path, int width, int height, int fps) {
+        int id = nz_video_writer_open_handle(path, width, height, fps);
+        if (id == 0) return null;
+        return VideoWriter(id, width, height);
+    }
+
+    void fill(int r, int g, int b) {
+        nz_video_writer_fill_handle(handle, 0, 0, w, h, r, g, b);
+    }
+
+    void fillRect(int x, int y, int width, int height, int r, int g, int b) {
+        nz_video_writer_fill_handle(handle, x, y, width, height, r, g, b);
+    }
+
+    /** Append the current picture as one frame. */
+    bool addFrame() { return nz_video_writer_frame_handle(handle) != 0; }
+
+    /** Finalise the file. */
+    bool close() {
+        bool ok = nz_video_writer_close_handle(handle) != 0;
+        handle = 0;
+        return ok;
+    }
+}

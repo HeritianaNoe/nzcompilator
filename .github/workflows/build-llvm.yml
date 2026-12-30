@@ -61,6 +61,19 @@ jobs:
           Expand-Archive -LiteralPath webview2.zip -DestinationPath webview2-sdk -Force
           "WEBVIEW2_SDK_DIR=$($PWD.Path.Replace('\','/'))/webview2-sdk" >> $env:GITHUB_ENV
 
+      - name: Download FFmpeg (LGPL, shared) for nz.video
+        shell: pwsh
+        continue-on-error: true   # without FFmpeg, nz.video is built as a stub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download latest --repo BtbN/FFmpeg-Builds --pattern "ffmpeg-n*-latest-win64-lgpl-shared-*.zip" --dir ffdl
+          $zip = Get-ChildItem ffdl\*.zip | Sort-Object { [version]($_.BaseName -replace '^.*-shared-','') } | Select-Object -Last 1
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath ffmpeg -Force
+          $root = (Get-ChildItem ffmpeg -Directory | Select-Object -First 1).FullName
+          "FFMPEG_ROOT=$root" >> $env:GITHUB_ENV
+          "$root\bin" >> $env:GITHUB_PATH
+
       - name: Configure
         shell: pwsh
         run: |
@@ -69,7 +82,8 @@ jobs:
             -DCMAKE_C_COMPILER=cl `
             -DCMAKE_CXX_COMPILER=cl `
             -DLLVM_DIR=C:/llvm/lib/cmake/llvm `
-            -DNZ_NATIVE_REQUIRE_WEBVIEW=ON
+            -DNZ_NATIVE_REQUIRE_WEBVIEW=ON `
+            "-DFFMPEG_ROOT=$env:FFMPEG_ROOT"
 
       - name: Build nzc.exe and tests
         run: cmake --build build
@@ -231,7 +245,8 @@ jobs:
       - name: Install LLVM 18, clang, CMake, zip
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev zip
+          sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev zip \
+            pkg-config libavformat-dev libavcodec-dev libswscale-dev libavutil-dev
 
       - name: Build nzc and tests
         run: |

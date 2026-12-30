@@ -881,6 +881,57 @@ int main(int argc, char** argv) {
         }
 #endif
 
+        // Media libraries beside nzc: link only the ones this program uses (an explicit --link wins).
+        std::vector<fs::path> mediaLibs;
+        if (winTarget == kWindows) {
+            const std::pair<const char*, std::vector<const char*>> media[] = {
+                {"nzaudio", {"nz_audio_", "nz_sound_", "nz_image_"}},
+                {"nzsqlite", {"nz_sqlite_", "nz_db_", "nz_stmt_"}},
+                {"nzvideo", {"nz_video_"}},
+            };
+            for (const auto& m : media) {
+                bool used = false;
+                for (const auto& kv : loader.declaredIn)
+                    for (const char* prefix : m.second)
+                        if (kv.first.rfind(prefix, 0) == 0) used = true;
+                for (const auto& given : nativeLinkInputs)
+                    if (fs::path(given).filename().string().find(m.first) != std::string::npos) used = false;
+                if (!used) continue;
+                std::error_code mec;
+                const std::string n = m.first;
+                // {file to deploy, file to link}: ELF / Mach-O, MSVC build, MinGW build
+                const std::pair<std::string, std::string> names[] = {
+#if defined(_WIN32)
+                    {n + ".dll", n + ".lib"}, {"lib" + n + ".dll", "lib" + n + ".dll.a"},
+#elif defined(__APPLE__)
+                    {"lib" + n + ".dylib", "lib" + n + ".dylib"},
+#else
+                    {"lib" + n + ".so", "lib" + n + ".so"},
+#endif
+                };
+                for (const auto& nm : names) {
+                    if (fs::is_regular_file(binDir / nm.first, mec) && fs::is_regular_file(binDir / nm.second, mec)) {
+                        nativeLinkInputs.push_back(arg(binDir / nm.second));
+                        mediaLibs.push_back(binDir / nm.first);
+                        break;
+                    }
+                }
+            }
+#if defined(_WIN32)
+            // nzvideo.dll needs the FFmpeg DLLs shipped beside nzc
+            bool video = false;
+            for (const auto& lib : mediaLibs)
+                if (lib.filename().string().find("nzvideo") != std::string::npos) video = true;
+            std::error_code dec;
+            if (video)
+                for (const auto& e : fs::directory_iterator(binDir, dec)) {
+                    const std::string f = e.path().filename().string();
+                    if (e.path().extension() == ".dll" && (f.rfind("av", 0) == 0 || f.rfind("sw", 0) == 0))
+                        mediaLibs.push_back(e.path());
+                }
+#endif
+        }
+
         std::cout << "[nzc] Compiling IR to object...\n";
         if (runCmd(clangCmd({"-O2", "-Wno-override-module", "-c", arg(irFile), "-o", arg(objFile)})) != 0) {
             std::cerr << "Failed to compile IR\n";
@@ -951,6 +1002,19 @@ int main(int argc, char** argv) {
             }
         }
 #endif
+
+        for (const auto& lib : mediaLibs) {
+            const fs::path destination = exePath.parent_path() / lib.filename();
+            std::error_code copyEc;
+            if (fs::equivalent(lib, destination, copyEc)) continue;
+            copyEc.clear();
+            fs::copy_file(lib, destination, fs::copy_options::overwrite_existing, copyEc);
+            if (copyEc) {
+                std::cerr << "[nzc] Error: cannot copy " << lib.filename().string() << " next to the program: "
+                          << copyEc.message() << "\n";
+                return 1;
+            }
+        }
 
         if (!stdShared.empty()) {
             fs::path destination = exePath;
