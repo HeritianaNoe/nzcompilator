@@ -1,8 +1,7 @@
 // Example: nz.system.security (libsodium)
 import nz.system.security;
 
-void main() {
-    if (!Security.available()) {
+if (!Security.available()) {
         write("nz.system.security: libsodium native not linked");
         return;
     }
@@ -28,4 +27,3 @@ void main() {
 
     // Hash
     write("blake2b: " + Hash.digest("NZ language"));
-}
