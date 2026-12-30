@@ -1,0 +1,162 @@
+/**
+ * nz.ui.core — window, events and JavaScript bridge shared by nz.ui.widgets and nz.ui.paint.
+ * The page (Bootstrap, Konva and their drivers) is embedded in nz_native.
+ */
+package nz.ui.core;
+
+import nz.json;
+import nz.io;
+import nz.assets;
+
+extern int nz_webview_available();
+extern int nz_app_create_handle();
+extern void nz_app_destroy_handle(int app);
+extern int nz_window_create_data_handle(int app, string title, int width, int height, string html, string json);
+extern void nz_window_show_handle(int window);
+extern void nz_window_destroy_handle(int window);
+extern int nz_window_is_open_handle(int window);
+extern string nz_window_wait_message_handle(int window);
+extern string nz_window_poll_message_handle(int window);
+extern void nz_window_post_handle(int window, string json);
+
+/** One field of an operation sent to the page. */
+class UiArg {
+    static string s(string key, string value) { return ",\"" + key + "\":" + JSON.stringifyString(value); }
+    static string n(string key, int value) { return ",\"" + key + "\":" + value.toString(); }
+    static string d(string key, double value) { return ",\"" + key + "\":" + value.toString(); }
+    static string b(string key, bool value) { return ",\"" + key + "\":" + (value ? "true" : "false"); }
+}
+
+class UiEvent {
+    public string id;
+    public string type;     // click, change, enter, dialog, dragend, stroke, js, error ...
+    public string value;
+    public bool checked;
+    public double x;
+    public double y;
+
+    UiEvent(string message) {
+        JsonDocument d = JsonDocument(message);
+        id = d.getString("id");
+        type = d.getString("type");
+        value = d.getString("value");
+        checked = d.getBool("checked");
+        x = d.getDouble("x");
+        y = d.getDouble("y");
+    }
+
+    bool matches(string elementId, string eventType) {
+        return id == elementId && type == eventType;
+    }
+}
+
+class UiWindow {
+    int app;
+    int window;
+    int seq;
+    int head;
+    string[] pending;
+
+    UiWindow(int a, int w) {
+        app = a;
+        window = w;
+        seq = 0;
+        head = 0;
+        pending = [];
+    }
+
+    /** null when there is no WebView (or NZ_HEADLESS=1). `assets` is the folder served to the page. */
+    static UiWindow open(string title, int width, int height, string assets) {
+        if (nz_webview_available() == 0) return null;
+        int app = nz_app_create_handle();
+        if (app == 0) return null;
+        string page = r"""<!doctype html><html><head><meta charset="utf-8"><!--nz:bootstrap-css--><style>#nz-menu:empty,#nz-toolbar:empty{display:none!important}</style></head>
+<body><nav id="nz-menu" class="d-flex gap-1 p-1 bg-body-secondary"></nav>
+<div id="nz-toolbar" class="d-flex gap-2 p-2 border-bottom"></div>
+<main id="nz-content" class="container-fluid p-3"></main>
+<div id="nz-toasts" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+<!--nz:data--><!--nz:bootstrap-js--><!--nz:konva-js--><!--nz:widgets-js--><!--nz:paint-js--></body></html>""";
+        int w = nz_window_create_data_handle(app, title, width, height, Assets.page(assets, page), "{}");
+        if (w == 0) {
+            nz_app_destroy_handle(app);
+            return null;
+        }
+        nz_window_show_handle(w);
+        // operations sent before the page is loaded would be lost
+        string first = nz_window_wait_message_handle(w);
+        if (first == "") {
+            nz_window_destroy_handle(w);
+            nz_app_destroy_handle(app);
+            return null;
+        }
+        return UiWindow(app, w);
+    }
+
+    void op(string name, string args) {
+        if (window != 0) nz_window_post_handle(window, "{\"ops\":[{\"op\":\"" + name + "\"" + args + "}]}");
+    }
+
+    int nextSeq() {
+        seq = seq + 1;
+        return seq;
+    }
+
+    /** Waits for the answer to request `n`; events received meanwhile are kept. "" once closed. */
+    string answer(int n) {
+        while (window != 0) {
+            string m = nz_window_wait_message_handle(window);
+            if (m == "") return "";
+            JsonDocument d = JsonDocument(m);
+            if (d.getString("cmd") == "reply") {
+                if (d.getInt("seq") == n) return m;
+            } else {
+                pending.add(m);
+            }
+        }
+        return "";
+    }
+
+    string queued() {
+        if (head >= pending.length()) return "";
+        string m = pending[head];
+        head = head + 1;
+        if (head == pending.length()) {
+            pending = [];
+            head = 0;
+        }
+        return m;
+    }
+
+    /** Blocks until the next event; null when the window has been closed. */
+    UiEvent waitEvent() {
+        while (window != 0) {
+            string m = queued();
+            if (m == "") m = nz_window_wait_message_handle(window);
+            if (m == "") return null;
+            if (JsonDocument(m).getString("cmd") == "ev") return UiEvent(m);
+        }
+        return null;
+    }
+
+    /** Never blocks: null when there is no event (check isOpen()). */
+    UiEvent pollEvent() {
+        if (window == 0) return null;
+        string m = queued();
+        if (m == "") m = nz_window_poll_message_handle(window);
+        if (m == "") return null;
+        if (JsonDocument(m).getString("cmd") != "ev") return null;
+        return UiEvent(m);
+    }
+
+    bool isOpen() {
+        return window != 0 && nz_window_is_open_handle(window) != 0;
+    }
+
+    void close() {
+        if (window != 0) {
+            nz_window_destroy_handle(window);
+            nz_app_destroy_handle(app);
+            window = 0;
+        }
+    }
+}

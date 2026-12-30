@@ -1,0 +1,116 @@
+/**
+ * nz.ui.paint — 2D drawing (Konva) inside a nz.ui.widgets window.
+ *
+ *   Paint p = Paint.create(ui, "", "board", 640, 400);
+ *   p.rect("r", 20, 20, 100, 60, "tomato");
+ *   p.draggable("r", true);                     // emits "dragend" with x, y
+ *
+ * Events: click, dblclick, dragend, moved (shape id); click, stroke (canvas id).
+ */
+package nz.ui.paint;
+
+import nz.ui.core;
+import nz.ui.widgets;
+
+class Paint {
+    UiWindow win;
+    string canvas;
+
+    Paint(UiWindow w, string id) {
+        win = w;
+        canvas = id;
+    }
+
+    static Paint create(Gui gui, string parent, string id, int width, int height) {
+        gui.win.op("p.create", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.n("w", width) + UiArg.n("h", height));
+        return Paint(gui.win, id);
+    }
+
+    void shape(string kind, string id, string attrs) {
+        win.op("p.shape", UiArg.s("c", canvas) + UiArg.s("kind", kind) + UiArg.s("id", id)
+            + ",\"attrs\":{\"id\":" + JSON.stringifyString(id) + attrs + "}");
+    }
+
+    void attrs(string id, string body) {
+        win.op("p.set", UiArg.s("id", id) + ",\"attrs\":{\"id\":" + JSON.stringifyString(id) + body + "}");
+    }
+
+    static string xy(double x, double y) {
+        return UiArg.d("x", x) + UiArg.d("y", y);
+    }
+
+    // ---- shapes ------------------------------------------------------------
+    void rect(string id, double x, double y, double width, double height, string fill) {
+        shape("rect", id, Paint.xy(x, y) + UiArg.d("width", width) + UiArg.d("height", height) + UiArg.s("fill", fill));
+    }
+
+    void circle(string id, double x, double y, double radius, string fill) {
+        shape("circle", id, Paint.xy(x, y) + UiArg.d("radius", radius) + UiArg.s("fill", fill));
+    }
+
+    void ellipse(string id, double x, double y, double rx, double ry, string fill) {
+        shape("ellipse", id, Paint.xy(x, y) + UiArg.d("radiusX", rx) + UiArg.d("radiusY", ry) + UiArg.s("fill", fill));
+    }
+
+    void line(string id, double x1, double y1, double x2, double y2, string color, double width) {
+        shape("line", id, ",\"points\":[" + x1.toString() + "," + y1.toString() + "," + x2.toString() + "," + y2.toString() + "]"
+            + UiArg.s("stroke", color) + UiArg.d("strokeWidth", width));
+    }
+
+    void arrow(string id, double x1, double y1, double x2, double y2, string color, double width) {
+        shape("arrow", id, ",\"points\":[" + x1.toString() + "," + y1.toString() + "," + x2.toString() + "," + y2.toString() + "]"
+            + UiArg.s("stroke", color) + UiArg.s("fill", color) + UiArg.d("strokeWidth", width));
+    }
+
+    void text(string id, double x, double y, string value, double size, string fill) {
+        shape("text", id, Paint.xy(x, y) + UiArg.s("text", value) + UiArg.d("fontSize", size) + UiArg.s("fill", fill));
+    }
+
+    void star(string id, double x, double y, int points, double inner, double outer, string fill) {
+        shape("star", id, Paint.xy(x, y) + UiArg.n("numPoints", points) + UiArg.d("innerRadius", inner)
+            + UiArg.d("outerRadius", outer) + UiArg.s("fill", fill));
+    }
+
+    void polygon(string id, double x, double y, int sides, double radius, string fill) {
+        shape("polygon", id, Paint.xy(x, y) + UiArg.n("sides", sides) + UiArg.d("radius", radius) + UiArg.s("fill", fill));
+    }
+
+    void image(string id, double x, double y, double width, double height, string src) {
+        shape("image", id, Paint.xy(x, y) + UiArg.d("width", width) + UiArg.d("height", height) + UiArg.s("src", src));
+    }
+
+    // ---- modification ------------------------------------------------------
+    void setPosition(string id, double x, double y) { attrs(id, Paint.xy(x, y)); }
+    void setSize(string id, double width, double height) { attrs(id, UiArg.d("width", width) + UiArg.d("height", height)); }
+    void setFill(string id, string color) { attrs(id, UiArg.s("fill", color)); }
+    void setStroke(string id, string color, double width) { attrs(id, UiArg.s("stroke", color) + UiArg.d("strokeWidth", width)); }
+    void setText(string id, string value) { attrs(id, UiArg.s("text", value)); }
+    void setRotation(string id, double degrees) { attrs(id, UiArg.d("rotation", degrees)); }
+    void setOpacity(string id, double opacity) { attrs(id, UiArg.d("opacity", opacity)); }
+    void setVisible(string id, bool on) { attrs(id, UiArg.b("visible", on)); }
+    void draggable(string id, bool on) { attrs(id, UiArg.b("draggable", on)); }
+    /** Any Konva attribute. */
+    void setNumber(string id, string name, double value) { attrs(id, UiArg.d(name, value)); }
+    void setString(string id, string name, string value) { attrs(id, UiArg.s(name, value)); }
+
+    void moveTo(string id, double x, double y, double seconds) {
+        win.op("p.move", UiArg.s("id", id) + Paint.xy(x, y) + UiArg.d("seconds", seconds));
+    }
+    void toTop(string id) { win.op("p.top", UiArg.s("id", id)); }
+    void remove(string id) { win.op("p.remove", UiArg.s("id", id)); }
+    void clear() { win.op("p.clear", UiArg.s("id", canvas)); }
+
+    /** Freehand drawing with the mouse. */
+    void pen(bool on, string color, double width) {
+        win.op("p.pen", UiArg.s("id", canvas) + UiArg.b("on", on) + UiArg.s("color", color) + UiArg.d("width", width));
+    }
+
+    /** The picture as a "data:image/png;base64,..." URL. */
+    string toDataUrl() {
+        int n = win.nextSeq();
+        win.op("p.export", UiArg.s("id", canvas) + UiArg.n("seq", n));
+        string m = win.answer(n);
+        if (m == "") return "";
+        return JsonDocument(m).getString("value");
+    }
+}

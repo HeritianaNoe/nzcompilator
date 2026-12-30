@@ -1,0 +1,54 @@
+// nz.ui.paint : formes, glisser-déposer, animation, dessin à main levée.
+import nz.ui.widgets;
+import nz.system;
+import nz.ui.paint;
+
+Gui ui = Gui.open("NZ paint", 760, 620);
+if (ui == null) {
+    write("Pas de WebView (ou NZ_HEADLESS=1).");
+    exit(0);
+}
+ui.toolButton("pen", "Crayon");
+ui.toolButton("add", "Ajouter un cercle");
+ui.toolButton("anim", "Animer");
+ui.toolButton("clear", "Tout effacer", "", "outline-danger");
+
+Paint p = Paint.create(ui, "", "board", 720, 440);
+p.rect("box", 30, 30, 140, 90, "tomato");
+p.draggable("box", true);
+p.star("star", 420, 130, 5, 25, 60, "gold");
+p.draggable("star", true);
+p.circle("ball", 80, 320, 30, "royalblue");
+p.arrow("arr", 200, 320, 360, 320, "seagreen", 4);
+p.text("title", 220, 20, "Glissez les formes", 24, "#333333");
+ui.label("", "status", "Prêt.");
+
+bool drawing = false;
+int count = 0;
+bool right = false;
+UiEvent e = ui.waitEvent();
+while (e != null) {
+    if (e.matches("pen", "click")) {
+        drawing = !drawing;
+        p.pen(drawing, "#6f42c1", 4);
+        ui.setClass("pen", "active", drawing);
+    } else if (e.matches("add", "click")) {
+        count = count + 1;
+        string id = "c" + count.toString();
+        p.circle(id, 40 + (count * 53) % 640, 200 + (count * 31) % 180, 18, "orange");
+        p.draggable(id, true);
+    } else if (e.matches("anim", "click")) {
+        right = !right;
+        p.moveTo("ball", right ? 640 : 80, 320, 0.8);
+    } else if (e.matches("clear", "click")) {
+        p.clear();
+    } else if (e.type == "dragend") {
+        ui.setText("status", e.id + " -> " + e.x.toString() + ", " + e.y.toString());
+    } else if (e.matches("box", "click")) {
+        p.setFill("box", "mediumpurple");
+    } else if (e.type == "error") {
+        write("Erreur UI : " + e.value);
+    }
+    e = ui.waitEvent();
+}
+ui.close();

@@ -432,10 +432,15 @@ void Codegen::genTryCatch(TryStmt* t, llvm::BasicBlock* coreAfterBB) {
         builder_->CreateUnreachable();
         builder_->SetInsertPoint(handleBB);
     }
+    // the catch variable is local to the handler: it must not keep hiding a same-named variable afterwards
+    const auto outerValues = namedValues_;
+    const auto outerTypes = localTypes_;
     namedValues_[t->catchName] = slot;
     namedValues_[t->catchName + "$kind"] = kindSlot;
     localTypes_[t->catchName] = Type(TypeKind::String);
     genStmt(t->catchBody.get());
+    namedValues_ = outerValues;
+    localTypes_ = outerTypes;
     if (!builder_->GetInsertBlock()->getTerminator()) {
         builder_->CreateBr(coreAfterBB);
     }

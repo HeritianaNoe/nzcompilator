@@ -159,3 +159,21 @@ List<int> ankasa = list.filter(n => n % 2 == 0);
 ## nz.video
 
 Lecture et écriture de vidéos via FFmpeg. Voir `nzvideo/README.md` et `examples/video/main.nz`.
+
+## Interface graphique : nz.ui.widgets et nz.ui.paint
+
+Bootstrap 5.3.9 et Konva 9.3.18 sont intégrés dans `nz_native` ; tout s'écrit en NZ.
+
+| Sujet | API principale |
+|---|---|
+| Widgets | `button`, `textField`, `radio`, `checkbox`, `label`, `heading`, `panel`, `row`, `column` |
+| Menu / barre | `menu`, `menuItem`, `menuSeparator`, `toolButton`, `toolSeparator` |
+| Dialogues | `alert`, `confirm`, `prompt`, `toast` (réponse : événement `dialog`) |
+| Événements | `waitEvent()`, `pollEvent()`, `listen(id, "mouseenter")` |
+| Modification | `setText`, `setValue`, `setChecked`, `setEnabled`, `setVisible`, `setClass`, `setStyle`, `remove`, `clear`, `value`, `isChecked` |
+| JavaScript ↔ NZ | NZ : `js`, `send`, `call`. JS : `nz.register`, `nz.listen`, `nz.emit` |
+| Dessin | `Paint.create`, formes, `set...`, `draggable`, `moveTo`, `pen`, `toDataUrl` |
+
+Exemples : `examples/ui_widgets`, `ui_paint`, `ui_js_bridge`, `ui_audio_images`, `ui_video`.
+Médias : `assets/{images,audio,video}`. Le WebView lit la vidéo H.264 / WebM ; il ne lit pas le
+MPEG-4 Part 2 produit par `VideoWriter`.

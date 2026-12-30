@@ -1,0 +1,60 @@
+// nz.ui.widgets : boutons, champs, cases, menu, barre d'outils, dialogues, événements.
+import nz.ui.widgets;
+import nz.system;
+
+Gui ui = Gui.open("NZ widgets", 800, 650);
+if (ui == null) {
+    write("Pas de WebView (ou NZ_HEADLESS=1).");
+    exit(0);
+}
+
+ui.menu("mFile", "Fichier");
+ui.menuItem("mFile", "mNew", "Nouveau");
+ui.menuSeparator("mFile");
+ui.menuItem("mFile", "mQuit", "Quitter");
+ui.toolButton("tNew", "Nouveau");
+ui.toolSeparator();
+ui.toolButton("tDark", "Thème sombre");
+
+ui.panel("", "form", "Formulaire");
+ui.textField("form", "name", "Nom", "Votre nom");
+ui.checkbox("form", "news", "Recevoir les nouvelles");
+ui.row("form", "langs");
+ui.radio("langs", "mg", "lang", "Malagasy", true);
+ui.radio("langs", "fr", "lang", "Français");
+ui.row("form", "buttons");
+ui.button("buttons", "save", "Enregistrer");
+ui.button("buttons", "reset", "Effacer", "outline-danger");
+ui.label("", "status", "Prêt.");
+
+bool dark = false;
+UiEvent e = ui.waitEvent();
+while (e != null) {
+    if (e.matches("save", "click") || e.matches("name", "enter")) {
+        string name = ui.value("name");
+        if (name == "") {
+            ui.alert("dName", "Nom manquant", "Écrivez votre nom.");
+        } else {
+            string lang = ui.isChecked("mg") ? "mg" : "fr";
+            ui.setText("status", "Enregistré : " + name + " (" + lang + ")");
+            ui.toast("Tafiditra !");
+        }
+    } else if (e.matches("reset", "click") || e.matches("tNew", "click") || e.matches("mNew", "click")) {
+        ui.confirm("dReset", "Effacer", "Effacer le formulaire ?");
+    } else if (e.matches("dReset", "dialog") && e.checked) {
+        ui.setValue("name", "");
+        ui.setChecked("news", false);
+        ui.setText("status", "Effacé.");
+    } else if (e.matches("news", "change")) {
+        ui.setText("status", e.checked ? "Abonné" : "Non abonné");
+    } else if (e.matches("tDark", "click")) {
+        dark = !dark;
+        ui.theme(dark ? "dark" : "light");
+    } else if (e.matches("mQuit", "click")) {
+        break;
+    } else if (e.type == "error") {
+        write("Erreur UI : " + e.value);
+    }
+    e = ui.waitEvent();
+}
+ui.close();

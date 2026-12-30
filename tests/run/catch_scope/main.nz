@@ -1,0 +1,5 @@
+class A { public string id; A() { id = "ok"; } }
+A make() { return A(); }
+try { throw "x"; } catch (e) { write("c " + e); }
+A e = make();
+write("got"); write(e.id);

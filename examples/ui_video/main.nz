@@ -1,0 +1,42 @@
+// Vidéo dans une fenêtre : lecture par le WebView (H.264), infos et miniature par nz.video.
+import nz.ui.widgets;
+import nz.system;
+import nz.video;
+import nz.assets;
+import nz.io;
+
+string dir = Assets.dir("examples/ui_video/assets");
+string info = "nz.video indisponible";
+string thumb = "";
+if (Video.available() && Path(dir + "/video/sample.mp4").exists()) {
+    VideoClip v = VideoClip.open(dir + "/video/sample.mp4");
+    if (v != null) {
+        info = v.width().toString() + "x" + v.height().toString() + ", " + v.codec() + ", " + v.duration().toString() + " s";
+        if (v.seek(1.0) && v.readFrame() && v.saveFrame(dir + "/images/thumb.png")) thumb = "images/thumb.png";
+        v.close();
+    }
+}
+write(info);
+
+Gui ui = Gui.open("NZ vidéo", 720, 700, dir);
+if (ui == null) {
+    write("Pas de WebView (ou NZ_HEADLESS=1).");
+    exit(0);
+}
+ui.heading("", "h", "Vidéo");
+ui.video("", "player", "video/sample.mp4", 480);
+ui.row("", "r");
+ui.button("r", "play", "Lire");
+ui.button("r", "pause", "Pause", "secondary");
+ui.label("", "info", info);
+if (thumb != "") ui.image("", "thumb", thumb, 160);
+
+UiEvent e = ui.waitEvent();
+while (e != null) {
+    if (e.matches("play", "click")) ui.play("player");
+    else if (e.matches("pause", "click")) ui.pause("player");
+    else if (e.matches("player", "ended")) ui.toast("Fin de la vidéo");
+    else if (e.type == "error") ui.toast("Lecture impossible : " + e.value);
+    e = ui.waitEvent();
+}
+ui.close();

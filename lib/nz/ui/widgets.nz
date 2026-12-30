@@ -1,0 +1,192 @@
+/**
+ * nz.ui.widgets — Bootstrap widgets driven from NZ.
+ *
+ *   Gui ui = Gui.open("Demo", 800, 600);
+ *   if (ui == null) exit(0);
+ *   ui.button("", "ok", "OK");                 // parent "" = window body
+ *   UiEvent e = ui.waitEvent();
+ *   while (e != null) {
+ *       if (e.matches("ok", "click")) ui.toast("Salama");
+ *       e = ui.waitEvent();
+ *   }
+ *   ui.close();
+ */
+package nz.ui.widgets;
+
+import nz.ui.core;
+
+class Gui {
+    public UiWindow win;
+
+    Gui(UiWindow w) {
+        win = w;
+    }
+
+    static Gui open(string title, int width, int height, string assets = "assets") {
+        UiWindow w = UiWindow.open(title, width, height, assets);
+        if (w == null) return null;
+        return Gui(w);
+    }
+
+    // ---- events ----------------------------------------------------------
+    UiEvent waitEvent() { return win.waitEvent(); }
+    UiEvent pollEvent() { return win.pollEvent(); }
+    bool isOpen() { return win.isOpen(); }
+    void close() { win.close(); }
+
+    // ---- layout and widgets (parent, id, ...) ------------------------------
+    void row(string parent, string id) {
+        win.op("row", UiArg.s("p", parent) + UiArg.s("id", id));
+    }
+    void column(string parent, string id) {
+        win.op("column", UiArg.s("p", parent) + UiArg.s("id", id));
+    }
+    void panel(string parent, string id, string title) {
+        win.op("panel", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", title));
+    }
+    void heading(string parent, string id, string text) {
+        win.op("heading", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", text));
+    }
+    void label(string parent, string id, string text) {
+        win.op("label", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", text));
+    }
+    void button(string parent, string id, string text, string style = "primary") {
+        win.op("button", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", text) + UiArg.s("style", style));
+    }
+    void textField(string parent, string id, string label, string hint = "", string value = "") {
+        win.op("textfield", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", label) + UiArg.s("hint", hint) + UiArg.s("value", value));
+    }
+    void checkbox(string parent, string id, string text, bool checked = false) {
+        win.op("checkbox", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("text", text) + UiArg.b("checked", checked));
+    }
+    void radio(string parent, string id, string group, string text, bool checked = false) {
+        win.op("radio", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("group", group) + UiArg.s("text", text) + UiArg.b("checked", checked));
+    }
+    void image(string parent, string id, string src, int width = 0) {
+        win.op("image", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("src", src) + UiArg.n("width", width));
+    }
+    void audio(string parent, string id, string src, int width = 0) {
+        win.op("audio", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("src", src) + UiArg.n("width", width));
+    }
+    void video(string parent, string id, string src, int width = 0) {
+        win.op("video", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("src", src) + UiArg.n("width", width));
+    }
+
+    // ---- menu and toolbar ----------------------------------------------------
+    void menu(string id, string title) {
+        win.op("menu", UiArg.s("id", id) + UiArg.s("text", title));
+    }
+    void menuItem(string menuId, string id, string text) {
+        win.op("menuitem", UiArg.s("p", menuId) + UiArg.s("id", id) + UiArg.s("text", text));
+    }
+    void menuSeparator(string menuId) {
+        win.op("menusep", UiArg.s("p", menuId));
+    }
+    void toolButton(string id, string text, string hint = "", string style = "outline-secondary") {
+        win.op("tool", UiArg.s("id", id) + UiArg.s("text", text) + UiArg.s("hint", hint) + UiArg.s("style", style));
+    }
+    void toolSeparator() {
+        win.op("toolsep", "");
+    }
+
+    // ---- dialogs: the answer arrives as an event of type "dialog" -------------
+    void alert(string id, string title, string message) {
+        win.op("dialog", UiArg.s("id", id) + UiArg.s("title", title) + UiArg.s("text", message) + UiArg.s("kind", "alert"));
+    }
+    void confirm(string id, string title, string message) {
+        win.op("dialog", UiArg.s("id", id) + UiArg.s("title", title) + UiArg.s("text", message) + UiArg.s("kind", "confirm"));
+    }
+    void prompt(string id, string title, string message, string value = "") {
+        win.op("dialog", UiArg.s("id", id) + UiArg.s("title", title) + UiArg.s("text", message) + UiArg.s("value", value) + UiArg.s("kind", "prompt"));
+    }
+    void toast(string text) {
+        win.op("toast", UiArg.s("text", text));
+    }
+
+    // ---- modification ------------------------------------------------------
+    void setText(string id, string text) {
+        win.op("text", UiArg.s("id", id) + UiArg.s("value", text));
+    }
+    void setValue(string id, string value) {
+        win.op("value", UiArg.s("id", id) + UiArg.s("value", value));
+    }
+    void setChecked(string id, bool on) {
+        win.op("check", UiArg.s("id", id) + UiArg.b("on", on));
+    }
+    void setEnabled(string id, bool on) {
+        win.op("enable", UiArg.s("id", id) + UiArg.b("on", on));
+    }
+    void setVisible(string id, bool on) {
+        win.op("visible", UiArg.s("id", id) + UiArg.b("on", on));
+    }
+    void setClass(string id, string classes, bool on = true) {
+        win.op("cls", UiArg.s("id", id) + UiArg.s("value", classes) + UiArg.b("on", on));
+    }
+    void setStyle(string id, string name, string value) {
+        win.op("style", UiArg.s("id", id) + UiArg.s("name", name) + UiArg.s("value", value));
+    }
+    void setAttribute(string id, string name, string value) {
+        win.op("attr", UiArg.s("id", id) + UiArg.s("name", name) + UiArg.s("value", value));
+    }
+    void focus(string id) {
+        win.op("focus", UiArg.s("id", id));
+    }
+    void remove(string id) {
+        win.op("remove", UiArg.s("id", id));
+    }
+    void clear(string id = "") {
+        win.op("clear", UiArg.s("id", id));
+    }
+    void listen(string id, string eventName) {
+        win.op("listen", UiArg.s("id", id) + UiArg.s("name", eventName));
+    }
+    void theme(string name) {
+        win.op("theme", UiArg.s("value", name));
+    }
+    void play(string id) {
+        win.op("play", UiArg.s("id", id));
+    }
+    void pause(string id) {
+        win.op("pause", UiArg.s("id", id));
+    }
+
+    // ---- reading the current state -------------------------------------------
+    string value(string id) {
+        int n = win.nextSeq();
+        win.op("get", UiArg.s("id", id) + UiArg.n("seq", n));
+        string m = win.answer(n);
+        if (m == "") return "";
+        return JsonDocument(m).getString("value");
+    }
+
+    bool isChecked(string id) {
+        int n = win.nextSeq();
+        win.op("get", UiArg.s("id", id) + UiArg.n("seq", n));
+        string m = win.answer(n);
+        if (m == "") return false;
+        return JsonDocument(m).getBool("checked");
+    }
+
+    // ---- JavaScript <-> NZ -----------------------------------------------------
+    /** Trusted HTML / JavaScript only: never pass user input. */
+    void html(string parent, string markup) {
+        win.op("html", UiArg.s("p", parent) + UiArg.s("value", markup));
+    }
+    void js(string code) {
+        win.op("js", UiArg.s("value", code));
+    }
+    /** Delivered to nz.listen(name, fn) in JavaScript. */
+    void send(string name, string data) {
+        win.op("send", UiArg.s("name", name) + UiArg.s("value", data));
+    }
+    /** Calls nz.register(name, fn) and waits for its result (promises are awaited). Throws on error. */
+    string call(string name, string argument) {
+        int n = win.nextSeq();
+        win.op("call", UiArg.s("name", name) + UiArg.s("value", argument) + UiArg.n("seq", n));
+        string m = win.answer(n);
+        if (m == "") return "";
+        JsonDocument d = JsonDocument(m);
+        if (!d.getBool("checked")) throw "JavaScript: " + d.getString("value");
+        return d.getString("value");
+    }
+}

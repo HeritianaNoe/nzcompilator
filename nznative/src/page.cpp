@@ -1,6 +1,7 @@
 #include "page.hpp"
 #include "bootstrap_assets.h"
 #include <cstring>
+#include <utility>
 
 namespace nz::page {
 static void replace_once(std::string& page, const char* marker, const std::string& value) {
@@ -13,6 +14,10 @@ std::string expand(const char* html) {
     std::string page = html ? html : "";
     replace_once(page, "<!--nz:bootstrap-css-->", std::string("<style>") + text(nz_bootstrap_css) + "</style>");
     replace_once(page, "<!--nz:bootstrap-js-->", std::string("<script>") + text(nz_bootstrap_js) + "</script>");
+    for (const auto& [marker, code] : {std::pair{"<!--nz:konva-js-->", nz_konva_js},
+                                       std::pair{"<!--nz:widgets-js-->", nz_widgets_js},
+                                       std::pair{"<!--nz:paint-js-->", nz_paint_js}})
+        replace_once(page, marker, std::string("<script>") + text(code) + "</script>");
     return page;
 }
 

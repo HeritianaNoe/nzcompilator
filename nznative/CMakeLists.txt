@@ -46,12 +46,16 @@ if(NZ_NATIVE_REQUIRE_WEBVIEW AND NATIVE_PLATFORM_SOURCE STREQUAL "src/platform_s
 endif()
 
 set(NZ_BOOTSTRAP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/bootstrap")
+set(NZ_KONVA_JS "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/konva/konva.min.js")
+set(NZ_WIDGETS_JS "${CMAKE_CURRENT_SOURCE_DIR}/web/nz_widgets.js")
+set(NZ_PAINT_JS "${CMAKE_CURRENT_SOURCE_DIR}/web/nz_paint.js")
 set(NZ_BOOTSTRAP_HEADER "${CMAKE_CURRENT_BINARY_DIR}/bootstrap_assets.h")
 add_custom_command(OUTPUT "${NZ_BOOTSTRAP_HEADER}"
   COMMAND ${CMAKE_COMMAND} "-DCSS=${NZ_BOOTSTRAP_DIR}/css/bootstrap.min.css"
           "-DJS=${NZ_BOOTSTRAP_DIR}/js/bootstrap.bundle.min.js" "-DOUT=${NZ_BOOTSTRAP_HEADER}"
+          "-DKONVA=${NZ_KONVA_JS}" "-DWIDGETS=${NZ_WIDGETS_JS}" "-DPAINT=${NZ_PAINT_JS}"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
-  DEPENDS "${NZ_BOOTSTRAP_DIR}/css/bootstrap.min.css" "${NZ_BOOTSTRAP_DIR}/js/bootstrap.bundle.min.js"
+  DEPENDS "${NZ_KONVA_JS}" "${NZ_WIDGETS_JS}" "${NZ_PAINT_JS}" "${NZ_BOOTSTRAP_DIR}/css/bootstrap.min.css" "${NZ_BOOTSTRAP_DIR}/js/bootstrap.bundle.min.js"
           "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
   VERBATIM)
 

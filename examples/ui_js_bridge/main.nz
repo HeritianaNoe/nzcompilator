@@ -1,0 +1,35 @@
+// Communication JavaScript <-> NZ.
+import nz.ui.widgets;
+import nz.system;
+
+Gui ui = Gui.open("JavaScript <-> NZ", 640, 420);
+if (ui == null) {
+    write("Pas de WebView (ou NZ_HEADLESS=1).");
+    exit(0);
+}
+ui.label("", "out", "...");
+ui.button("", "ask", "NZ appelle JavaScript");
+ui.button("", "push", "NZ envoie un message", "secondary");
+ui.html("", "<button id='jsb' class='btn btn-success ms-2'>JavaScript appelle NZ</button><p id='box' class='mt-3'></p>");
+ui.js(r"""
+  nz.register('double', x => Number(x) * 2);
+  nz.listen('hello', text => document.getElementById('box').textContent = text);
+  document.getElementById('jsb').onclick = () => nz.emit('fromJs', 'Salama avy amin’ny JS');
+""");
+
+int n = 21;
+UiEvent e = ui.waitEvent();
+while (e != null) {
+    if (e.matches("ask", "click")) {
+        ui.setText("out", "double(" + n.toString() + ") = " + ui.call("double", n.toString()));
+        n = n + 1;
+    } else if (e.matches("push", "click")) {
+        ui.send("hello", "Message venant de NZ");
+    } else if (e.matches("fromJs", "js")) {
+        ui.setText("out", e.value);
+    } else if (e.type == "error") {
+        write("Erreur UI : " + e.value);
+    }
+    e = ui.waitEvent();
+}
+ui.close();

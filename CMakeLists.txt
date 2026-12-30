@@ -156,7 +156,7 @@ set_tests_properties(uncaught_location_e2e PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the packaged-archive step
     add_test(NAME runtime_behaviour_e2e
              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
-                     ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
+                     ../tests/run/catch_scope ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
                      ../tests/run/threads_future ../tests/run/string_order
                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
                      ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash
