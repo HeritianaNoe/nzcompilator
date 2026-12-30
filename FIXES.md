@@ -1,29 +1,25 @@
-# Fixes — security link + tests (2026-12-30)
+# Fixes — class Hash collision + link stubs (2026-12-30)
 
-## Problem
-`examples/security` failed to **link** on CI:
+## Error (this run)
 ```
-undefined reference to `nz_sec_available`
-undefined reference to `nz_sec_init`
-...
+lib/nz/system/security.nz:243:7: error[NZ0207]:
+  class 'Hash' is already defined in lib/nz/security.nz
 ```
-Unit tests were already 100% after restoring `SecureToken`.
-
-## Cause
-`import nz.system.security` declares `extern` symbols (`nz_sec_*`) that only exist in `libnzsecurity`.
-CI builds examples without that native library → link failure.
+`examples/security` imports both packages → name clash.
 
 ## Fix
-1. **runtime/nz_runtime.c** — weak stubs for every `nz_sec_*` symbol  
-   - `nz_sec_available()` returns `0`  
-   - other calls return `NULL` / `-1` / `0`  
-   - when `libnzsecurity` is linked, its strong symbols override the stubs
+In **nz.system.security** only:
+- `class Hash` renamed to **`class Blake2b`**
+- API: `Blake2b.digest(msg)`, `Blake2b.blake2b(msg, keyHex?)`
 
-2. **examples/security/main.nz** — demos pure `nz.security` (SecureToken) always, then optionally `nz.system.security` if available
+`nz.security.Hash` (djb2 / checksum) is unchanged.
 
-3. (already fixed earlier)
-   - `lib/nz/security.nz` restored (SecureToken, Hash, Aes, Cipher)
-   - `lib/nz/system/security.nz` — public fields + getters on KeyPair / SignKeyPair
+## Also in this zip (previous fixes)
+| File | Change |
+|------|--------|
+| `runtime/nz_runtime.c` | Weak stubs for all `nz_sec_*` (link without libnzsecurity) |
+| `lib/nz/security.nz` | SecureToken / Aes restored |
+| `lib/nz/system/security.nz` | Blake2b + public KeyPair fields |
+| `examples/security/main.nz` | Pure SecureToken + optional libsodium |
 
-## Apply
-Copy these files into the repo root (same relative paths), then rebuild.
+Unit tests were already 100%. Apply these paths into the repo root and rebuild.

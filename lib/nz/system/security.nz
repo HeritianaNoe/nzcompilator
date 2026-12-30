@@ -240,7 +240,7 @@ class Sign {
 // ---------------------------------------------------------------------------
 // Generic hash (BLAKE2b — crypto_generichash)
 // ---------------------------------------------------------------------------
-class Hash {
+class Blake2b {
     /** 32-byte BLAKE2b digest as hex. keyHex may be "" (unkeyed). */
     static string blake2b(string message, string keyHex = "") {
         return nz_sec_generichash_hex(message, keyHex);
