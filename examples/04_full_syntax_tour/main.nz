@@ -27,10 +27,9 @@ import "lib/geometry.nz";      // import relatif (fichier .nz)
 import nz.math;                // import de paquet (lib/nz/math.nz)
 import nz.collections;
 import nz.system;
-import nz.system;
+import nz.system.security;
 import nz.json;
 import nz.xml;
-import nz.security;
 import nz.io;
 import nz.exception;
 
