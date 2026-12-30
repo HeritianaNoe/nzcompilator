@@ -27,7 +27,6 @@ import "lib/geometry.nz";      // import relatif (fichier .nz)
 import nz.math;                // import de paquet (lib/nz/math.nz)
 import nz.collections;
 import nz.system;
-import nz.system.security;
 import nz.json;
 import nz.xml;
 import nz.io;
@@ -570,14 +569,6 @@ void section13() {
     root.addChild(st);
     XmlDocument xdoc = XmlDocument(root);
     write("  xml : {xdoc.toString()}");
-
-    // Sécurité : Aes (vrai AES-128/256) + Cipher éducatif
-    string aesKey = "nz-aes-128-key!!";
-    string secret = Aes.encrypt("note=17", aesKey);
-    write("  AES chiffré -> déchiffré : {Aes.decrypt(secret, aesKey)}");
-    string edu = Cipher.encrypt("note=17", "cle-nz");
-    write("  Cipher (edu) : {Cipher.decrypt(edu, 'cle-nz')}");
-    write("  checksum({SCHOOL}) = {Hash.checksum(SCHOOL)}");
 
     // Fichiers
     File report = File("tour_report.txt");
