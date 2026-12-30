@@ -1,29 +1,30 @@
 // Example: nz.system.security (libsodium)
+// Build with the nzsecurity native library linked.
 import nz.system.security;
 
 if (!Security.available()) {
-        write("nz.system.security: libsodium native not linked");
-        return;
-    }
+    write("nz.system.security: libsodium native not linked");
+} else {
     Security.init();
     write("libsodium version: " + Security.version());
 
-    // SecretBox
+    // SecretBox (authenticated encryption)
     string key = Random.key32();
     string nonce = Random.nonce24();
     string cipher = SecretBox.seal("hafatra miafina", key, nonce);
     string plain = SecretBox.open(cipher, key, nonce);
     write("SecretBox: " + plain);
 
-    // Password (Argon2id)
+    // Password hashing (Argon2id)
     string hash = Password.hash("teny-miafina-tsara");
     write("Password hash starts with: " + hash.substring(0, 20) + "...");
     write("verify ok? " + Password.verify(hash, "teny-miafina-tsara"));
 
-    // Sign
+    // Signatures (Ed25519)
     SignKeyPair kp = SignKeyPair.generate();
-    string sig = Sign.detached("message manan-danja", kp.secretKey);
-    write("signature valid? " + Sign.verifyDetached(sig, "message manan-danja", kp.publicKey));
+    string sig = Sign.detached("message manan-danja", kp.getSecretKey());
+    write("signature valid? " + Sign.verifyDetached(sig, "message manan-danja", kp.getPublicKey()));
 
-    // Hash
+    // Hash (BLAKE2b)
     write("blake2b: " + Hash.digest("NZ language"));
+}

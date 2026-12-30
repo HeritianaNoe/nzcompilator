@@ -160,8 +160,8 @@ class SecretBox {
 // Curve25519 + XSalsa20-Poly1305.
 // ---------------------------------------------------------------------------
 class KeyPair {
-    string publicKey;   // 32-byte hex
-    string secretKey;   // 32-byte hex
+    public string publicKey;   // 32-byte hex
+    public string secretKey;   // 32-byte hex
 
     KeyPair(string pk, string sk) {
         this.publicKey = pk;
@@ -175,6 +175,9 @@ class KeyPair {
         if (colon < 0) throw "SecurityException: bad keypair format";
         return KeyPair(pair.substring(0, colon), pair.substring(colon + 1));
     }
+
+    string getPublicKey() { return this.publicKey; }
+    string getSecretKey() { return this.secretKey; }
 }
 
 class Box {
@@ -198,8 +201,8 @@ class Box {
 // Digital signatures (Ed25519 — crypto_sign_*)
 // ---------------------------------------------------------------------------
 class SignKeyPair {
-    string publicKey;   // 32-byte hex
-    string secretKey;   // 64-byte hex (seed || pk)
+    public string publicKey;   // 32-byte hex
+    public string secretKey;   // 64-byte hex (seed || pk)
 
     SignKeyPair(string pk, string sk) {
         this.publicKey = pk;
@@ -213,6 +216,9 @@ class SignKeyPair {
         if (colon < 0) throw "SecurityException: bad sign keypair format";
         return SignKeyPair(pair.substring(0, colon), pair.substring(colon + 1));
     }
+
+    string getPublicKey() { return this.publicKey; }
+    string getSecretKey() { return this.secretKey; }
 }
 
 class Sign {
