@@ -1,2 +1,2 @@
-// Compatibility shim. Canonical implementation: lib/nz/audio.nz
-import nz.audio;
+// Compatibility shim. Prefer: import nz.stream.audio;
+import nz.stream.audio;

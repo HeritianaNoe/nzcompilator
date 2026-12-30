@@ -1,0 +1,263 @@
+/**
+ * nz.system.security — cryptographic primitives backed by libsodium.
+ *
+ * This is the canonical security package. The old pure-NZ `nz.security`
+ * (AES-in-source, educational Cipher, …) has been removed.
+ *
+ * Backend: libsodium (ISC) via the C ABI of the nzsecurity native library.
+ * All secret / random operations use the operating-system CSPRNG through
+ * sodium_init() + randombytes_*.
+ *
+ * Typical usage:
+ *
+ *   import nz.system.security;
+ *
+ *   if (!Security.available()) {
+ *       write("libsodium native library missing");
+ *       return;
+ *   }
+ *   Security.init();                     // once per process
+ *
+ *   // Authenticated encryption (secretbox — XSalsa20-Poly1305)
+ *   string key = Random.bytesHex(32);    // or Key.generate()
+ *   string nonce = Random.bytesHex(24);
+ *   string cipher = SecretBox.seal("secret message", key, nonce);
+ *   string plain  = SecretBox.open(cipher, key, nonce);
+ *
+ *   // Password hashing (Argon2id)
+ *   string hash = Password.hash("correct horse battery staple");
+ *   bool ok = Password.verify(hash, "correct horse battery staple");
+ *
+ *   // Public-key (crypto_box)
+ *   KeyPair alice = KeyPair.generate();
+ *   KeyPair bob   = KeyPair.generate();
+ *   string box = Box.seal("hello", bob.publicKey, alice.secretKey);
+ *   string msg = Box.open(box, alice.publicKey, bob.secretKey);
+ *
+ *   // Signing
+ *   SignKeyPair sk = SignKeyPair.generate();
+ *   string sig = Sign.detached("message", sk.secretKey);
+ *   bool valid = Sign.verifyDetached(sig, "message", sk.publicKey);
+ *
+ * Hex encoding is used for all binary values that cross the NZ/C boundary
+ * so that ordinary string APIs remain convenient. Use Hex.decode / encode
+ * when you need raw byte arrays (int[] 0..255).
+ */
+package nz.system.security;
+
+import nz.system;
+
+// ---------------------------------------------------------------------------
+// C ABI — exact symbol names, C linkage (provided by libnzsecurity)
+// ---------------------------------------------------------------------------
+extern int    nz_sec_available();
+extern int    nz_sec_init();                 // sodium_init(); 0 = ok
+extern string nz_sec_version();
+extern string nz_sec_random_bytes_hex(int n);
+extern string nz_sec_secretbox_seal_hex(string message, string keyHex, string nonceHex);
+extern string nz_sec_secretbox_open_hex(string cipherHex, string keyHex, string nonceHex);
+extern string nz_sec_box_keypair_hex();      // "pk64hex:sk64hex"
+extern string nz_sec_box_seal_hex(string message, string recipientPkHex, string senderSkHex);
+extern string nz_sec_box_open_hex(string cipherHex, string senderPkHex, string recipientSkHex);
+extern string nz_sec_sign_keypair_hex();
+extern string nz_sec_sign_detached_hex(string message, string skHex);
+extern int    nz_sec_sign_verify_detached_hex(string sigHex, string message, string pkHex);
+extern string nz_sec_generichash_hex(string message, string keyHex);   // BLAKE2b, key optional ""
+extern string nz_sec_pwhash_str(string password);                     // Argon2id encoded string
+extern int    nz_sec_pwhash_verify(string hash, string password);
+extern string nz_sec_hex_encode(int[] bytes);
+extern int[]  nz_sec_hex_decode(string hex);
+
+// ---------------------------------------------------------------------------
+// Core
+// ---------------------------------------------------------------------------
+class Security {
+    static bool available() {
+        return nz_sec_available() != 0;
+    }
+
+    /** Call once before any other operation. Safe to call multiple times. */
+    static void init() {
+        if (nz_sec_available() == 0) {
+            throw "SecurityException: libsodium native library not linked (nz.system.security unavailable)";
+        }
+        if (nz_sec_init() != 0) {
+            throw "SecurityException: sodium_init failed";
+        }
+    }
+
+    static string version() {
+        return nz_sec_version();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Random
+// ---------------------------------------------------------------------------
+class Random {
+    /** Cryptographically secure random bytes as lowercase hex (2 * n chars). */
+    static string bytesHex(int n) {
+        if (n < 0 || n > 65536) throw "SecurityException: random length out of range";
+        return nz_sec_random_bytes_hex(n);
+    }
+
+    /** Convenience: 32-byte key suitable for SecretBox / generichash key. */
+    static string key32() {
+        return bytesHex(32);
+    }
+
+    /** 24-byte nonce for SecretBox / Box. */
+    static string nonce24() {
+        return bytesHex(24);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hex helpers (thin wrappers around the native codec)
+// ---------------------------------------------------------------------------
+class Hex {
+    static string encode(int[] bytes) {
+        return nz_sec_hex_encode(bytes);
+    }
+
+    static int[] decode(string hex) {
+        return nz_sec_hex_decode(hex);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Secret-key authenticated encryption (crypto_secretbox_easy)
+// XSalsa20 stream cipher + Poly1305 MAC.
+// key = 32 bytes, nonce = 24 bytes. Ciphertext = MAC(16) || ciphertext.
+// ---------------------------------------------------------------------------
+class SecretBox {
+    static const int KEY_BYTES = 32;
+    static const int NONCE_BYTES = 24;
+    static const int MAC_BYTES = 16;
+
+    static string seal(string message, string keyHex, string nonceHex) {
+        string c = nz_sec_secretbox_seal_hex(message, keyHex, nonceHex);
+        if (c == null || c.length() == 0) throw "SecurityException: secretbox seal failed";
+        return c;
+    }
+
+    /** Returns the plaintext or null if authentication fails. */
+    static string open(string cipherHex, string keyHex, string nonceHex) {
+        return nz_sec_secretbox_open_hex(cipherHex, keyHex, nonceHex);
+    }
+
+    /** Generate a fresh key + nonce and seal. Returns "key:nonce:cipher". */
+    static string sealAuto(string message) {
+        string key = Random.key32();
+        string nonce = Random.nonce24();
+        string c = seal(message, key, nonce);
+        return key + ":" + nonce + ":" + c;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Public-key authenticated encryption (crypto_box_easy)
+// Curve25519 + XSalsa20-Poly1305.
+// ---------------------------------------------------------------------------
+class KeyPair {
+    string publicKey;   // 32-byte hex
+    string secretKey;   // 32-byte hex
+
+    KeyPair(string pk, string sk) {
+        this.publicKey = pk;
+        this.secretKey = sk;
+    }
+
+    static KeyPair generate() {
+        string pair = nz_sec_box_keypair_hex();
+        if (pair == null || pair.length() < 130) throw "SecurityException: keypair generation failed";
+        int colon = pair.indexOf(":");
+        if (colon < 0) throw "SecurityException: bad keypair format";
+        return KeyPair(pair.substring(0, colon), pair.substring(colon + 1));
+    }
+}
+
+class Box {
+    static const int PUBLICKEY_BYTES = 32;
+    static const int SECRETKEY_BYTES = 32;
+    static const int NONCE_BYTES = 24;
+    static const int MAC_BYTES = 16;
+
+    static string seal(string message, string recipientPkHex, string senderSkHex) {
+        string c = nz_sec_box_seal_hex(message, recipientPkHex, senderSkHex);
+        if (c == null || c.length() == 0) throw "SecurityException: box seal failed";
+        return c;
+    }
+
+    static string open(string cipherHex, string senderPkHex, string recipientSkHex) {
+        return nz_sec_box_open_hex(cipherHex, senderPkHex, recipientSkHex);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Digital signatures (Ed25519 — crypto_sign_*)
+// ---------------------------------------------------------------------------
+class SignKeyPair {
+    string publicKey;   // 32-byte hex
+    string secretKey;   // 64-byte hex (seed || pk)
+
+    SignKeyPair(string pk, string sk) {
+        this.publicKey = pk;
+        this.secretKey = sk;
+    }
+
+    static SignKeyPair generate() {
+        string pair = nz_sec_sign_keypair_hex();
+        if (pair == null || pair.length() < 190) throw "SecurityException: sign keypair failed";
+        int colon = pair.indexOf(":");
+        if (colon < 0) throw "SecurityException: bad sign keypair format";
+        return SignKeyPair(pair.substring(0, colon), pair.substring(colon + 1));
+    }
+}
+
+class Sign {
+    static const int PUBLICKEY_BYTES = 32;
+    static const int SECRETKEY_BYTES = 64;
+    static const int BYTES = 64;
+
+    static string detached(string message, string skHex) {
+        string s = nz_sec_sign_detached_hex(message, skHex);
+        if (s == null || s.length() == 0) throw "SecurityException: sign failed";
+        return s;
+    }
+
+    static bool verifyDetached(string sigHex, string message, string pkHex) {
+        return nz_sec_sign_verify_detached_hex(sigHex, message, pkHex) != 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Generic hash (BLAKE2b — crypto_generichash)
+// ---------------------------------------------------------------------------
+class Hash {
+    /** 32-byte BLAKE2b digest as hex. keyHex may be "" (unkeyed). */
+    static string blake2b(string message, string keyHex = "") {
+        return nz_sec_generichash_hex(message, keyHex);
+    }
+
+    /** Unkeyed convenience. */
+    static string digest(string message) {
+        return blake2b(message, "");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Password hashing (crypto_pwhash_str — Argon2id)
+// ---------------------------------------------------------------------------
+class Password {
+    /** Returns an encoded string that embeds salt, parameters and hash. */
+    static string hash(string password) {
+        string h = nz_sec_pwhash_str(password);
+        if (h == null || h.length() == 0) throw "SecurityException: pwhash failed";
+        return h;
+    }
+
+    static bool verify(string encodedHash, string password) {
+        return nz_sec_pwhash_verify(encodedHash, password) != 0;
+    }
+}

@@ -1,2 +1,2 @@
-// Compatibility shim. Canonical implementation: lib/nz/video.nz
-import nz.video;
+// Compatibility shim. Prefer: import nz.stream.video;
+import nz.stream.video;

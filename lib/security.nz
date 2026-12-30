@@ -1,2 +1,3 @@
-// Compatibility shim. Canonical implementation: lib/nz/security.nz
-import nz.security;
+// Compatibility shim. Prefer: import nz.system.security;
+// The old pure-NZ nz.security content has been removed.
+import nz.system.security;

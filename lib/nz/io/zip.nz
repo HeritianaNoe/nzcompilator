@@ -1,0 +1,149 @@
+/**
+ * nz.io.zip — read and write ZIP archives (miniz backend).
+ *
+ *   import nz.io.zip;
+ *
+ *   // Create
+ *   ZipWriter w = ZipWriter.create("out.zip");
+ *   w.addFile("hello.txt", "Hello from NZ");
+ *   w.addFileFromPath("data.bin", "path/on/disk.bin");
+ *   w.close();
+ *
+ *   // Read
+ *   ZipReader r = ZipReader.open("out.zip");
+ *   string[] names = r.entryNames();
+ *   string text = r.readString("hello.txt");
+ *   int[] bytes = r.readBytes("data.bin");
+ *   r.close();
+ *
+ * Requires the nzzip native library (miniz).
+ */
+package nz.io.zip;
+
+import nz.system;
+import nz.io;
+
+// ---------------------------------------------------------------------------
+// C ABI
+// ---------------------------------------------------------------------------
+extern int    nz_zip_available();
+extern int    nz_zip_writer_open(string path);          // handle or 0
+extern int    nz_zip_writer_add_mem(int handle, string entryName, string data);
+extern int    nz_zip_writer_add_file(int handle, string entryName, string filePath);
+extern int    nz_zip_writer_close(int handle);
+
+extern int    nz_zip_reader_open(string path);          // handle or 0
+extern int    nz_zip_reader_count(int handle);
+extern string nz_zip_reader_name(int handle, int index);
+extern int    nz_zip_reader_size(int handle, string entryName);
+extern string nz_zip_reader_read_string(int handle, string entryName);
+extern int[]  nz_zip_reader_read_bytes(int handle, string entryName);
+extern void   nz_zip_reader_close(int handle);
+extern string nz_zip_last_error();
+
+// ---------------------------------------------------------------------------
+class Zip {
+    static bool available() {
+        return nz_zip_available() != 0;
+    }
+
+    static string lastError() {
+        return nz_zip_last_error();
+    }
+}
+
+class ZipWriter {
+    int handle;
+
+    ZipWriter(int h) { handle = h; }
+
+    static ZipWriter create(string path) {
+        if (nz_zip_available() == 0) {
+            throw "ZipException: nzzip / miniz native library not linked";
+        }
+        int h = nz_zip_writer_open(path);
+        if (h == 0) throw "ZipException: cannot create archive: " + nz_zip_last_error();
+        return ZipWriter(h);
+    }
+
+    /** Add a text entry (UTF-8). */
+    void addFile(string entryName, string contents) {
+        if (handle == 0) throw "ZipException: writer closed";
+        if (nz_zip_writer_add_mem(handle, entryName, contents) == 0) {
+            throw "ZipException: addFile failed: " + nz_zip_last_error();
+        }
+    }
+
+    /** Add a file from the filesystem. */
+    void addFileFromPath(string entryName, string filePath) {
+        if (handle == 0) throw "ZipException: writer closed";
+        if (nz_zip_writer_add_file(handle, entryName, filePath) == 0) {
+            throw "ZipException: addFileFromPath failed: " + nz_zip_last_error();
+        }
+    }
+
+    void close() {
+        if (handle != 0) {
+            nz_zip_writer_close(handle);
+            handle = 0;
+        }
+    }
+}
+
+class ZipReader {
+    int handle;
+
+    ZipReader(int h) { handle = h; }
+
+    static ZipReader open(string path) {
+        if (nz_zip_available() == 0) {
+            throw "ZipException: nzzip / miniz native library not linked";
+        }
+        int h = nz_zip_reader_open(path);
+        if (h == 0) throw "ZipException: cannot open archive: " + nz_zip_last_error();
+        return ZipReader(h);
+    }
+
+    int count() {
+        if (handle == 0) return 0;
+        return nz_zip_reader_count(handle);
+    }
+
+    string[] entryNames() {
+        string[] names = [];
+        int n = count();
+        int i = 0;
+        while (i < n) {
+            string name = nz_zip_reader_name(handle, i);
+            if (name != null) names.add(name);
+            i = i + 1;
+        }
+        return names;
+    }
+
+    int sizeOf(string entryName) {
+        if (handle == 0) return -1;
+        return nz_zip_reader_size(handle, entryName);
+    }
+
+    string readString(string entryName) {
+        if (handle == 0) throw "ZipException: reader closed";
+        string s = nz_zip_reader_read_string(handle, entryName);
+        if (s == null) throw "ZipException: entry not found or error: " + nz_zip_last_error();
+        return s;
+    }
+
+    int[] readBytes(string entryName) {
+        if (handle == 0) throw "ZipException: reader closed";
+        int[] b = nz_zip_reader_read_bytes(handle, entryName);
+        if (b == null) throw "ZipException: entry not found or error: " + nz_zip_last_error();
+        return b;
+    }
+
+    void close() {
+        if (handle != 0) {
+            nz_zip_reader_close(handle);
+            handle = 0;
+        }
+    }
+}
