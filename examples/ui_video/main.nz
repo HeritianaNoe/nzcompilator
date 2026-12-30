@@ -1,7 +1,7 @@
 // Vidéo dans une fenêtre : lecture par le WebView (H.264), infos et miniature par nz.video.
 import nz.ui.widgets;
 import nz.system;
-import nz.video;
+import nz.stream.video;
 import nz.assets;
 import nz.io;
 

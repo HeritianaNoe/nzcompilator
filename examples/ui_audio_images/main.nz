@@ -2,7 +2,7 @@
 import nz.ui.widgets;
 import nz.system;
 import nz.images;
-import nz.audio;
+import nz.stream.audio;
 import nz.assets;
 import nz.io;
 
