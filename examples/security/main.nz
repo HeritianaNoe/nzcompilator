@@ -1,30 +1,45 @@
-// Example: nz.system.security (libsodium)
-// Build with the nzsecurity native library linked.
+// Example: security
+// - nz.security          : pure NZ SecureToken / Hash / Aes (always works)
+// - nz.system.security   : libsodium (optional; weak stubs in runtime if not linked)
+
+import nz.security;
+
+// Pure-NZ authenticated token (regression API used by tests/run/sealed_token)
+string a = SecureToken.seal("virement 100", "motdepasse");
+string b = SecureToken.seal("virement 100", "motdepasse");
+write("same seal twice? " + (a == b));
+string back = SecureToken.open(a, "motdepasse");
+write("opened: " + back);
+
+string last = a.substring(a.length() - 1);
+string flip = last == "0" ? "1" : "0";
+try {
+    write(SecureToken.open(a.substring(0, a.length() - 1) + flip, "motdepasse"));
+} catch (string e) {
+    write("tampered token rejected");
+}
+try {
+    write(SecureToken.open(a, "autre"));
+} catch (string e) {
+    write("wrong password rejected");
+}
+write("checksum: " + Hash.checksum("NZ"));
+
+// Optional libsodium demo (links via weak stubs when libnzsecurity is absent)
 import nz.system.security;
 
 if (!Security.available()) {
-    write("nz.system.security: libsodium native not linked");
+    write("nz.system.security: libsodium not linked (stubs active)");
 } else {
     Security.init();
-    write("libsodium version: " + Security.version());
-
-    // SecretBox (authenticated encryption)
+    write("libsodium: " + Security.version());
     string key = Random.key32();
     string nonce = Random.nonce24();
     string cipher = SecretBox.seal("hafatra miafina", key, nonce);
-    string plain = SecretBox.open(cipher, key, nonce);
-    write("SecretBox: " + plain);
-
-    // Password hashing (Argon2id)
-    string hash = Password.hash("teny-miafina-tsara");
-    write("Password hash starts with: " + hash.substring(0, 20) + "...");
-    write("verify ok? " + Password.verify(hash, "teny-miafina-tsara"));
-
-    // Signatures (Ed25519)
+    write("SecretBox: " + SecretBox.open(cipher, key, nonce));
+    string ph = Password.hash("teny-miafina-tsara");
+    write("pwhash ok? " + Password.verify(ph, "teny-miafina-tsara"));
     SignKeyPair kp = SignKeyPair.generate();
-    string sig = Sign.detached("message manan-danja", kp.getSecretKey());
-    write("signature valid? " + Sign.verifyDetached(sig, "message manan-danja", kp.getPublicKey()));
-
-    // Hash (BLAKE2b)
-    write("blake2b: " + Hash.digest("NZ language"));
+    string sig = Sign.detached("message", kp.getSecretKey());
+    write("sign ok? " + Sign.verifyDetached(sig, "message", kp.getPublicKey()));
 }

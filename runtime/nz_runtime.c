@@ -3304,3 +3304,53 @@ char* nz_pbkdf2_hex(const char* password, const char* saltHex, int64_t iteration
     }
     return nz_hex(out, 64);
 }
+
+/* ---------------------------------------------------------------------------
+ * Weak stubs for nz.system.security (libsodium) ABI.
+ * When libnzsecurity is linked, its strong symbols override these.
+ * Without it, Security.available() returns 0 and other calls are no-ops,
+ * so examples that import nz.system.security still link and run.
+ * --------------------------------------------------------------------------- */
+#if defined(__GNUC__) || defined(__clang__)
+#  define NZ_WEAK __attribute__((weak))
+#else
+#  define NZ_WEAK
+#endif
+
+NZ_WEAK int nz_sec_available(void) { return 0; }
+NZ_WEAK int nz_sec_init(void) { return -1; }
+NZ_WEAK const char* nz_sec_version(void) { return "unavailable"; }
+NZ_WEAK char* nz_sec_random_bytes_hex(int32_t n) { (void)n; return NULL; }
+NZ_WEAK char* nz_sec_secretbox_seal_hex(const char* message, const char* keyHex, const char* nonceHex) {
+    (void)message; (void)keyHex; (void)nonceHex; return NULL;
+}
+NZ_WEAK char* nz_sec_secretbox_open_hex(const char* cipherHex, const char* keyHex, const char* nonceHex) {
+    (void)cipherHex; (void)keyHex; (void)nonceHex; return NULL;
+}
+NZ_WEAK char* nz_sec_box_keypair_hex(void) { return NULL; }
+NZ_WEAK char* nz_sec_box_seal_hex(const char* message, const char* recipientPkHex, const char* senderSkHex) {
+    (void)message; (void)recipientPkHex; (void)senderSkHex; return NULL;
+}
+NZ_WEAK char* nz_sec_box_open_hex(const char* cipherHex, const char* senderPkHex, const char* recipientSkHex) {
+    (void)cipherHex; (void)senderPkHex; (void)recipientSkHex; return NULL;
+}
+NZ_WEAK char* nz_sec_sign_keypair_hex(void) { return NULL; }
+NZ_WEAK char* nz_sec_sign_detached_hex(const char* message, const char* skHex) {
+    (void)message; (void)skHex; return NULL;
+}
+NZ_WEAK int nz_sec_sign_verify_detached_hex(const char* sigHex, const char* message, const char* pkHex) {
+    (void)sigHex; (void)message; (void)pkHex; return 0;
+}
+NZ_WEAK char* nz_sec_generichash_hex(const char* message, const char* keyHex) {
+    (void)message; (void)keyHex; return NULL;
+}
+NZ_WEAK char* nz_sec_pwhash_str(const char* password) { (void)password; return NULL; }
+NZ_WEAK int nz_sec_pwhash_verify(const char* hash, const char* password) {
+    (void)hash; (void)password; return 0;
+}
+NZ_WEAK char* nz_sec_hex_encode(const int64_t* bytes, int64_t length) {
+    (void)bytes; (void)length; return NULL;
+}
+NZ_WEAK int64_t* nz_sec_hex_decode(const char* hex, int64_t* out_len) {
+    (void)hex; if (out_len) *out_len = 0; return NULL;
+}
