@@ -143,6 +143,8 @@ private:
     MethodInfo* findStaticMethod(ClassInfo* start, const std::string& name);
     llvm::Value* emitStaticCall(MethodInfo* mi, CallExpr* c);
     FunctionDecl* findSigAnywhere(const std::string& method);
+    FunctionDecl* pickOverload(const std::string& cls, const std::string& method, CallExpr* c);
+    bool isOverridden(const std::string& cls, const std::string& method, const std::string& signature);
     llvm::Function* findImpl(const std::string& cls, const std::string& method);
     llvm::FunctionType* methodType(FunctionDecl* fd);
     bool classHasField(ClassInfo* ci, const std::string& name) const;

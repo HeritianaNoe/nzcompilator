@@ -1,0 +1,11 @@
+3x2 4 4
+4x3 3
+true
+0
+0
+short buffer rejected
+huge image rejected
+true
+true
+true
+end

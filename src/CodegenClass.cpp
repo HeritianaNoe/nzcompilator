@@ -131,16 +131,82 @@ FunctionDecl* Codegen::findSigAnywhere(const std::string& method) {
 }
 
 llvm::Function* Codegen::findImpl(const std::string& cls, const std::string& method) {
+    const auto hash = method.find('#');
+    const std::string name = method.substr(0, hash);
+    const std::string signature = hash == std::string::npos ? "" : method.substr(hash + 1);
     std::string cur = cls;
     int guard = 0;
     while (!cur.empty() && guard++ < 64) {
         ClassInfo* ci = findClass(cur);
         if (!ci) return nullptr;
-        auto m = ci->methods.find(method);
-        if (m != ci->methods.end() && m->second.fn) return m->second.fn;
+        auto m = ci->methods.find(name);
+        if (m != ci->methods.end()) {
+            const MethodInfo& mi = m->second;
+            if (signature.empty()) {
+                if (mi.fn) return mi.fn;
+            } else {
+                if (mi.fn && mi.decl && mangleFunction(name, mi.decl->params) == signature) return mi.fn;
+                for (size_t i = 0; i < mi.overloads.size() && i < mi.overloadFns.size(); ++i)
+                    if (mi.overloadFns[i] && mangleFunction(name, mi.overloads[i]->params) == signature)
+                        return mi.overloadFns[i];
+            }
+        }
         cur = ci->base;
     }
     return nullptr;
+}
+
+bool Codegen::isOverridden(const std::string& cls, const std::string& method, const std::string& signature) {
+    for (auto& [n, ci] : classes_) {
+        std::string cur = ci.base;
+        int guard = 0;
+        while (!cur.empty() && cur != cls && guard++ < 64) {
+            ClassInfo* up = findClass(cur);
+            cur = up ? up->base : "";
+        }
+        if (cur != cls) continue;                        // not a subclass of cls
+        auto m = ci.methods.find(method);
+        if (m == ci.methods.end()) continue;
+        if (m->second.decl && mangleFunction(method, m->second.decl->params) == signature) return true;
+        for (auto* od : m->second.overloads)
+            if (mangleFunction(method, od->params) == signature) return true;
+    }
+    return false;
+}
+
+FunctionDecl* Codegen::pickOverload(const std::string& cls, const std::string& method, CallExpr* c) {
+    FunctionDecl* bestDecl = nullptr;
+    int best = -1;
+    auto consider = [&](FunctionDecl* fd) {
+        if (!fd || fd->isStatic) return;
+        size_t required = 0;
+        for (const auto& p : fd->params) if (!p.defaultValue) ++required;
+        if (c->args.size() < required || c->args.size() > fd->params.size()) return;
+        int score = 2 * static_cast<int>(fd->params.size() == c->args.size());
+        for (size_t i = 0; i < c->args.size(); ++i) {
+            const Type at = typeOf(c->args[i].get());
+            const Type& pt = fd->params[i].type;
+            if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown || pt.kind == TypeKind::TypeParam) score += 1;
+            else if (mangleType(at) == mangleType(pt)) score += 10;
+            else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
+                     (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double)) score += (at.kind == pt.kind) ? 8 : 4;
+            else return;
+        }
+        if (score > best) { best = score; bestDecl = fd; }   // ties keep the most derived
+    };
+    std::string cur = cls;
+    int guard = 0;
+    while (!cur.empty() && guard++ < 64) {
+        ClassInfo* ci = findClass(cur);
+        if (!ci) break;
+        auto m = ci->methods.find(method);
+        if (m != ci->methods.end()) {
+            consider(m->second.decl);
+            for (auto* od : m->second.overloads) consider(od);
+        }
+        cur = ci->base;
+    }
+    return bestDecl;
 }
 
 llvm::FunctionType* Codegen::methodType(FunctionDecl* fd) {
@@ -254,7 +320,10 @@ bool Codegen::generate(CompilationUnit& unit) {
             } else {
                 it->second.overloads.push_back(fd);
             }
-            if (!fd->isStatic) registerSlot(fd->name); // slot still by name (virtual by name)
+            if (!fd->isStatic) {
+                registerSlot(fd->name); // by name: interfaces, generics, toString
+                registerSlot(fd->name + "#" + mangleFunction(fd->name, fd->params)); // by signature: overloads
+            }
         }
         for (auto& m : *ci.members) {
             if (m->kind == DeclKind::Constructor) ci.ctor = static_cast<ConstructorDecl*>(m.get());

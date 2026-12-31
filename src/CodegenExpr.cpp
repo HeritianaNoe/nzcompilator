@@ -1177,7 +1177,14 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
             if (FunctionDecl* sig = findSig(currentInfo_->name, id->name); sig && !sig->isStatic) {
                 std::vector<Expr*> as;
                 for (auto& a : c->args) as.push_back(a.get());
-                return emitVirtualCall(namedValues_["this"], sig, id->name, as);
+                std::string slot = id->name;
+                if (!currentInfo_->isTemplate) {
+                    if (FunctionDecl* best = pickOverload(currentInfo_->name, id->name, c)) {
+                        const std::string key = id->name + "#" + mangleFunction(id->name, best->params);
+                        if (slotIndex_.count(key)) { sig = best; slot = key; }
+                    }
+                }
+                return emitVirtualCall(namedValues_["this"], sig, slot, as);
             }
         }
     }
@@ -1267,34 +1274,12 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                         auto mit = otCi->methods.find(method);
                         if (mit != otCi->methods.end() && mit->second.fn) {
                             MethodInfo& mi = mit->second;
-                            // Pick overload by argument types (same scoring as emitStaticCall)
-                            auto scoreMatch = [&](const std::vector<Param>& params) -> int {
-                                size_t minA = 0;
-                                for (const auto& p : params) if (!p.defaultValue) ++minA;
-                                if (c->args.size() < minA || c->args.size() > params.size()) return -1;
-                                int score = 0;
-                                for (size_t i = 0; i < c->args.size(); ++i) {
-                                    Type at = typeOf(c->args[i].get());
-                                    const Type& pt = params[i].type;
-                                    if (at.kind == TypeKind::Unknown || pt.kind == TypeKind::Unknown ||
-                                        pt.kind == TypeKind::TypeParam) { score += 1; continue; }
-                                    if (mangleType(at) == mangleType(pt)) score += 10;
-                                    else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
-                                             (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double))
-                                        score += (at.kind == pt.kind) ? 8 : 4;
-                                    else return -1;
-                                }
-                                return score + 2 * (int)(params.size() == c->args.size());
-                            };
-                            FunctionDecl* bestDecl = mi.decl;
-                            llvm::Function* bestFn = mi.fn;
-                            int best = mi.decl ? scoreMatch(mi.decl->params) : -1;
-                            for (size_t i = 0; i < mi.overloads.size(); ++i) {
-                                llvm::Function* ofn = (i < mi.overloadFns.size()) ? mi.overloadFns[i] : nullptr;
-                                if (!mi.overloads[i] || !ofn) continue;
-                                int s = scoreMatch(mi.overloads[i]->params);
-                                if (s > best) { best = s; bestDecl = mi.overloads[i]; bestFn = ofn; }
-                            }
+                            // Overload by argument types, inherited ones included
+                            FunctionDecl* bestDecl = pickOverload(otCi->name, method, c);
+                            if (!bestDecl) bestDecl = mi.decl;
+                            llvm::Function* bestFn = nullptr;
+                            if (bestDecl) bestFn = findImpl(otCi->name, method + "#" + mangleFunction(method, bestDecl->params));
+                            if (!bestFn) bestFn = mi.fn;
                             if (!bestFn || !bestDecl) return nullptr;
                             std::vector<llvm::Value*> args{obj};
                             auto& ps = bestDecl->params;
@@ -1310,6 +1295,16 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                 args.push_back(v ? coerceValue(v, toLLVMType(pt)) : zeroOf(toLLVMType(pt)));
                             }
                             requireObject(obj);   // same NullPointerException as the virtual path
+                            // A subclass may override this signature: the object, not the
+                            // variable's declared type, decides which body runs.
+                            const std::string signature = mangleFunction(method, bestDecl->params);
+                            if (isOverridden(otCi->name, method, signature)) {
+                                llvm::Value* vt = builder_->CreateLoad(ptrTy(), obj, "vtable");
+                                llvm::Value* gep = builder_->CreateConstInBoundsGEP1_64(
+                                    ptrTy(), vt, slotIndex_[method + "#" + signature], "slot");
+                                llvm::Value* fp = builder_->CreateLoad(ptrTy(), gep, "fn");
+                                return builder_->CreateCall(bestFn->getFunctionType(), fp, args);
+                            }
                             return builder_->CreateCall(bestFn, args);
                         }
                     }

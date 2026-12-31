@@ -1,0 +1,37 @@
+// PNG, JPEG, WAV, MP3, damaged input, and ids that are forged, freed or outlive Audio.
+import nz.images;
+import nz.stream.audio;
+
+Image png = Image.load("tiny.png");
+write("{png.width()}x{png.height()} {png.channels()} {png.pixel(0, 0, 3)}");
+Image jpg = Image.load("tiny.jpg");
+write("{jpg.width()}x{jpg.height()} {jpg.channels()}");
+write(Image.load("broken.png") == null);
+
+Image forged = Image(12345);
+write(forged.width());
+png.free();
+png.free();
+write(png.width());
+
+try {
+    Image.create(2, 2, 3, [1, 2, 3]);
+} catch (string e) {
+    write("short buffer rejected");
+}
+try {
+    Image.create(100000, 100000, 4, []);
+} catch (string e) {
+    write("huge image rejected");
+}
+
+Audio.init();
+Sound wav = Sound.load("tone.wav");
+Sound mp3 = Sound.load("tone.mp3");
+write(wav.duration() > 0.4);
+write(mp3.duration() > 0.4);
+write(Sound.load("broken.png") == null);
+Audio.shutdown();
+wav.play();
+wav.free();
+write("end");

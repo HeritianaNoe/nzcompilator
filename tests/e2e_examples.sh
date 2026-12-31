@@ -1,4 +1,5 @@
 #!/bin/sh
+export NZ_HEADLESS=1    # media tests must not need a sound card
 # End-to-end check: compile and run examples, compare their standard output with expected.txt.
 #   usage: e2e_examples.sh <nzc> <source dir> <example>...
 # Skips (exit 77) when no clang is available, because nzc needs one to link the program.

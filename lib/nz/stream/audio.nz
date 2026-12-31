@@ -71,6 +71,13 @@ class Sound {
         return nz_sound_is_playing_handle(handle) != 0;
     }
 
+    /** Block until playback ends, sleeping between checks (no busy-wait). */
+    void wait() {
+        while (handle != 0 && nz_sound_is_playing_handle(handle) != 0) {
+            Thread.sleep(10);
+        }
+    }
+
     /** Linear volume 0.0 (mute) … 1.0 (full). Values outside are clamped. */
     void setVolume(double v) {
         if (handle != 0) nz_sound_set_volume_handle(handle, v);

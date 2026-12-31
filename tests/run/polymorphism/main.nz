@@ -1,0 +1,43 @@
+// The object decides which method runs, not the declared type of the variable.
+class A {
+    void f() { write("A"); }
+    void g(int n) { write("A int {n}"); }
+    void g(string s) { write("A string {s}"); }
+    void run() { this.f(); f(); }
+}
+class B extends A {
+    override void f() { write("B"); }
+    override void g(string s) { write("B string {s}"); }
+}
+class C extends B {
+    override void g(int n) { write("C int {n}"); }
+}
+
+void call(A a) { a.f(); }
+
+A x = B();
+x.f();
+x.g(1);
+x.g("s");
+x.run();
+call(C());
+A y = C();
+y.g(2);
+y.g("t");
+A z = A();
+z.f();
+
+// overloads called without "this.", and inherited through a subclass variable
+class D {
+    void h(int n) { write("D int"); }
+    void h(string s) { write("D string"); }
+    void both() { h(1); h("s"); }
+}
+class E extends D {
+    override void h(string s) { write("E string"); }
+}
+D d = D();
+d.both();
+E e = E();
+e.both();
+e.h(1);

@@ -1,0 +1,14 @@
+B
+A int 1
+B string s
+B
+B
+B
+C int 2
+B string t
+A
+D int
+D string
+D int
+E string
+D int
