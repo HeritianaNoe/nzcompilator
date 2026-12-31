@@ -1,5 +1,5 @@
-// datetime/main.nz - package nz.system (Date, Time, DateTime)
-import nz.system;
+// datetime/main.nz - package nz.system.datetime (Date, Time, DateTime)
+import nz.system.datetime;
 
 Date daty = Date.now();
 Time ora = Time.now();

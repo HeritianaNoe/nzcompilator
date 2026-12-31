@@ -1,5 +1,5 @@
 // datetime_advanced/main.nz — format, parse, more Date/DateTime usage
-import nz.system;
+import nz.system.datetime;
 
 write("=== Date format / parse ===");
 Date d = Date(2026, 12, 11);

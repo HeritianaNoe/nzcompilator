@@ -555,6 +555,17 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 m->member != "Dec" && m->member != "Hex") {
                 error(m->location, "Unknown base 'Base." + m->member + "' (use Bin, Oct, Dec or Hex)");
             }
+            if (m->object->kind == ExprKind::Ident) {
+                const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;
+                if (!symbols_.resolve(typeName) && typeName == "System" &&
+                    (m->member == "version" || m->member == "username" ||
+                     m->member == "userhome" || m->member == "userdir"))
+                    break;
+                if (!symbols_.resolve(typeName) && typeName == "Platform" &&
+                    (m->member == "operatingSystem" || m->member == "operatingSystemVersion" ||
+                     m->member == "isWindows" || m->member == "isLinux" || m->member == "isMacOS"))
+                    break;
+            }
             // enum TypeName.Variant
             if (m->object->kind == ExprKind::Ident) {
                 const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;
@@ -1028,6 +1039,20 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
         }
         case ExprKind::Member: {
             auto* m = static_cast<const MemberExpr*>(expr);
+            if (m->object->kind == ExprKind::Ident) {
+                const std::string& typeName = static_cast<const IdentExpr*>(m->object.get())->name;
+                if (!symbols_.resolve(typeName) && typeName == "System") {
+                    if (m->member == "version" || m->member == "username" ||
+                        m->member == "userhome" || m->member == "userdir")
+                        return makeBuiltin(TypeKind::String);
+                }
+                if (!symbols_.resolve(typeName) && typeName == "Platform") {
+                    if (m->member == "operatingSystem" || m->member == "operatingSystemVersion")
+                        return makeBuiltin(TypeKind::String);
+                    if (m->member == "isWindows" || m->member == "isLinux" || m->member == "isMacOS")
+                        return makeBuiltin(TypeKind::Bool);
+                }
+            }
             // enum TypeName.Variant → the enum type
             if (m->object->kind == ExprKind::Ident) {
                 const std::string& typeName = static_cast<const IdentExpr*>(m->object.get())->name;

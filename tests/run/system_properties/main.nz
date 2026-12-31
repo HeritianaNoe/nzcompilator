@@ -1,0 +1,14 @@
+import nz.system;
+import nz.system.datetime;
+import nz.system.regex;
+
+write("version: {System.version}");
+write("system user paths: {System.username.length() > 0 && System.userhome.length() > 0 && System.userdir.length() > 0}");
+write("platform: {!Platform.operatingSystem.isEmpty() && !Platform.operatingSystemVersion.isEmpty()}");
+write("platform flag: {Platform.isWindows || Platform.isLinux || Platform.isMacOS}");
+Date date = Date(2026, 12, 31);
+string formattedDate = date.format("yyyy-MM-dd");
+write("datetime: {formattedDate}");
+Regex digits = Regex("\\d+");
+bool regexMatches = digits.matches("123");
+write("regex: {regexMatches}");

@@ -21,6 +21,27 @@ hit();
 write("count = {count}, args = {args.length}");
 if (count == 0) { exit(EXIT_FAILURE); }   // exit code; falling off the end exits with 0
 ```
+
+### System and platform information
+
+`nz.system` provides `System.version`, `System.username`, `System.userhome`,
+`System.userdir`, and the `Platform` operating-system properties. Date/time and
+regex support are separate packages: `nz.system.datetime` and `nz.system.regex`.
+On Windows, a console window is created only when `write()` or `readLine()` needs
+one; redirected standard streams continue to be used.
+
+```nz
+import nz.system;
+import nz.system.datetime;
+import nz.system.regex;
+
+write("OS: {Platform.operatingSystem} {Platform.operatingSystemVersion}");
+write("User: {System.username} ({System.userhome})");
+write("Date: {Date.now()}");
+Regex digits = Regex("\\d+");
+bool matched = digits.matches("123");
+write("Digits match: {matched}");
+```
 ---
 
 ### Prerequisites

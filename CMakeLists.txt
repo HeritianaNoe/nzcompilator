@@ -67,7 +67,7 @@ add_library(nz_runtime STATIC runtime/nz_runtime.c)
 target_include_directories(nz_runtime PUBLIC runtime)
 target_link_libraries(nz_runtime PUBLIC ${CMAKE_DL_LIBS})
 if(WIN32)
-    target_link_libraries(nz_runtime PUBLIC winhttp)
+    target_link_libraries(nz_runtime PUBLIC winhttp advapi32)
 endif()
 
 # Core compiler library
@@ -120,7 +120,7 @@ if(NOT MSVC)
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     if(WIN32)
-        target_link_libraries(nz_std PRIVATE ws2_32 winhttp)
+        target_link_libraries(nz_std PRIVATE ws2_32 winhttp advapi32)
         target_link_options(nz_std PRIVATE -Wl,--export-all-symbols)
     endif()
     add_dependencies(nzc nz_std)
@@ -165,6 +165,7 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
                      ../tests/run/threads_future ../tests/run/string_order
                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
                      ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv ../tests/run/encoding ../tests/run/map_array
+                     ../tests/run/system_properties
                      array_functions)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()

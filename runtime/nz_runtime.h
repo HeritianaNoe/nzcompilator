@@ -190,6 +190,12 @@ void        nz_exit(int32_t code);
 NzStrArray* nz_args_from_argv(int argc, char** argv);
 void        nz_set_args(int argc, char** argv);   /* called by the generated main */
 NzStrArray* nz_args(void);                        /* System.args() */
+char*       nz_user_name(void);
+char*       nz_platform_operating_system(void);
+char*       nz_platform_operating_system_version(void);
+bool        nz_platform_is_windows(void);
+bool        nz_platform_is_linux(void);
+bool        nz_platform_is_macos(void);
 
 /* ---- HTTP socket transport (nz.io.HttpServer / HttpClient) ---- */
 int32_t     nz_http_listen(const char* host, int32_t port);

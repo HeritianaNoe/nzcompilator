@@ -148,6 +148,12 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_args_from_argv", fty(p, {i32, p}));  // (argc, argv) -> string[]
         declare("nz_set_args", fty(voidT, {i32, p}));     // (argc, argv): kept for System.args()
         declare("nz_args", fty(p, {}));                   // -> string[]
+        declare("nz_user_name", fty(p, {}));
+        declare("nz_platform_operating_system", fty(p, {}));
+        declare("nz_platform_operating_system_version", fty(p, {}));
+        declare("nz_platform_is_windows", fty(boolTy(), {}))->addRetAttr(llvm::Attribute::ZExt);
+        declare("nz_platform_is_linux", fty(boolTy(), {}))->addRetAttr(llvm::Attribute::ZExt);
+        declare("nz_platform_is_macos", fty(boolTy(), {}))->addRetAttr(llvm::Attribute::ZExt);
         declare("nz_lock_new", fty(p, {}));
         declare("nz_lock_lock", fty(voidT, {p}));
         declare("nz_lock_unlock", fty(voidT, {p}));

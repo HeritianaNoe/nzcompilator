@@ -1,5 +1,5 @@
 // regex/main.nz — regular-expression API
-import nz.system;
+import nz.system.regex;
 
 write("=== Regex ===");
 

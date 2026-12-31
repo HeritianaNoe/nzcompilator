@@ -150,7 +150,7 @@ struct UnitLoader {
     }
 
     bool systemImported = false;                     // `import nz.system;` seen: Thread / Lock / Future allowed
-    bool usesDateTime = false;                       // auto-import lib/system.nz (package nz.system)
+    bool usesDateTime = false;                       // auto-import lib/nz/system/datetime.nz
 
     bool loadDateTime() {
         if (!usesDateTime) return true;
@@ -158,9 +158,9 @@ struct UnitLoader {
             if (declaredIn.count(n)) return true;    // user-defined types win
         std::error_code ec;
         for (const auto& root : {installDir, installDir / "..", installDir / ".." / ".."})
-            if (fs::exists(root / "lib" / "system.nz", ec))
-                return load(root / "lib" / "system.nz", false, true);
-        std::cerr << Diagnostics::plain("", "lib/system.nz (package nz.system) not found next to nzc") << "\n";
+            if (fs::exists(root / "lib" / "nz" / "system" / "datetime.nz", ec))
+                return load(root / "lib" / "nz" / "system" / "datetime.nz", false, true);
+        std::cerr << Diagnostics::plain("", "lib/nz/system/datetime.nz not found next to nzc") << "\n";
         return false;
     }
 
@@ -1048,7 +1048,12 @@ int main(int argc, char** argv) {
         }
 #endif
         link.insert(link.end(), {"-o", arg(exePath), winTarget ? "-lws2_32" : "-pthread"});
-        if (winTarget) link.push_back("-lwinhttp");                 // nz.net HTTPS
+        if (winTarget) {
+            link.push_back("-lwinhttp");                            // nz.net HTTPS
+            link.push_back("-ladvapi32");                           // OS user name
+            link.push_back("-Wl,--subsystem,windows");              // allocate a console only on console I/O
+            link.push_back("-Wl,--entry,mainCRTStartup");
+        }
 #if defined(__linux__)
         else link.push_back("-ldl");                                // nz.net HTTPS loads libcurl
 #endif

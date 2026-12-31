@@ -1,4 +1,4 @@
-import nz.system;
+import nz.system.regex;
 
 // Regression: < <= > >= must compare the text of strings, not their addresses.
 bool isDigit(string c) { return c >= "0" && c <= "9"; }

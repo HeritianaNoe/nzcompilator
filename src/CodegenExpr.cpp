@@ -1713,6 +1713,23 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
 llvm::Value* Codegen::genMember(MemberExpr* m) {
     if (int base = builtinBase(m)) return llvm::ConstantInt::get(intTy(), base);
     if (FieldDecl* sc = staticConst(m)) return genExpr(sc->initializer.get());
+    if (m->object->kind == ExprKind::Ident) {
+        const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;
+        if (!namedValues_.count(typeName)) {
+            if (typeName == "System") {
+                if (m->member == "username") return rt("nz_user_name", {});
+                if (m->member == "userhome") return rt("nz_path_home", {});
+                if (m->member == "userdir") return rt("nz_path_cwd", {});
+            }
+            if (typeName == "Platform") {
+                if (m->member == "operatingSystem") return rt("nz_platform_operating_system", {});
+                if (m->member == "operatingSystemVersion") return rt("nz_platform_operating_system_version", {});
+                if (m->member == "isWindows") return rt("nz_platform_is_windows", {});
+                if (m->member == "isLinux") return rt("nz_platform_is_linux", {});
+                if (m->member == "isMacOS") return rt("nz_platform_is_macos", {});
+            }
+        }
+    }
     // enum TypeName.Variant → constant integer (variant index)
     if (m->object->kind == ExprKind::Ident) {
         const std::string& typeName = static_cast<IdentExpr*>(m->object.get())->name;

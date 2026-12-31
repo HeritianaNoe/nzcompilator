@@ -27,6 +27,8 @@ import "lib/geometry.nz";      // import relatif (fichier .nz)
 import nz.math;                // import de paquet (lib/nz/math.nz)
 import nz.collections;
 import nz.system;
+import nz.system.datetime;
+import nz.system.regex;
 import nz.io.json;
 import nz.io.xml;
 import nz.io;

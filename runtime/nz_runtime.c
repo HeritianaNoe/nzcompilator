@@ -32,6 +32,8 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <sys/utsname.h>
+#include <pwd.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -425,22 +427,61 @@ char* nz_str_interpolate(const char** parts) {
     return r;
 }
 
+#ifdef _WIN32
+static void nz_console_ensure(int input);
+#endif
+
 void nz_write_str(const char* s) {
+#ifdef _WIN32
+    nz_console_ensure(0);
+#endif
     fprintf(stdout, "%s\n", s ? s : "null");   /* one call: lines of different threads do not mix */
     fflush(stdout);
 }
 
 void nz_write_int(int64_t v) {
+#ifdef _WIN32
+    nz_console_ensure(0);
+#endif
     printf("%" PRId64 "\n", v);
     fflush(stdout);
 }
 
 void nz_write_double(double v) {
+#ifdef _WIN32
+    nz_console_ensure(0);
+#endif
     printf("%.15g\n", v);
     fflush(stdout);
 }
 
+#ifdef _WIN32
+static int nz_console_handle_available(DWORD id) {
+    HANDLE handle = GetStdHandle(id);
+    return handle && handle != INVALID_HANDLE_VALUE;
+}
+
+static void nz_console_ensure(int input) {
+    int hasInput = nz_console_handle_available(STD_INPUT_HANDLE);
+    int hasOutput = nz_console_handle_available(STD_OUTPUT_HANDLE);
+    int hasError = nz_console_handle_available(STD_ERROR_HANDLE);
+    if (input ? hasInput : hasOutput) return;
+
+    if (!GetConsoleWindow() && !AllocConsole())
+        nz_throw("ConsoleException: could not open a console");
+    if (!hasInput && !freopen("CONIN$", "r", stdin))
+        nz_throw("ConsoleException: could not open console input");
+    if (!hasOutput && !freopen("CONOUT$", "w", stdout))
+        nz_throw("ConsoleException: could not open console output");
+    if (!hasError && !freopen("CONOUT$", "w", stderr))
+        nz_throw("ConsoleException: could not open console error output");
+}
+#endif
+
 void nz_write_bool(bool v) {
+#ifdef _WIN32
+    nz_console_ensure(0);
+#endif
     puts(v ? "true" : "false");
     fflush(stdout);
 }
@@ -451,6 +492,9 @@ void nz_write(const char* s) {
 
 /* Read one complete UTF-8 byte line from stdin. NULL means EOF before data. */
 char* nz_read_line(void) {
+#ifdef _WIN32
+    nz_console_ensure(1);
+#endif
     size_t length = 0, capacity = 128;
     char* line = (char*)malloc(capacity);
     if (!line) nz_throw("InputException: out of memory");
@@ -2558,6 +2602,121 @@ char* nz_path_temp_dir(void) {
     const char* t = getenv("TMPDIR");
     if (!t) t = "/tmp";
     return nz_str_dup(t);
+#endif
+}
+
+char* nz_user_name(void) {
+#ifdef _WIN32
+    wchar_t wide[257];
+    DWORD length = (DWORD)(sizeof(wide) / sizeof(wide[0]));
+    if (!GetUserNameW(wide, &length)) {
+        nz_throw("SystemException: could not determine user name");
+        return NULL;
+    }
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
+    if (bytes <= 0) {
+        nz_throw("SystemException: could not encode user name as UTF-8");
+        return NULL;
+    }
+    char* name = (char*)malloc((size_t)bytes);
+    if (!name) {
+        nz_throw("OutOfMemoryException: could not allocate user name");
+        return NULL;
+    }
+    if (!WideCharToMultiByte(CP_UTF8, 0, wide, -1, name, bytes, NULL, NULL)) {
+        free(name);
+        nz_throw("SystemException: could not encode user name as UTF-8");
+        return NULL;
+    }
+    return name;
+#else
+    struct passwd* user = getpwuid(geteuid());
+    if (user && user->pw_name) return nz_str_dup(user->pw_name);
+    const char* name = getenv("USER");
+    if (name && *name) return nz_str_dup(name);
+    nz_throw("SystemException: could not determine user name");
+    return NULL;
+#endif
+}
+
+#ifdef _WIN32
+static int nz_windows_version(OSVERSIONINFOW* info) {
+    typedef LONG (WINAPI *NzRtlGetVersion)(OSVERSIONINFOW*);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    NzRtlGetVersion getVersion = ntdll
+        ? (NzRtlGetVersion)(void*)GetProcAddress(ntdll, "RtlGetVersion")
+        : NULL;
+    if (!getVersion) return 0;
+    memset(info, 0, sizeof(*info));
+    info->dwOSVersionInfoSize = sizeof(*info);
+    return getVersion(info) == 0;
+}
+#endif
+
+char* nz_platform_operating_system(void) {
+#ifdef _WIN32
+    OSVERSIONINFOW info;
+    if (!nz_windows_version(&info)) {
+        nz_throw("SystemException: could not determine Windows version");
+        return NULL;
+    }
+    if (info.dwMajorVersion == 10 && info.dwBuildNumber >= 22000)
+        return nz_str_dup("Windows 11");
+    if (info.dwMajorVersion == 10) return nz_str_dup("Windows 10");
+    char name[64];
+    snprintf(name, sizeof(name), "Windows %lu", (unsigned long)info.dwMajorVersion);
+    return nz_str_dup(name);
+#elif defined(__APPLE__)
+    return nz_str_dup("macOS");
+#elif defined(__linux__)
+    return nz_str_dup("Linux");
+#else
+    return nz_str_dup("Unknown");
+#endif
+}
+
+char* nz_platform_operating_system_version(void) {
+#ifdef _WIN32
+    OSVERSIONINFOW info;
+    if (!nz_windows_version(&info)) {
+        nz_throw("SystemException: could not determine Windows version");
+        return NULL;
+    }
+    char version[32];
+    snprintf(version, sizeof(version), "%lu.%lu",
+             (unsigned long)info.dwMajorVersion, (unsigned long)info.dwMinorVersion);
+    return nz_str_dup(version);
+#else
+    struct utsname info;
+    if (uname(&info) != 0) {
+        nz_throw("SystemException: could not determine operating-system version");
+        return NULL;
+    }
+    return nz_str_dup(info.release);
+#endif
+}
+
+bool nz_platform_is_windows(void) {
+#ifdef _WIN32
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool nz_platform_is_linux(void) {
+#if defined(__linux__)
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool nz_platform_is_macos(void) {
+#if defined(__APPLE__)
+    return true;
+#else
+    return false;
 #endif
 }
 
