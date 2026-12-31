@@ -44,6 +44,7 @@ typedef struct {
 } NzIntArray;
 
 NzIntArray* nz_int_array_new(void);
+NzIntArray* nz_int_array_filled(int64_t length);
 void        nz_int_array_push(NzIntArray* a, int64_t value);
 int64_t     nz_int_array_get(NzIntArray* a, int64_t index);
 void        nz_int_array_set(NzIntArray* a, int64_t index, int64_t value);

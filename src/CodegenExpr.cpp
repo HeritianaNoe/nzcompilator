@@ -1309,6 +1309,7 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                                 }
                                 args.push_back(v ? coerceValue(v, toLLVMType(pt)) : zeroOf(toLLVMType(pt)));
                             }
+                            requireObject(obj);   // same NullPointerException as the virtual path
                             return builder_->CreateCall(bestFn, args);
                         }
                     }

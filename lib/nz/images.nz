@@ -30,7 +30,8 @@ extern void nz_image_free_handle(int handle);
 extern int nz_image_width_handle(int handle);
 extern int nz_image_height_handle(int handle);
 extern int nz_image_channels_handle(int handle);
-extern int[] nz_image_pixels_handle(int handle);       // byte values 0..255
+extern void nz_image_copy_pixels_handle(int handle, int[] out);   // byte values 0..255
+extern int[] nz_int_array_filled(int length);                     // runtime (GC-managed) array
 extern int nz_image_save_png_handle(int handle, string path);
 extern int nz_image_create_handle(int width, int height, int channels, int[] pixels);
 extern int nz_image_get_pixel_handle(int handle, int x, int y, int channel);
@@ -89,7 +90,12 @@ class Image {
     /** Flat row-major pixel buffer (bytes as int 0..255). */
     int[] pixels() {
         if (handle == 0) return [];
-        return nz_image_pixels_handle(handle);
+        int w = nz_image_width_handle(handle);
+        int h = nz_image_height_handle(handle);
+        int c = nz_image_channels_handle(handle);
+        int[] out = nz_int_array_filled(w * h * c);
+        nz_image_copy_pixels_handle(handle, out);
+        return out;
     }
 
     /** Safe pixel read. channel is 0-based (R=0, G=1, B=2, A=3). Returns 0 on OOB. */

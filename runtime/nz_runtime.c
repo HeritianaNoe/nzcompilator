@@ -199,6 +199,21 @@ NzIntArray* nz_int_array_new(void) {
     return a;
 }
 
+/* Zero-filled array of a given length, for native libraries that fill it afterwards. */
+NzIntArray* nz_int_array_filled(int64_t length) {
+    if (length < 0 || (uint64_t)length > SIZE_MAX / sizeof(int64_t))
+        nz_throw_kind("OutOfMemoryException", "invalid array length");
+    NzIntArray* a = nz_int_array_new();
+    if (!a) nz_throw_kind("OutOfMemoryException", "out of memory");
+    if (length > 0) {
+        a->data = (int64_t*)calloc((size_t)length, sizeof(int64_t));
+        if (!a->data) nz_throw_kind("OutOfMemoryException", "out of memory");
+        a->length = length;
+        a->capacity = length;
+    }
+    return a;
+}
+
 void nz_int_array_push(NzIntArray* a, int64_t value) {
     if (!a) nz_throw_kind("NullPointerException", "array is null");
     if (a->length >= a->capacity) {

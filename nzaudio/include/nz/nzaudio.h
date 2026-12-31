@@ -40,7 +40,7 @@ NZ_API int64_t nz_image_height_handle(int64_t handle);
 NZ_API int64_t nz_image_channels_handle(int64_t handle);
 /* Returns a newly allocated NzIntArray* (caller owns via GC / nz_release).
  * The array contains width*height*channels bytes as int64 values 0..255. */
-NZ_API void*   nz_image_pixels_handle(int64_t handle);
+NZ_API void    nz_image_copy_pixels_handle(int64_t handle, void* out_array);
 NZ_API int     nz_image_save_png_handle(int64_t handle, const char* path);
 NZ_API int64_t nz_image_create_handle(int64_t width, int64_t height, int64_t channels, void* pixels_array);
 NZ_API int64_t nz_image_get_pixel_handle(int64_t handle, int64_t x, int64_t y, int64_t channel);

@@ -1,0 +1,12 @@
+// Calling a method on null must throw, even when the method reads no field.
+class P {
+    void f() { write("must not print"); }
+}
+
+P p = null;
+try {
+    p.f();
+} catch (string e) {
+    write("caught");
+}
+write("end");

@@ -21,7 +21,8 @@
 #include <stdio.h>
 #include <math.h>
 
-/* ---- Minimal NzIntArray layout (must match runtime/nz_runtime.h) -------- */
+/* ---- NzIntArray layout (must match runtime/nz_runtime.h) ---------------- *
+ * The library never allocates NZ arrays: the runtime does, so the GC owns them. */
 typedef struct NzObject {
     int32_t refcount;
     void (*destroy)(struct NzObject*);
@@ -33,21 +34,6 @@ typedef struct {
     int64_t   length;
     int64_t   capacity;
 } NzIntArray;
-
-/* We allocate simple arrays ourselves; the NZ GC will reclaim them when
- * the program uses the GC runtime. For non-GC builds the caller must free. */
-static NzIntArray* make_int_array(int64_t n) {
-    NzIntArray* a = (NzIntArray*)calloc(1, sizeof(NzIntArray));
-    if (!a) return NULL;
-    a->header.refcount = 1;
-    a->length = n;
-    a->capacity = n;
-    if (n > 0) {
-        a->data = (int64_t*)calloc((size_t)n, sizeof(int64_t));
-        if (!a->data) { free(a); return NULL; }
-    }
-    return a;
-}
 
 /* ---- Image handles ------------------------------------------------------ */
 typedef struct {
@@ -97,14 +83,13 @@ int64_t nz_image_channels_handle(int64_t handle) {
     return rec ? (int64_t)rec->channels : 0;
 }
 
-void* nz_image_pixels_handle(int64_t handle) {
+void nz_image_copy_pixels_handle(int64_t handle, void* out_array) {
     NzImageRec* rec = img_from(handle);
-    if (!rec || !rec->data) return NULL;
+    NzIntArray* a = (NzIntArray*)out_array;
+    if (!rec || !rec->data || !a || !a->data) return;
     int64_t n = (int64_t)rec->width * rec->height * rec->channels;
-    NzIntArray* a = make_int_array(n);
-    if (!a) return NULL;
+    if (a->length < n) n = a->length;
     for (int64_t i = 0; i < n; i++) a->data[i] = (int64_t)rec->data[i];
-    return a;
 }
 
 int nz_image_save_png_handle(int64_t handle, const char* path) {
