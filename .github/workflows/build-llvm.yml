@@ -173,6 +173,32 @@ jobs:
           $env:PATH = "$env:WINDIR\System32;$env:WINDIR"
           where.exe clang 2>$null; if ($LASTEXITCODE -eq 0) { Write-Error "clang unexpectedly on PATH"; exit 1 }
           Push-Location $appRoot
+          function Invoke-NzExecutable([string]$Path) {
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+            $startInfo.FileName = $Path
+            $startInfo.WorkingDirectory = $appRoot
+            $startInfo.UseShellExecute = $false
+            $startInfo.CreateNoWindow = $true
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+
+            $process = [System.Diagnostics.Process]::new()
+            $process.StartInfo = $startInfo
+            try {
+              if (-not $process.Start()) { throw "Could not start $Path" }
+              $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+              $stderrTask = $process.StandardError.ReadToEndAsync()
+              $process.WaitForExit()
+              $stdout = $stdoutTask.GetAwaiter().GetResult()
+              $stderr = $stderrTask.GetAwaiter().GetResult()
+              $exitCode = $process.ExitCode
+            } finally {
+              $process.Dispose()
+            }
+            if ($stdout) { Write-Host $stdout.TrimEnd() }
+            if ($stderr) { Write-Host $stderr.TrimEnd() }
+            return [pscustomobject]@{ ExitCode = $exitCode; Stdout = $stdout; Stderr = $stderr }
+          }
           .\bin\nzc.exe --version
           foreach ($d in Get-ChildItem examples -Directory) {
             if (-not (Test-Path "$($d.FullName)\main.nz")) { continue }
@@ -180,12 +206,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: $($d.Name)"; exit 1 }
             $expected = 0
             if (Test-Path "$($d.FullName)\expected_exit.txt") { $expected = [int](Get-Content "$($d.FullName)\expected_exit.txt") }
-            .\t.exe
-            if ($LASTEXITCODE -ne $expected) { Write-Error "run failed: $($d.Name)"; exit 1 }
+            $run = Invoke-NzExecutable (Join-Path $appRoot "t.exe")
+            if ($run.ExitCode -ne $expected) { Write-Error "run failed: $($d.Name) (exit $($run.ExitCode), expected $expected)"; exit 1 }
           }
           .\bin\nzc.exe build "$env:GITHUB_WORKSPACE\tests\sodium" -o t.exe
           if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: sodium"; exit 1 }
-          if ((.\t.exe) -notcontains "sodium OK") { Write-Error "libsodium is not active"; exit 1 }
+          $sodiumRun = Invoke-NzExecutable (Join-Path $appRoot "t.exe")
+          if ($sodiumRun.ExitCode -ne 0) { Write-Error "run failed: sodium (exit $($sodiumRun.ExitCode), expected 0)"; exit 1 }
+          if (($sodiumRun.Stdout -split '\r?\n') -notcontains "sodium OK") { Write-Error "libsodium is not active"; exit 1 }
           Pop-Location
 
       - name: Upload nz-windows-x64
