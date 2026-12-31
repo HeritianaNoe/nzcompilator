@@ -694,6 +694,9 @@ int main(int argc, char** argv) {
     fs::path binDir = exeDir(argv[0]);
     Toolchain tc = findToolchain(binDir, targetTriple);
     const bool winTarget = tc.triple.empty() ? kWindows : isWindowsTriple(tc.triple);
+    const bool gnuWindowsTarget = winTarget &&
+        (tc.bundled || tc.triple.find("gnu") != std::string::npos ||
+         tc.triple.find("mingw") != std::string::npos);
 
     if (outputName.empty() && inProject && !checkOnly) {
         std::error_code ec;
@@ -1051,8 +1054,13 @@ int main(int argc, char** argv) {
         if (winTarget) {
             link.push_back("-lwinhttp");                            // nz.net HTTPS
             link.push_back("-ladvapi32");                           // OS user name
-            link.push_back("-Wl,--subsystem,windows");              // allocate a console only on console I/O
-            link.push_back("-Wl,--entry,mainCRTStartup");
+            if (gnuWindowsTarget) {
+                link.push_back("-Wl,--subsystem,windows");          // allocate a console only on console I/O
+                link.push_back("-Wl,--entry,mainCRTStartup");
+            } else {
+                link.push_back("-Wl,/subsystem:windows");           // MSVC-style linker
+                link.push_back("-Wl,/entry:mainCRTStartup");
+            }
         }
 #if defined(__linux__)
         else link.push_back("-ldl");                                // nz.net HTTPS loads libcurl
