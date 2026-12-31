@@ -148,19 +148,6 @@ void* nz_alloc(size_t size) {
     return p;
 }
 
-static int nz_pool_api_enter(NzThreadPool* pool) {
-    int32_t state = nz_atomic_load32(&pool->apiState);
-    for (;;) {
-        if (state < 0 || state == INT32_MAX) return 0;
-        if (nz_atomic_cas32(&pool->apiState, state, state + 1)) return 1;
-        state = nz_atomic_load32(&pool->apiState);
-    }
-}
-
-static void nz_pool_api_leave(NzThreadPool* pool) {
-    nz_atomic_add32(&pool->apiState, -1);
-}
-
 void nz_free(void* p, size_t size) {
     if (!p) return;
     free(p);
@@ -2060,6 +2047,19 @@ static int nz_pool_take_task_errors(NzThreadPool* pool, const char** kind, const
     if (!nz_atomic_load32(&pool->shutdownComplete)) nz_pool_unlock(pool);
     nz_atomic_add32(&nz_unhandled, -count);
     return 1;
+}
+
+static int nz_pool_api_enter(NzThreadPool* pool) {
+    int32_t state = nz_atomic_load32(&pool->apiState);
+    for (;;) {
+        if (state < 0 || state == INT32_MAX) return 0;
+        if (nz_atomic_cas32(&pool->apiState, state, state + 1)) return 1;
+        state = nz_atomic_load32(&pool->apiState);
+    }
+}
+
+static void nz_pool_api_leave(NzThreadPool* pool) {
+    nz_atomic_add32(&pool->apiState, -1);
 }
 
 static void nz_thread_pool_shutdown_all(void) {
