@@ -53,6 +53,18 @@ jobs:
         with:
           arch: x64
 
+      - name: Download libsodium (static, MSVC)
+        shell: pwsh
+        run: |
+          $v = "1.0.22"
+          curl.exe -L --fail --retry 3 -o sodium.zip "https://github.com/jedisct1/libsodium/releases/download/$v-RELEASE/libsodium-$v-msvc.zip"
+          $hash = (Get-FileHash sodium.zip -Algorithm SHA256).Hash
+          if ($hash -ne "3e03a726fac4bc09cb61d8f29d658ef7a5eca0811de59082130414f7ca2e4279") { throw "libsodium checksum mismatch: $hash" }
+          Expand-Archive -LiteralPath sodium.zip -DestinationPath sodium-sdk -Force
+          $root = "$($PWD.Path.Replace('\','/'))/sodium-sdk/libsodium"
+          "SODIUM_INC=$root/include" >> $env:GITHUB_ENV
+          "SODIUM_LIB=$root/x64/Release/v143/static/libsodium.lib" >> $env:GITHUB_ENV
+
       - name: Download the WebView2 SDK (headers + static loader for NZNative)
         shell: pwsh
         run: |
@@ -83,7 +95,10 @@ jobs:
             -DCMAKE_CXX_COMPILER=cl `
             -DLLVM_DIR=C:/llvm/lib/cmake/llvm `
             -DNZ_NATIVE_REQUIRE_WEBVIEW=ON `
-            "-DFFMPEG_ROOT=$env:FFMPEG_ROOT"
+            "-DFFMPEG_ROOT=$env:FFMPEG_ROOT" `
+            -DNZ_REQUIRE_SODIUM=ON `
+            "-DSODIUM_INCLUDE_DIR=$env:SODIUM_INC" `
+            "-DSODIUM_LIBRARY=$env:SODIUM_LIB"
 
       - name: Build nzc.exe and tests
         run: cmake --build build
@@ -168,6 +183,9 @@ jobs:
             .\t.exe
             if ($LASTEXITCODE -ne $expected) { Write-Error "run failed: $($d.Name)"; exit 1 }
           }
+          .\bin\nzc.exe build "$env:GITHUB_WORKSPACE\tests\sodium" -o t.exe
+          if ($LASTEXITCODE -ne 0) { Write-Error "compile failed: sodium"; exit 1 }
+          if ((.\t.exe) -notcontains "sodium OK") { Write-Error "libsodium is not active"; exit 1 }
           Pop-Location
 
       - name: Upload nz-windows-x64
@@ -248,9 +266,19 @@ jobs:
           sudo apt-get install -y llvm-18-dev clang-18 cmake libzstd-dev zip \
             pkg-config libavformat-dev libavcodec-dev libswscale-dev libavutil-dev
 
+      - name: Build libsodium (static, position-independent)
+        run: |
+          v=1.0.22
+          curl -L --fail --retry 3 -o sodium.tar.gz "https://github.com/jedisct1/libsodium/releases/download/$v-RELEASE/libsodium-$v.tar.gz"
+          echo "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349  sodium.tar.gz" | sha256sum -c -
+          tar xzf sodium.tar.gz
+          (cd libsodium-$v && ./configure --with-pic --disable-shared --prefix="$RUNNER_TEMP/sodium" && make -j"$(nproc)" install)
+
       - name: Build nzc and tests
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DNZ_REQUIRE_SODIUM=ON \
+            -DSODIUM_INCLUDE_DIR="$RUNNER_TEMP/sodium/include" \
+            -DSODIUM_LIBRARY="$RUNNER_TEMP/sodium/lib/libsodium.a"
           cmake --build build -j"$(nproc)"
 
       - name: Run unit tests
@@ -278,6 +306,9 @@ jobs:
             "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
+          "$T/inst/bin/nzc" build "$GITHUB_WORKSPACE/tests/sodium" -o sodium.bin
+          ./sodium.bin | tee sodium.out
+          grep -q "sodium OK" sodium.out
           "$T/inst/uninstall.sh" "$T/inst"
 
       - name: Upload nz-linux-x64
@@ -310,7 +341,8 @@ jobs:
           # outages before the required formula installation even starts.
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          brew install llvm@18 ninja cmake
+          brew install llvm@18 ninja cmake libsodium
+          echo "SODIUM_PREFIX=$(brew --prefix libsodium)" >> "$GITHUB_ENV"
           LLVM_PREFIX="$(brew --prefix llvm@18)"
           echo "LLVM_DIR=${LLVM_PREFIX}/lib/cmake/llvm" >> "$GITHUB_ENV"
           echo "LLVM_PREFIX=${LLVM_PREFIX}" >> "$GITHUB_ENV"
@@ -319,7 +351,9 @@ jobs:
       - name: Build nzc and tests
         run: |
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release \
-            -DLLVM_DIR="${LLVM_DIR}" -DCMAKE_PREFIX_PATH="${LLVM_PREFIX}"
+            -DLLVM_DIR="${LLVM_DIR}" -DCMAKE_PREFIX_PATH="${LLVM_PREFIX}" \
+            -DNZ_REQUIRE_SODIUM=ON -DSODIUM_INCLUDE_DIR="${SODIUM_PREFIX}/include" \
+            -DSODIUM_LIBRARY="${SODIUM_PREFIX}/lib/libsodium.a"
           cmake --build build -j"$(sysctl -n hw.ncpu)"
 
       - name: Run unit tests
@@ -347,6 +381,9 @@ jobs:
             "$T/inst/bin/nzc" build "$d" -o "$n.bin"
             bash "$GITHUB_WORKSPACE/scripts/run-example.sh" "$d" "./$n.bin" > /dev/null
           done
+          "$T/inst/bin/nzc" build "$GITHUB_WORKSPACE/tests/sodium" -o sodium.bin
+          ./sodium.bin | tee sodium.out
+          grep -q "sodium OK" sodium.out
           "$T/inst/uninstall.sh" "$T/inst"
 
       - name: Upload nz-macos-${{ matrix.arch }}

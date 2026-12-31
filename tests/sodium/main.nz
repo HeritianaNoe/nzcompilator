@@ -1,0 +1,18 @@
+// Release check: the real libsodium backend must be linked (not a stub).
+import nz.system.security;
+import nz.system;
+
+if (!Security.available()) {
+    write("libsodium missing");
+    exit(1);
+}
+Security.init();
+string key = Random.bytesHex(32);
+string nonce = Random.bytesHex(24);
+string sealed = SecretBox.seal("salama", key, nonce);
+string hash = Password.hash("pw");
+if (SecretBox.open(sealed, key, nonce) != "salama" || !Password.verify(hash, "pw") || Password.verify(hash, "no")) {
+    write("crypto mismatch");
+    exit(1);
+}
+write("sodium OK");

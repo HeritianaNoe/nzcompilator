@@ -74,7 +74,7 @@ try {
   Copy-Item "$Build\nznative\nz_native.dll","$Build\nznative\nz_native.lib" "$stage\bin\"
   Copy-Item "$root\runtime\nz_nznative_loader.c" "$stage\runtime\"
   # media libraries + import libraries; FFmpeg DLLs when nz.video was built with FFMPEG_ROOT
-  foreach ($m in "nzaudio","nzsqlite","nzvideo") {
+  foreach ($m in "nzaudio","nzsqlite","nzvideo","nzsecurity","nzzip") {
     Copy-Item "$Build\$m.dll","$Build\$m.lib" "$stage\bin\"
   }
   if ($env:FFMPEG_ROOT) {

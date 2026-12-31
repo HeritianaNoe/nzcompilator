@@ -888,6 +888,8 @@ int main(int argc, char** argv) {
                 {"nzaudio", {"nz_audio_", "nz_sound_", "nz_image_"}},
                 {"nzsqlite", {"nz_sqlite_", "nz_db_", "nz_stmt_"}},
                 {"nzvideo", {"nz_video_"}},
+                {"nzsecurity", {"nz_sec_"}},
+                {"nzzip", {"nz_zip_"}},
             };
             for (const auto& m : media) {
                 bool used = false;

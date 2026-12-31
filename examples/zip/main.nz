@@ -1,26 +1,25 @@
 // Example: nz.io.zip (miniz)
 import nz.io.zip;
+import nz.system;
 
-void main() {
-    if (!Zip.available()) {
-        write("nzzip not linked");
-        return;
-    }
-
-    ZipWriter w = ZipWriter.create("demo_out.zip");
-    w.addFile("readme.txt", "Ity dia ohatra ZIP avy amin'ny NZ.\n");
-    w.addFile("data/hello.txt", "Salama!");
-    w.close();
-    write("created demo_out.zip");
-
-    ZipReader r = ZipReader.open("demo_out.zip");
-    string[] names = r.entryNames();
-    write("entries: " + names.length());
-    int i = 0;
-    while (i < names.length()) {
-        write("  - " + names[i] + " (" + r.sizeOf(names[i]) + " bytes)");
-        i = i + 1;
-    }
-    write("content of readme.txt: " + r.readString("readme.txt"));
-    r.close();
+if (!Zip.available()) {
+    write("nzzip not linked");
+    exit(0);
 }
+
+ZipWriter w = ZipWriter.create("demo_out.zip");
+w.addFile("readme.txt", "Ity dia ohatra ZIP avy amin'ny NZ.\n");
+w.addFile("data/hello.txt", "Salama!");
+w.close();
+write("created demo_out.zip");
+
+ZipReader r = ZipReader.open("demo_out.zip");
+string[] names = r.entryNames();
+write("entries: " + names.length());
+int i = 0;
+while (i < names.length()) {
+    write("  - " + names[i] + " (" + r.sizeOf(names[i]) + " bytes)");
+    i = i + 1;
+}
+write("content of readme.txt: " + r.readString("readme.txt"));
+r.close();

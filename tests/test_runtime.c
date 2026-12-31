@@ -157,6 +157,7 @@ static void test_refcount_underflow(void) {
     for (int mode = 0; mode < 2; ++mode) {
         pid_t pid = fork();
         if (pid == 0) {
+            if (!freopen("/dev/null", "w", stderr)) _exit(1);   /* the abort message is expected */
             NzObject o; memset(&o, 0, sizeof o);
             if (mode == 0) nz_release(&o); else nz_retain(&o);
             _exit(0);                                /* not reached */

@@ -65,7 +65,7 @@ cp "$BUILD/nzc" "$STAGE/bin/"
 cp "$BUILD/nznative/libnz_native.$SHARED" "$STAGE/bin/"
 cp "$ROOT/runtime/nz_nznative_loader.c" "$STAGE/runtime/"
 cp "$BUILD/libnz_libstd.$SHARED" "$STAGE/bin/"
-for L in nzaudio nzsqlite nzvideo; do cp "$BUILD/lib$L.$SHARED" "$STAGE/bin/"; done
+for L in nzaudio nzsqlite nzvideo nzsecurity nzzip; do cp "$BUILD/lib$L.$SHARED" "$STAGE/bin/"; done
 cp "$ROOT/runtime/nz_runtime.c" "$ROOT/runtime/nz_runtime.h" "$STAGE/runtime/"
 cp "$ROOT/runtime/nz_runtime.h" "$STAGE/include/"
 cp -R "$ROOT/lib/." "$STAGE/lib/"
