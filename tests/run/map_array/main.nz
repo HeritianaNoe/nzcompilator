@@ -1,0 +1,33 @@
+// map() on arrays and lists: new collection, the source is unchanged, the element type may change.
+import nz.collections;
+
+class Olona {
+    public string anarana;
+    Olona(string a) { anarana = a; }
+}
+
+int[] isa = [1, 2, 3, 4, 5];
+int[] avoRoa = isa.map(n => n * 2);
+write(avoRoa);
+write(isa);
+
+string[] anarana = ["soa", "koto", "fara"];
+string[] soraBaventy = anarana.map(a => a.toUpperCase());
+write(soraBaventy);
+write(anarana);
+
+// other element types, captured variables and chaining
+int k = 10;
+write(isa.map(n => n + k).filter(n => n > 12).map(n => "#{n}"));
+write(isa.map(n => n / 2.0));
+write(isa.map(n => n % 2 == 0));
+Olona[] olona = anarana.map(a => Olona(a));
+write(olona.map(o => o.anarana));
+int[] foana = [];
+write(foana.map(n => n * 2).length());
+write(isa.map(n => [n, n]).length());
+
+List<string> lisitra = isa.toList().map(n => "n{n}");
+write("{lisitra.size()} {lisitra.get(4)}");
+List<int> halava = anarana.toList().map(a => a.length());
+write("{halava.size()} {halava.get(1)}");

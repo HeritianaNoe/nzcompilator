@@ -184,6 +184,8 @@ private:
     llvm::Value* toWide(llvm::Value* v);
     llvm::Value* arrayPush(llvm::Value* arr, llvm::Value* v, const Type& elem);
     llvm::Value* genArrayFilter(llvm::Value* arr, LambdaExpr* fn, const Type& elem);
+    llvm::Value* genArrayMap(llvm::Value* arr, LambdaExpr* fn, const Type& elem);
+    Type mappedType(LambdaExpr* fn, const Type& elem);   // element type of arr.map(fn)
 
     // Threads / locks
     llvm::Value* genThread(ConstructExpr* n);

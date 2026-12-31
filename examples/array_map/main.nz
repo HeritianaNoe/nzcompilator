@@ -1,0 +1,11 @@
+// map(): a new array or list, the source stays as it was
+int[] isa = [1, 2, 3, 4, 5];
+int[] avoRoa = isa.map(n => n * 2);
+
+write(avoRoa); // [2, 4, 6, 8, 10]
+write(isa);    // [1, 2, 3, 4, 5]
+
+string[] anarana = ["soa", "koto", "fara"];
+string[] soraBaventy = anarana.map(a => a.toUpperCase());
+
+write(soraBaventy); // [SOA, KOTO, FARA]

@@ -115,6 +115,7 @@ private:
     void analyzeStmt(Stmt* stmt);
     void analyzeExpr(Expr* expr);
     void checkFilterLambda(LambdaExpr* fn, const Type& elem);                      // type-checks and may annotate later
+    Type checkMapLambda(LambdaExpr* fn, const Type& elem);                         // returns the mapped element type
 
     // Specific checks
     void checkOverride(FunctionDecl* method, ClassDecl* cls);

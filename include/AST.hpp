@@ -147,11 +147,12 @@ struct ConstructExpr : Expr {
         : Expr(ExprKind::Construct, std::move(loc)), typeName(std::move(name)), args(std::move(a)) {}
 };
 
-// `n => expression`, only as the argument of filter(): it is expanded in place, so it
+// `n => expression`, only as the argument of filter() or map(): it is expanded in place, so it
 // can read the local variables around it.
 struct LambdaExpr : Expr {
     std::string param;
     ExprPtr body;
+    Type resultType;   // type of body, set by the semantic pass (map() needs it)
     LambdaExpr(Token loc, std::string p, ExprPtr b)
         : Expr(ExprKind::Lambda, std::move(loc)), param(std::move(p)), body(std::move(b)) {}
 };
