@@ -117,7 +117,7 @@ try {
     $importLibrary = "$stage\libs\$cfg\shared\libnz_runtime.dll.a"
     $sharedArgs = @("--target=$target", "-shared") + $flags + @(
       "-I$root\runtime", "$root\runtime\nz_runtime.c",
-      "-o", $sharedLibrary, "-Wl,--out-implib,$importLibrary", "-lws2_32"
+      "-o", $sharedLibrary, "-Wl,--out-implib,$importLibrary", "-lws2_32", "-lwinhttp"
     )
     Invoke-NativeTool -FilePath $clang -Arguments $sharedArgs -Label "shared runtime ($cfg)"
   }
@@ -125,7 +125,7 @@ try {
   # nz_libstd.dll: the runtime + collector that NZ programs link to (lives next to nzc.exe)
   $stdArgs = @("--target=$target", "-shared", "-O2", "-w") + $gcFlags + @(
     "-I$root\runtime", "$root\runtime\nz_runtime.c", "$root\third_party\bdwgc\extra\gc.c",
-    "-o", "$stage\bin\nz_libstd.dll", "-Wl,--export-all-symbols", "-Wl,--out-implib,$stage\bin\libnz_libstd.dll.a", "-lws2_32"
+    "-o", "$stage\bin\nz_libstd.dll", "-Wl,--export-all-symbols", "-Wl,--out-implib,$stage\bin\libnz_libstd.dll.a", "-lws2_32", "-lwinhttp"
   )
   Invoke-NativeTool -FilePath $clang -Arguments $stdArgs -Label "nz_libstd.dll"
 
@@ -135,7 +135,7 @@ try {
   $testArgs = @(
     "--target=$target", "-O1", "-UNDEBUG", "-I$root\runtime",
     "$stage\tests\test_runtime.c", "$root\runtime\nz_runtime.c",
-    "-lws2_32",
+    "-lws2_32", "-lwinhttp",
     "-o", $t
   )
   Invoke-NativeTool -FilePath $clang -Arguments $testArgs -Label "test_runtime build"

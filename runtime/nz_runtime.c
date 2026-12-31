@@ -13,6 +13,9 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
+#ifdef _MSC_VER
+#  pragma comment(lib, "winhttp.lib")   /* every build of this file links it (nz.net HTTPS) */
+#endif
 #include <wchar.h>
 #include <direct.h>
 #include <io.h>
