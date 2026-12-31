@@ -33,6 +33,13 @@ void        nz_thread_wait(void* t);
 bool        nz_thread_is_alive(void* t);
 void        nz_thread_sleep(int32_t ms);
 void        nz_threads_wait_all(void);
+/* Fixed-size pool; submit accepts an owned nz_object_new argument block. */
+void*       nz_thread_pool_new(int32_t workers);
+void        nz_thread_pool_submit(void* pool, void (*entry)(void*), void* args);
+/* wait waits for idle; shutdown drains queued work and rejects new submissions. */
+void        nz_thread_pool_wait(void* pool);
+void        nz_thread_pool_shutdown(void* pool);
+int32_t     nz_thread_pool_size(void* pool);
 int32_t     nz_thread_get_state(void* p);
 const char* nz_thread_state_name(int32_t state);
 

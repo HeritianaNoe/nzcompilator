@@ -1,0 +1,17 @@
+import nz.system;
+
+int total = 0;
+Lock guard = Lock();
+
+void add(int value) {
+    guard.lock();
+    total += value;
+    guard.unlock();
+}
+
+ThreadPool pool = ThreadPool(4);
+for (int i = 0; i < 100; i++) pool.submit(add, 1);
+pool.wait();
+write("total: {total}");
+write("workers: {pool.size()}");
+pool.shutdown();

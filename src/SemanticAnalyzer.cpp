@@ -556,9 +556,9 @@ bool SemanticAnalyzer::analyze(CompilationUnit& unit) {
     collectTypes(unit);
 
     // Built-in classes (unless the program declares its own)
-    // (nz.system: Thread, Lock and Future<T>; without the import they are simply unknown types)
+    // (nz.system: Thread, Lock, Future<T> and ThreadPool; without the import they are unknown)
     if (systemImported_)
-      for (const char* n : {"Thread", "Lock", "Future"})
+      for (const char* n : {"Thread", "Lock", "Future", "ThreadPool"})
         if (!symbols_.resolveType(n))
             symbols_.registerType(n, Symbol(SymbolKind::Class, n, Type(TypeKind::Class, n), Token{}));
 

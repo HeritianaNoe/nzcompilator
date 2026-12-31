@@ -10,6 +10,10 @@ package nz.system;
 //             Future<int> f = Future<int>(compute, 5);   // T = int, double, bool, string, ...
 //             int r = f.get();      // waits for the end and returns the result
 //             bool d = f.isDone();  // true when the function has finished
+//   ThreadPool: ThreadPool pool = ThreadPool(4);  // fixed worker count
+//               pool.submit(job, 5); pool.wait(); pool.shutdown();
+//               Tasks must be top-level void functions. wait() waits for the queue
+//               to become idle; shutdown() drains queued tasks and rejects new work.
 //
 // These types take a function as argument, so nzc implements them natively (they have no
 // .nz source here); without `import nz.system;` they are unknown types.

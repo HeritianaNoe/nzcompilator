@@ -1288,6 +1288,16 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                     return codegenError(mem->location, "unknown method " + bt.name + "." + method + "()");
                 return rt(fn, {genExpr(mem->object.get())});
             }
+            if (bt.kind == TypeKind::Class && isBuiltinClass(bt.name, "ThreadPool")) {
+                if (method == "submit") return genThreadPoolSubmit(mem, c);
+                if (!c->args.empty())
+                    return codegenError(mem->location, "ThreadPool." + method + "() takes no arguments");
+                if (method == "wait") return rt("nz_thread_pool_wait", {genExpr(mem->object.get())});
+                if (method == "shutdown") return rt("nz_thread_pool_shutdown", {genExpr(mem->object.get())});
+                if (method == "size") return rt("nz_thread_pool_size", {genExpr(mem->object.get())});
+                return codegenError(mem->location, "unknown ThreadPool method '" + method +
+                                    "' (available: submit, wait, shutdown, size)");
+            }
         }
 
         if (mem->object->kind == ExprKind::Ident) {
@@ -1784,6 +1794,11 @@ llvm::Value* Codegen::genConstruct(ConstructExpr* n) {
         }
     }
     if (!ci && n->typeName == "Thread") return genThread(n);
+    if (!ci && n->typeName == "ThreadPool") {
+        if (n->args.size() != 1)
+            return codegenError(n->location, "ThreadPool(workers) expects exactly one worker count");
+        return rt("nz_thread_pool_new", {coerceValue(genExpr(n->args[0].get()), intTy())});
+    }
     if (!ci && n->typeName == "Lock") return rt("nz_lock_new", {});
     if (!ci && n->typeName == "Future") return genFuture(n);
     if (!ci) {
@@ -1891,6 +1906,54 @@ llvm::Value* Codegen::genThread(ConstructExpr* n) {
         builder_->CreateStore(coerceValue(v, tys[i]), builder_->CreateStructGEP(envTy, env, i));
     }
     return rt("nz_thread_new", {tramp, env});
+}
+
+llvm::Value* Codegen::genThreadPoolSubmit(MemberExpr* receiver, CallExpr* call) {
+    if (call->args.empty() || call->args[0]->kind != ExprKind::Ident)
+        return codegenError(call->location, "ThreadPool.submit(function, args...) expects a top-level function name first");
+    const std::string& name = static_cast<IdentExpr*>(call->args[0].get())->name;
+    auto it = freeFns_.find(name);
+    if (it == freeFns_.end() || it->second.size() != 1 || name == "main")
+        return codegenError(call->args[0]->location,
+                            "ThreadPool.submit requires one unambiguous top-level function (overloads are not supported)");
+
+    FunctionDecl* decl = it->second[0];
+    if (decl->returnType.kind != TypeKind::Void)
+        return codegenError(call->args[0]->location, "ThreadPool.submit task must return void");
+    llvm::Function* target = functions_[decl->name];
+    const size_t given = call->args.size() - 1;
+    size_t required = 0;
+    for (const Param& param : decl->params) if (!param.defaultValue) ++required;
+    if (given < required || given > decl->params.size())
+        return codegenError(call->location, "wrong number of arguments for ThreadPool task '" + name + "'");
+
+    std::vector<llvm::Type*> types;
+    for (llvm::Argument& arg : target->args()) types.push_back(arg.getType());
+    auto* envType = llvm::StructType::get(*context_, types);
+
+    llvm::Function*& trampoline = trampolines_[decl->name];
+    if (!trampoline) {
+        auto saved = builder_->saveIP();
+        trampoline = llvm::Function::Create(llvm::FunctionType::get(voidTy(), {ptrTy()}, false),
+                                             llvm::Function::InternalLinkage, "__nz_pool_" + decl->name, *module_);
+        builder_->SetInsertPoint(llvm::BasicBlock::Create(*context_, "entry", trampoline));
+        std::vector<llvm::Value*> args;
+        for (unsigned i = 0; i < types.size(); ++i)
+            args.push_back(builder_->CreateLoad(types[i], builder_->CreateStructGEP(envType, trampoline->getArg(0), i)));
+        builder_->CreateCall(target, args);
+        builder_->CreateRetVoid();
+        builder_->restoreIP(saved);
+    }
+
+    llvm::Value* env = builder_->CreateCall(
+        mallocFn_, {llvm::ConstantExpr::getSizeOf(envType)}, "pool.task.args");
+    for (unsigned i = 0; i < types.size(); ++i) {
+        llvm::Value* value = i < given ? genExpr(call->args[i + 1].get())
+                                      : genExpr(decl->params[i].defaultValue.get());
+        if (!value) return nullptr;
+        builder_->CreateStore(coerceValue(value, types[i]), builder_->CreateStructGEP(envType, env, i));
+    }
+    return rt("nz_thread_pool_submit", {genExpr(receiver->object.get()), trampoline, env});
 }
 
 llvm::Value* Codegen::toFutureSlot(llvm::Value* v) {

@@ -30,6 +30,12 @@ regex support are separate packages: `nz.system.datetime` and `nz.system.regex`.
 On Windows, a console window is created only when `write()` or `readLine()` needs
 one; redirected standard streams continue to be used.
 
+`nz.system` also provides `ThreadPool` with a fixed number of workers. Submit
+top-level `void` functions, call `wait()` to wait until the queue is idle, and
+call `shutdown()` to drain queued work and release the workers. Unhandled task
+exceptions are reported by `wait()`/`shutdown()`; pools are also drained before
+the program exits.
+
 ```nz
 import nz.system;
 import nz.system.datetime;
@@ -41,6 +47,24 @@ write("Date: {Date.now()}");
 Regex digits = Regex("\\d+");
 bool matched = digits.matches("123");
 write("Digits match: {matched}");
+```
+
+```nz
+import nz.system;
+
+int total = 0;
+Lock guard = Lock();
+void add(int value) {
+    guard.lock();
+    total += value;
+    guard.unlock();
+}
+
+ThreadPool pool = ThreadPool(4);
+for (int i = 0; i < 100; i++) pool.submit(add, 1);
+pool.wait();
+write("total: {total}"); // 100
+pool.shutdown();
 ```
 ---
 

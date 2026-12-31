@@ -189,6 +189,7 @@ private:
 
     // Threads / locks
     llvm::Value* genThread(ConstructExpr* n);
+    llvm::Value* genThreadPoolSubmit(MemberExpr* receiver, CallExpr* call);
     llvm::Value* genFuture(ConstructExpr* n);          // Future<T>(function, args...)
     llvm::Value* toFutureSlot(llvm::Value* v);         // any value -> i64
     llvm::Value* fromFutureSlot(llvm::Value* slot, llvm::Type* ty);

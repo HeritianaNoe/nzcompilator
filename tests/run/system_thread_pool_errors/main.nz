@@ -1,0 +1,23 @@
+import nz.system;
+
+int completed = 0;
+
+void fail(int value) {
+    throw "pool task failed";
+}
+
+void mark(int value) {
+    completed = value;
+}
+
+ThreadPool pool = ThreadPool(1);
+pool.submit(fail, 1);
+try {
+    pool.wait();
+} catch (string error) {
+    write("caught pool task error");
+}
+pool.submit(mark, 7);
+pool.wait();
+write("completed: {completed}");
+pool.shutdown();

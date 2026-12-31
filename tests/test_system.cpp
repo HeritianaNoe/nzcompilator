@@ -37,7 +37,7 @@ static void expectError(const char* name, const std::string& src, const std::str
 }
 
 int main() {
-    std::cout << "=== nz.system: Thread / Lock / Future ===\n";
+    std::cout << "=== nz.system: Thread / Lock / Future / ThreadPool ===\n";
     const std::string fut = "int sq(int n) { return n * n; }\nvoid job(int n) { }\n";
 
     expectOk("Future<int> with get()", fut + "Future<int> f = Future<int>(sq, 5); int r = f.get(); bool d = f.isDone();");
@@ -50,6 +50,14 @@ int main() {
     expectError("Future argument count", fut + "Future<int> f = Future<int>(sq);", "Missing argument 1");
     expectError("Future needs a function name", "Future<int> f = Future<int>(5);", "top-level function");
     expectError("get() has the type argument as type", fut + "Future<int> f = Future<int>(sq, 2); string s = f.get();", "string");
+    expectOk("ThreadPool submit and lifecycle", fut + "ThreadPool p = ThreadPool(2); p.submit(job, 1); int n = p.size(); p.wait(); p.shutdown();");
+    expectError("ThreadPool needs the import", fut + "ThreadPool p = ThreadPool(2);", "import nz.system", false);
+    expectError("ThreadPool task must return void",
+                fut + "ThreadPool p = ThreadPool(2); p.submit(sq, 1);", "task must return void");
+    expectError("ThreadPool task argument count",
+                fut + "ThreadPool p = ThreadPool(2); p.submit(job);", "wrong number of arguments for ThreadPool task");
+    expectError("ThreadPool submit requires a function name",
+                fut + "ThreadPool p = ThreadPool(2); p.submit(5);", "top-level function name first");
 
     std::cout << (g_failures == 0 ? "\n✅ nz.system tests passed.\n" : "\n❌ nz.system tests FAILED.\n");
     return g_failures == 0 ? 0 : 1;

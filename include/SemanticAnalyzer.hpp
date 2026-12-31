@@ -69,8 +69,10 @@ private:
     FunctionDecl* currentFunction_ = nullptr;
     bool inStaticContext_ = false;
     bool inConstructor_ = false;
-    bool systemImported_ = true;        // `import nz.system;` seen (Thread / Lock / Future)
-    static bool isSystemType(const std::string& n) { return n == "Thread" || n == "Lock" || n == "Future"; }
+    bool systemImported_ = true;        // `import nz.system;` seen (Thread / Lock / Future / ThreadPool)
+    static bool isSystemType(const std::string& n) {
+        return n == "Thread" || n == "Lock" || n == "Future" || n == "ThreadPool";
+    }
     std::string systemHint(const std::string& n) const {
         if (n == "List" || n == "Map" || n == "Set" || n == "Queue" || n == "Stack")
             return " (" + n + " is part of the package nz.collections: add 'import nz.collections;' at the top of the file)";

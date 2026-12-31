@@ -1,0 +1,58 @@
+{\rtf1\ansi\deff0
+{\fonttbl{\f0 Calibri;}}
+\viewkind4\uc1\pard\f0\fs24
+\qc\b NZ Programming Language - Technical Audit\b0\par
+\qc Library compatibility, memory, errors, server and threading\par
+\pard\sa200\par
+\b Scope and method\b0\par
+This is a source-level audit of the NZ compiler/runtime and standard library, including the nz.system ThreadPool implementation. It is not a penetration test or a platform certification. The available environment did not contain cmake, clang, gcc or nzc, so native builds and end-to-end execution could not be completed. Findings below should be rechecked on Windows and POSIX CI.\par
+\par
+\b Executive summary\b0\par
+The codebase has explicit cross-platform branches for Windows and POSIX, structured language exceptions, and a Boehm-GC build mode. The largest operational risks found are that the HTTP server is sequential, HTTP handler failures can bypass socket cleanup, Windows socket initialization is neither checked nor synchronized, and the unbounded ThreadPool queue has no producer backpressure. Native Thread and Lock values also lack a public deterministic disposal lifecycle. ThreadPool shutdown now drains submitted work at explicit shutdown and before program exit; task exceptions are captured and surfaced through wait/shutdown.\par
+\par
+\b 1. Library compatibility\b0\par
+\b Positive observations\b0\par
+- The runtime uses Windows APIs on Windows and pthread/POSIX APIs elsewhere for threads and sockets.\par
+- nz.system exposes platform properties while keeping datetime and regex in separately importable source files.\par
+- CMake links the platform thread library and Windows networking libraries in the corresponding build branches.\par
+\b Findings and recommendations\b0\par
+- Medium: Platform version strings are OS-specific and should not be parsed as a portable version format. Prefer the isWindows/isLinux/isMacOS flags for platform selection, and document operatingSystemVersion as informational.\par
+- Medium: Windows WSAStartup failure is ignored and the one-time initialization flag is an unsynchronized global in runtime/nz_runtime.c (nz_http_ensure_wsa). Check the return value and make initialization thread-safe before using networking from multiple threads.\par
+- Verification required: test clean builds on supported Windows, Linux and macOS toolchains, including the standard-library package resolution for nz.system.datetime and nz.system.regex. The present environment could not run these builds.\par
+\par
+\b 2. Memory and resource management\b0\par
+\b Positive observations\b0\par
+- NZ_GC routes runtime allocations through Boehm GC; the non-GC allocator is used for tests/sanitizer configurations.\par
+- ThreadPool shutdown frees queued task records, argument blocks, worker records, worker storage and POSIX synchronization primitives after workers finish.\par
+- Regex exposes an explicit native free function, and array resize/allocation paths check allocation failures.\par
+\b Findings and recommendations\b0\par
+- Medium: Thread and Future are detached native threads, but their public API has no dispose/join-and-release operation. The runtime's internal nz_thread_dispose is currently used for pool workers, not ordinary Thread/Future instances. On POSIX this leaves pthread mutex/condition resources without deterministic cleanup; add a safe lifecycle API or dispose after the final wait/get.\par
+- Medium: Lock similarly has no disposal method. Add deterministic release if programs create many locks during long-running workloads.\par
+- Low: NZ_GC mode uses GC_FREE for several explicit releases. Confirm behavior against the pinned Boehm GC version and retain sanitizer tests with leak detection configured for the project's allocator model.\par
+- Medium: ThreadPool uses an intentionally unbounded submission queue. Sustained producer-over-consumer workloads can grow native queue memory without limit. Consider queue capacity and a blocking/reject policy if this API is used for externally driven workloads.\par
+\par
+\b 3. Error management\b0\par
+\b Positive observations\b0\par
+- Runtime exceptions carry kind/message data through per-thread try frames; Future.get rethrows a worker failure rather than returning a fabricated value.\par
+- ThreadPool catches errors per task so a failed task does not terminate the worker. wait and shutdown surface errors, and uncaught pool errors are reported at program exit.\par
+- Thread start failure resets its started state and reports failure instead of leaving a false running state.\par
+\b Findings and recommendations\b0\par
+- Medium: HttpServer.serveOnce in lib/nz/net.nz closes the accepted socket only after the handler returns. If the handler throws, nzHttpClose is skipped. Use a guaranteed cleanup/finally path so every accepted socket is closed on success and failure.\par
+- Medium: HttpServer.listen and serveOnce expose limited error detail (boolean failure), making bind, accept and transport failures difficult to diagnose. Preserve the OS error or expose an error message/status without silently treating different failures alike.\par
+- Low: Pool task failures are reported as one retained exception plus a count. This avoids unbounded error storage, but later task failures are not individually available to callers. Document this first-error policy or expose a bounded aggregate if callers need all diagnostics.\par
+\par
+\b 4. Server and threading\b0\par
+\b Findings\b0\par
+- High operational limitation: HttpServer.serveForever calls serveOnce serially. A slow or blocked handler prevents the server from accepting another connection. Add a worker-per-connection or bounded-pool mode only with explicit connection limits and shutdown semantics.\par
+- Medium: Pool queue growth is unbounded, and there is no cancellation API for already queued/running tasks. Define overload and cancellation policies before using it as a general server executor.\par
+- Medium: nz_threads_wait_all waits for detached threads at process exit. This preserves task completion but can prevent exit indefinitely if user-created work never returns. Document this behavior and consider a timed shutdown option separately.\par
+- Positive change: ThreadPool uses a fixed worker count, synchronized queue, graceful drain, task-local error handling, explicit shutdown and process-exit draining. wait waits for idle at its observation point; producers may submit more work afterward.\par
+\par
+\b 5. Changes and validation status\b0\par
+The current change adds ThreadPool as an nz.system native type, with submit(top-level void function, arguments...), wait(), shutdown() and size(). It adds semantic tests, runtime end-to-end examples for task completion and error recovery, and API documentation. The test sources were added but not executed because the required compiler/build tools were unavailable. Run the system unit test and runtime_behaviour_e2e on Windows and POSIX CI before release.\par
+\par
+\b Files reviewed\b0\par
+runtime/nz_runtime.c; runtime/nz_runtime.h; src/SemanticAnalyzer.cpp; src/SemanticExpr.cpp; src/Codegen.cpp; src/CodegenExpr.cpp; lib/nz/system.nz; lib/nz/net.nz; CMakeLists.txt.\par
+\par
+\i Format note: this is an RTF document with a .doc extension, readable by Microsoft Word and compatible word processors. It is not the legacy binary .doc container format.\i0\par
+}

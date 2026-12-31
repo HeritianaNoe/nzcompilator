@@ -403,6 +403,43 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
             if (c->callee->kind == ExprKind::Member) {
                 auto* cm = static_cast<MemberExpr*>(c->callee.get());
                 Type at = typeOf(cm->object.get());
+                if (at.kind == TypeKind::Class && at.name == "ThreadPool" &&
+                    cm->member == "submit" && symbols_.resolveType("ThreadPool")) {
+                    if (c->args.empty() || c->args[0]->kind != ExprKind::Ident) {
+                        error(c->location, "ThreadPool.submit(function, args...) expects a top-level function name first");
+                    } else {
+                        const std::string& taskName = static_cast<IdentExpr*>(c->args[0].get())->name;
+                        std::vector<Symbol*> tasks;
+                        symbols_.resolveAll(taskName, tasks);
+                        tasks.erase(std::remove_if(tasks.begin(), tasks.end(),
+                            [](Symbol* s) { return !s || s->kind != SymbolKind::Function; }), tasks.end());
+                        if (tasks.size() != 1 || !tasks[0]->declNode ||
+                            tasks[0]->declNode->kind != DeclKind::Function) {
+                            error(c->args[0]->location,
+                                  "ThreadPool.submit requires one unambiguous top-level function (overloads are not supported)");
+                        } else {
+                            auto* task = static_cast<FunctionDecl*>(tasks[0]->declNode);
+                            if (task->returnType.kind != TypeKind::Void)
+                                error(c->args[0]->location, "ThreadPool.submit task must return void");
+                            const size_t given = c->args.size() - 1;
+                            size_t required = 0;
+                            for (const Param& param : task->params) if (!param.defaultValue) ++required;
+                            if (given < required || given > task->params.size()) {
+                                error(c->location, "wrong number of arguments for ThreadPool task '" + taskName + "'");
+                            } else {
+                                for (size_t i = 0; i < given; ++i) {
+                                    Type actual = typeOf(c->args[i + 1].get());
+                                    const Type& expected = task->params[i].type;
+                                    if (!isAssignable(expected, actual))
+                                        error(c->args[i + 1]->location,
+                                              "ThreadPool task argument " + std::to_string(i + 1) + " has type " +
+                                              typeToString(actual) + " but expects " + typeToString(expected) +
+                                              mismatchHint(expected, actual));
+                                }
+                            }
+                        }
+                    }
+                }
                 // Int.xxx / Double.xxx statics do not exist (they used to compile and yield null)
                 if (cm->object->kind == ExprKind::Ident) {
                     const std::string& t = static_cast<IdentExpr*>(cm->object.get())->name;
@@ -971,6 +1008,13 @@ Type SemanticAnalyzer::typeOf(const Expr* expr) {
                     if (fs && !fs->declNode) {
                         if (m->member == "get") return ot.typeArgs[0];
                         if (m->member == "isDone") return makeBuiltin(TypeKind::Bool);
+                        return makeBuiltin(TypeKind::Void);
+                    }
+                }
+                if (ot.name == "ThreadPool" && ot.kind == TypeKind::Class) {
+                    Symbol* pool = symbols_.resolveType("ThreadPool");
+                    if (pool && !pool->declNode) {
+                        if (m->member == "size") return makeBuiltin(TypeKind::Int);
                         return makeBuiltin(TypeKind::Void);
                     }
                 }

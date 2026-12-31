@@ -1,0 +1,2 @@
+caught pool task error
+completed: 7

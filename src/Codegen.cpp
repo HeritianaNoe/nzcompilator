@@ -138,6 +138,11 @@ void Codegen::declareRuntimeHelpers() {
         declare("nz_thread_wait", fty(voidT, {p}));
         declare("nz_thread_is_alive", fty(boolTy(), {p}))->addRetAttr(llvm::Attribute::ZExt);
         declare("nz_thread_sleep", fty(voidT, {i32}));
+        declare("nz_thread_pool_new", fty(p, {i32}));
+        declare("nz_thread_pool_submit", fty(voidT, {p, p, p}));
+        declare("nz_thread_pool_wait", fty(voidT, {p}));
+        declare("nz_thread_pool_shutdown", fty(voidT, {p}));
+        declare("nz_thread_pool_size", fty(i32, {p}));
         declare("nz_main_finish", fty(voidT, {}));
         declare("nz_future_new", fty(p, {}));
         declare("nz_future_run", fty(voidT, {p, p, p}));

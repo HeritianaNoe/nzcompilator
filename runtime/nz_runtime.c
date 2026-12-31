@@ -148,6 +148,19 @@ void* nz_alloc(size_t size) {
     return p;
 }
 
+static int nz_pool_api_enter(NzThreadPool* pool) {
+    int32_t state = nz_atomic_load32(&pool->apiState);
+    for (;;) {
+        if (state < 0 || state == INT32_MAX) return 0;
+        if (nz_atomic_cas32(&pool->apiState, state, state + 1)) return 1;
+        state = nz_atomic_load32(&pool->apiState);
+    }
+}
+
+static void nz_pool_api_leave(NzThreadPool* pool) {
+    nz_atomic_add32(&pool->apiState, -1);
+}
+
 void nz_free(void* p, size_t size) {
     if (!p) return;
     free(p);
@@ -1519,9 +1532,9 @@ static void* nz_thread_main(void* p) {
 }
 #endif
 
-void* nz_thread_new(void (*entry)(void*), void* args) {
+static NzThread* nz_thread_allocate(void (*entry)(void*), void* args) {
     NzThread* t = (NzThread*)calloc(1, sizeof(NzThread));
-    if (!t) nz_throw("ThreadException: out of memory");
+    if (!t) return NULL;
     t->entry = entry;
     t->args = args;
 #ifdef _WIN32
@@ -1534,15 +1547,24 @@ void* nz_thread_new(void (*entry)(void*), void* args) {
     return t;
 }
 
-void nz_thread_start(void* p) {
-    NzThread* t = (NzThread*)p;
-    nz_check_object(t);
+void* nz_thread_new(void (*entry)(void*), void* args) {
+    NzThread* t = nz_thread_allocate(entry, args);
+    if (!t) nz_throw("ThreadException: out of memory");
+    return t;
+}
+
+static int nz_thread_start_internal(NzThread* t) {
     /* atomic: two threads calling start() at once must not both create a thread */
-    if (!nz_atomic_cas32((volatile int32_t*)&t->started, 0, 1)) nz_throw("ThreadException: thread already started");
+    if (!nz_atomic_cas32((volatile int32_t*)&t->started, 0, 1))
+        return -1;
 #ifdef _WIN32
     InterlockedIncrement(&nz_running);
     HANDLE h = CreateThread(NULL, 0, nz_thread_main, t, 0, NULL);
-    if (!h) { InterlockedDecrement(&nz_running); nz_throw("ThreadException: cannot start thread"); }
+    if (!h) {
+        InterlockedDecrement(&nz_running);
+        nz_atomic_cas32((volatile int32_t*)&t->started, 1, 0);
+        return 0;
+    }
     CloseHandle(h);   /* detached: completion is signalled through t->finished */
 #else
     pthread_mutex_lock(&nz_running_mutex);
@@ -1553,10 +1575,29 @@ void nz_thread_start(void* p) {
         pthread_mutex_lock(&nz_running_mutex);
         --nz_running;
         pthread_mutex_unlock(&nz_running_mutex);
-        nz_throw("ThreadException: cannot start thread");
+        nz_atomic_cas32((volatile int32_t*)&t->started, 1, 0);
+        return 0;
     }
     pthread_detach(id);
 #endif
+    return 1;
+}
+
+void nz_thread_start(void* p) {
+    NzThread* t = (NzThread*)p;
+    nz_check_object(t);
+    int status = nz_thread_start_internal(t);
+    if (status < 0) nz_throw("ThreadException: thread already started");
+    if (status == 0) nz_throw("ThreadException: cannot start thread");
+}
+
+static void nz_thread_dispose(NzThread* t) {
+    if (!t) return;
+#ifndef _WIN32
+    pthread_cond_destroy(&t->done);
+    pthread_mutex_destroy(&t->mutex);
+#endif
+    free(t);
 }
 
 void nz_thread_wait(void* p) {
@@ -1601,8 +1642,11 @@ void nz_threads_wait_all(void) {
 #endif
 }
 
+static void nz_thread_pool_shutdown_all(void);
+
 /* End of main(): wait for the threads, then report failure if one of them died unnoticed. */
 void nz_main_finish(void) {
+    nz_thread_pool_shutdown_all();
     nz_threads_wait_all();
     if (nz_atomic_load32(&nz_unhandled) > 0) exit(1);
 }
@@ -1740,6 +1784,428 @@ void nz_lock_unlock(void* p) {
 #else
     if (pthread_mutex_unlock(&l->mutex) != 0) nz_throw("LockException: lock not held by this thread");
 #endif
+}
+
+typedef struct NzThreadPoolTask {
+    void (*entry)(void*);
+    void* args;
+    struct NzThreadPoolTask* next;
+} NzThreadPoolTask;
+
+typedef struct NzThreadPool {
+    int32_t workerCount;
+    int32_t active;
+    int32_t stopping;
+    int32_t shutdownStarted;
+    int32_t shutdownComplete;
+    volatile int32_t apiState;
+    int32_t errorCount;
+    volatile int32_t errorClaimed;
+    char* errorKind;
+    char* errorMessage;
+    NzThread** workers;
+    NzThreadPoolTask* head;
+    NzThreadPoolTask* tail;
+    struct NzThreadPool* next;
+#ifdef _WIN32
+    SRWLOCK mutex;
+    CONDITION_VARIABLE workAvailable;
+    CONDITION_VARIABLE idle;
+#else
+    pthread_mutex_t mutex;
+    pthread_cond_t workAvailable;
+    pthread_cond_t idle;
+#endif
+} NzThreadPool;
+
+#ifdef _WIN32
+static SRWLOCK nz_pool_registry_mutex = SRWLOCK_INIT;
+#else
+static pthread_mutex_t nz_pool_registry_mutex = PTHREAD_MUTEX_INITIALIZER;
+#endif
+static NzThreadPool* nz_pool_registry = NULL;
+static int32_t nz_pool_registry_closing = 0;
+static NZ_TLS NzThreadPool* nz_current_pool = NULL;
+
+static void nz_pool_registry_lock(void) {
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&nz_pool_registry_mutex);
+#else
+    pthread_mutex_lock(&nz_pool_registry_mutex);
+#endif
+}
+
+static void nz_pool_registry_unlock(void) {
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&nz_pool_registry_mutex);
+#else
+    pthread_mutex_unlock(&nz_pool_registry_mutex);
+#endif
+}
+
+static void nz_pool_lock(NzThreadPool* pool) {
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&pool->mutex);
+#else
+    pthread_mutex_lock(&pool->mutex);
+#endif
+}
+
+static void nz_pool_unlock(NzThreadPool* pool) {
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&pool->mutex);
+#else
+    pthread_mutex_unlock(&pool->mutex);
+#endif
+}
+
+static void nz_pool_signal_work(NzThreadPool* pool) {
+#ifdef _WIN32
+    WakeConditionVariable(&pool->workAvailable);
+#else
+    pthread_cond_signal(&pool->workAvailable);
+#endif
+}
+
+static void nz_pool_broadcast_work(NzThreadPool* pool) {
+#ifdef _WIN32
+    WakeAllConditionVariable(&pool->workAvailable);
+#else
+    pthread_cond_broadcast(&pool->workAvailable);
+#endif
+}
+
+static void nz_pool_wait_work(NzThreadPool* pool) {
+#ifdef _WIN32
+    SleepConditionVariableSRW(&pool->workAvailable, &pool->mutex, INFINITE, 0);
+#else
+    pthread_cond_wait(&pool->workAvailable, &pool->mutex);
+#endif
+}
+
+static void nz_pool_broadcast_idle(NzThreadPool* pool) {
+#ifdef _WIN32
+    WakeAllConditionVariable(&pool->idle);
+#else
+    pthread_cond_broadcast(&pool->idle);
+#endif
+}
+
+static void nz_pool_wait_idle(NzThreadPool* pool) {
+#ifdef _WIN32
+    SleepConditionVariableSRW(&pool->idle, &pool->mutex, INFINITE, 0);
+#else
+    pthread_cond_wait(&pool->idle, &pool->mutex);
+#endif
+}
+
+static void nz_pool_destroy_sync(NzThreadPool* pool) {
+#ifndef _WIN32
+    pthread_cond_destroy(&pool->idle);
+    pthread_cond_destroy(&pool->workAvailable);
+    pthread_mutex_destroy(&pool->mutex);
+#else
+    (void)pool;
+#endif
+}
+
+static void nz_pool_unregister(NzThreadPool* pool) {
+    nz_pool_registry_lock();
+    if (nz_pool_registry_closing) {
+        nz_pool_registry_unlock();
+        return;
+    }
+    NzThreadPool** current = &nz_pool_registry;
+    while (*current && *current != pool) current = &(*current)->next;
+    if (*current == pool) {
+        *current = pool->next;
+        pool->next = NULL;
+    }
+    nz_pool_registry_unlock();
+}
+
+static int nz_pool_init_sync(NzThreadPool* pool) {
+#ifdef _WIN32
+    InitializeSRWLock(&pool->mutex);
+    InitializeConditionVariable(&pool->workAvailable);
+    InitializeConditionVariable(&pool->idle);
+    return 1;
+#else
+    if (pthread_mutex_init(&pool->mutex, NULL) != 0) return 0;
+    if (pthread_cond_init(&pool->workAvailable, NULL) != 0) {
+        pthread_mutex_destroy(&pool->mutex);
+        return 0;
+    }
+    if (pthread_cond_init(&pool->idle, NULL) != 0) {
+        pthread_cond_destroy(&pool->workAvailable);
+        pthread_mutex_destroy(&pool->mutex);
+        return 0;
+    }
+    return 1;
+#endif
+}
+
+static void nz_pool_capture_task_error(NzThreadPool* pool) {
+    const char* kind = nz_caught_kind();
+    const char* message = nz_caught_message();
+    char* kindCopy = nz_str_dup(kind ? kind : "Exception");
+    char* messageCopy = nz_str_dup(message ? message : "(null)");
+    nz_try_end();
+    nz_pool_lock(pool);
+    if (!pool->errorKind) {
+        pool->errorKind = kindCopy;
+        pool->errorMessage = messageCopy;
+        nz_atomic_cas32(&pool->errorClaimed, 1, 0);
+    } else {
+        free(kindCopy);
+        free(messageCopy);
+    }
+    pool->errorCount++;
+    nz_atomic_add32(&nz_unhandled, 1);
+    nz_pool_unlock(pool);
+}
+
+static void nz_pool_run_task(NzThreadPool* pool, NzThreadPoolTask* task) {
+    jmp_buf* env = (jmp_buf*)nz_try_push();
+#ifdef _WIN32
+    if (setjmp(*env) == 0) {
+#else
+    if (_setjmp(*env) == 0) {
+#endif
+        task->entry(task->args);
+        nz_try_end();
+    } else {
+        nz_pool_capture_task_error(pool);
+    }
+}
+
+static void nz_thread_pool_worker(void* args) {
+    NzThreadPool* pool = (NzThreadPool*)args;
+    nz_current_pool = pool;
+    for (;;) {
+        nz_pool_lock(pool);
+        while (!pool->head && !pool->stopping) nz_pool_wait_work(pool);
+        if (!pool->head && pool->stopping) {
+            nz_pool_unlock(pool);
+            break;
+        }
+        NzThreadPoolTask* task = pool->head;
+        pool->head = task->next;
+        if (!pool->head) pool->tail = NULL;
+        pool->active++;
+        nz_pool_unlock(pool);
+
+        nz_pool_run_task(pool, task);
+        free(task->args);
+        free(task);
+
+        nz_pool_lock(pool);
+        pool->active--;
+        if (!pool->head && pool->active == 0) nz_pool_broadcast_idle(pool);
+        nz_pool_unlock(pool);
+    }
+    nz_current_pool = NULL;
+}
+
+static void nz_pool_close(NzThreadPool* pool) {
+    if (nz_atomic_load32(&pool->shutdownComplete)) return;
+    if (!nz_atomic_cas32(&pool->shutdownStarted, 0, 1)) {
+        while (!nz_atomic_load32(&pool->shutdownComplete)) nz_thread_sleep(1);
+        return;
+    }
+    nz_atomic_add32(&pool->apiState, INT32_MIN);
+    nz_pool_lock(pool);
+    pool->stopping = 1;
+    nz_pool_broadcast_work(pool);
+    nz_pool_unlock(pool);
+
+    for (int32_t i = 0; i < pool->workerCount; ++i) {
+        if (pool->workers[i] && pool->workers[i]->started)
+            nz_thread_wait(pool->workers[i]);
+    }
+    for (int32_t i = 0; i < pool->workerCount; ++i) {
+        if (pool->workers[i]) {
+            nz_thread_dispose(pool->workers[i]);
+            pool->workers[i] = NULL;
+        }
+    }
+    while ((nz_atomic_load32(&pool->apiState) & INT32_MAX) != 0) nz_thread_sleep(1);
+
+    NzThreadPoolTask* task = pool->head;
+    while (task) {
+        NzThreadPoolTask* next = task->next;
+        free(task);
+        task = next;
+    }
+    pool->head = pool->tail = NULL;
+    free(pool->workers);
+    pool->workers = NULL;
+    nz_pool_destroy_sync(pool);
+    nz_atomic_cas32(&pool->shutdownComplete, 0, 1);
+    nz_pool_unregister(pool);
+}
+
+static int nz_pool_take_task_errors(NzThreadPool* pool, const char** kind, const char** message) {
+    if (!nz_atomic_load32(&pool->shutdownComplete)) nz_pool_lock(pool);
+    if (pool->errorCount <= 0 || !nz_atomic_cas32(&pool->errorClaimed, 0, 1)) {
+        if (!nz_atomic_load32(&pool->shutdownComplete)) nz_pool_unlock(pool);
+        return 0;
+    }
+    int32_t count = pool->errorCount;
+    *kind = pool->errorKind ? pool->errorKind : "Exception";
+    *message = pool->errorMessage ? pool->errorMessage : "(null)";
+    pool->errorCount = 0;
+    pool->errorKind = NULL;
+    pool->errorMessage = NULL;
+    if (!nz_atomic_load32(&pool->shutdownComplete)) nz_pool_unlock(pool);
+    nz_atomic_add32(&nz_unhandled, -count);
+    return 1;
+}
+
+static void nz_thread_pool_shutdown_all(void) {
+    nz_pool_registry_lock();
+    nz_pool_registry_closing = 1;
+    NzThreadPool* pool = nz_pool_registry;
+    nz_pool_registry_unlock();
+    for (; pool; pool = pool->next) {
+        nz_pool_close(pool);
+        if (pool->errorCount > 0 && !nz_atomic_load32(&pool->errorClaimed)) {
+            if (pool->errorMessage && pool->errorKind &&
+                strncmp(pool->errorMessage, pool->errorKind, strlen(pool->errorKind)) == 0)
+                fprintf(stderr, "ThreadPool task exception: %s\n", pool->errorMessage);
+            else
+                fprintf(stderr, "ThreadPool task exception: %s: %s\n",
+                        pool->errorKind ? pool->errorKind : "Exception",
+                        pool->errorMessage ? pool->errorMessage : "(null)");
+        }
+    }
+}
+
+void* nz_thread_pool_new(int32_t workers) {
+    if (workers <= 0) nz_throw("ThreadPoolException: worker count must be positive");
+    NzThreadPool* pool = (NzThreadPool*)calloc(1, sizeof(NzThreadPool));
+    if (!pool) nz_throw("ThreadPoolException: out of memory");
+    pool->workerCount = workers;
+    if (!nz_pool_init_sync(pool)) {
+        free(pool);
+        nz_throw("ThreadPoolException: cannot initialize synchronization primitives");
+    }
+    pool->workers = (NzThread**)calloc((size_t)workers, sizeof(NzThread*));
+    if (!pool->workers) {
+        nz_pool_destroy_sync(pool);
+        free(pool);
+        nz_throw("ThreadPoolException: out of memory");
+    }
+    for (int32_t i = 0; i < workers; ++i) {
+        pool->workers[i] = nz_thread_allocate(nz_thread_pool_worker, pool);
+        if (!pool->workers[i]) {
+            for (int32_t j = 0; j < i; ++j) nz_thread_dispose(pool->workers[j]);
+            free(pool->workers);
+            nz_pool_destroy_sync(pool);
+            free(pool);
+            nz_throw("ThreadPoolException: out of memory");
+        }
+    }
+
+    nz_pool_registry_lock();
+    if (nz_pool_registry_closing) {
+        nz_pool_registry_unlock();
+        for (int32_t i = 0; i < workers; ++i) nz_thread_dispose(pool->workers[i]);
+        free(pool->workers);
+        nz_pool_destroy_sync(pool);
+        free(pool);
+        nz_throw("ThreadPoolException: runtime is shutting down");
+    }
+    pool->next = nz_pool_registry;
+    nz_pool_registry = pool;
+    int32_t started = 0;
+    for (; started < workers; ++started) {
+        if (nz_thread_start_internal(pool->workers[started]) != 1) break;
+    }
+    if (started != workers) {
+        nz_pool_lock(pool);
+        pool->stopping = 1;
+        nz_pool_broadcast_work(pool);
+        nz_pool_unlock(pool);
+        for (int32_t i = 0; i < started; ++i) nz_thread_wait(pool->workers[i]);
+        for (int32_t i = 0; i < workers; ++i) nz_thread_dispose(pool->workers[i]);
+        free(pool->workers);
+        nz_pool_destroy_sync(pool);
+        nz_pool_registry = pool->next;
+        nz_pool_registry_unlock();
+        free(pool);
+        nz_throw("ThreadPoolException: cannot start worker thread");
+    }
+    nz_pool_registry_unlock();
+    return pool;
+}
+
+void nz_thread_pool_submit(void* p, void (*entry)(void*), void* args) {
+    NzThreadPool* pool = (NzThreadPool*)p;
+    nz_check_object(pool);
+    if (!entry) nz_throw("ThreadPoolException: task function is null");
+    if (!nz_pool_api_enter(pool))
+        nz_throw("ThreadPoolException: pool is shut down");
+    NzThreadPoolTask* task = (NzThreadPoolTask*)calloc(1, sizeof(NzThreadPoolTask));
+    if (!task) {
+        nz_pool_api_leave(pool);
+        nz_throw("ThreadPoolException: out of memory");
+    }
+    task->entry = entry;
+    task->args = args;
+    nz_pool_lock(pool);
+    if (pool->stopping) {
+        nz_pool_unlock(pool);
+        free(task);
+        nz_pool_api_leave(pool);
+        nz_throw("ThreadPoolException: pool is shut down");
+    }
+    if (pool->tail) pool->tail->next = task;
+    else pool->head = task;
+    pool->tail = task;
+    if (pool->errorCount == 0) nz_atomic_cas32(&pool->errorClaimed, 1, 0);
+    nz_pool_signal_work(pool);
+    nz_pool_unlock(pool);
+    nz_pool_api_leave(pool);
+}
+
+void nz_thread_pool_wait(void* p) {
+    NzThreadPool* pool = (NzThreadPool*)p;
+    nz_check_object(pool);
+    if (nz_current_pool == pool)
+        nz_throw("ThreadPoolException: a pool task cannot wait for its own pool");
+    const char* errorKind = NULL;
+    const char* errorMessage = NULL;
+    if (nz_pool_api_enter(pool)) {
+        nz_pool_lock(pool);
+        while (pool->head || pool->active > 0) nz_pool_wait_idle(pool);
+        nz_pool_unlock(pool);
+        int hasErrors = nz_pool_take_task_errors(pool, &errorKind, &errorMessage);
+        nz_pool_api_leave(pool);
+        if (hasErrors) nz_throw_kind(errorKind, errorMessage);
+    } else {
+        while (!nz_atomic_load32(&pool->shutdownComplete)) nz_thread_sleep(1);
+        if (nz_pool_take_task_errors(pool, &errorKind, &errorMessage))
+            nz_throw_kind(errorKind, errorMessage);
+    }
+}
+
+void nz_thread_pool_shutdown(void* p) {
+    NzThreadPool* pool = (NzThreadPool*)p;
+    nz_check_object(pool);
+    if (nz_current_pool == pool)
+        nz_throw("ThreadPoolException: a pool task cannot shut down its own pool");
+    nz_pool_close(pool);
+    const char* errorKind = NULL;
+    const char* errorMessage = NULL;
+    if (nz_pool_take_task_errors(pool, &errorKind, &errorMessage))
+        nz_throw_kind(errorKind, errorMessage);
+}
+
+int32_t nz_thread_pool_size(void* p) {
+    NzThreadPool* pool = (NzThreadPool*)p;
+    nz_check_object(pool);
+    return pool->workerCount;
 }
 
 /* Local date and time: [year, month, day, hour, minute, second] */
