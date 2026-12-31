@@ -1,0 +1,17 @@
+[] 
+[cw==] s
+[c2E=] sa
+[c2Fs] sal
+w6nigqw=
+fn5-Pw
+~~~?
+417a20c3a9
+Az é
+a%20b%26c%3D%C3%A9
+a b+é
+a b+c
+length rejected
+hex rejected
+escape rejected
+binary rejected
+nul rejected

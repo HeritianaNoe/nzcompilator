@@ -65,6 +65,10 @@ endif()
 # Runtime (C)
 add_library(nz_runtime STATIC runtime/nz_runtime.c)
 target_include_directories(nz_runtime PUBLIC runtime)
+target_link_libraries(nz_runtime PUBLIC ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_link_libraries(nz_runtime PUBLIC winhttp)
+endif()
 
 # Core compiler library
 add_library(nz_core
@@ -116,7 +120,7 @@ if(NOT MSVC)
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
         ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
     if(WIN32)
-        target_link_libraries(nz_std PRIVATE ws2_32)
+        target_link_libraries(nz_std PRIVATE ws2_32 winhttp)
         target_link_options(nz_std PRIVATE -Wl,--export-all-symbols)
     endif()
     add_dependencies(nzc nz_std)
@@ -154,12 +158,13 @@ add_test(NAME uncaught_location_e2e
          COMMAND sh ${CMAKE_SOURCE_DIR}/tests/location.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR})
 set_tests_properties(uncaught_location_e2e PROPERTIES SKIP_RETURN_CODE 77)
 if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the packaged-archive step
+    add_test(NAME nzc_test_command COMMAND nzc test ${CMAKE_CURRENT_SOURCE_DIR}/examples/testing)
     add_test(NAME runtime_behaviour_e2e
              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
                      ../tests/run/catch_scope ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
                      ../tests/run/threads_future ../tests/run/string_order
                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
-                     ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv
+                     ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv ../tests/run/encoding
                      array_functions)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()

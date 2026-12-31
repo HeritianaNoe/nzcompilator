@@ -1,0 +1,5 @@
+import nz.encoding;
+
+write(Encoding.base64Encode("salama"));
+write(Encoding.hexEncode("NZ"));
+write(Encoding.urlEncode("q=sary tsara"));

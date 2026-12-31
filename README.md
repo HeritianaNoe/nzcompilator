@@ -182,3 +182,9 @@ MPEG-4 Part 2 produit par `VideoWriter`.
 
 - `import nz.io.csv;` : `Csv.parse`, `Csv.stringify`, `Csv.readFile`, `Csv.writeFile` (RFC 4180, `examples/csv`).
 - **Breaking change:** `nz.json` is now `nz.io.json`, and `nz.xml` is now `nz.io.xml`.
+
+## HTTPS, nz.test, nz.encoding
+
+- `nz.net` speaks `https://` with certificate verification (WinHTTP on Windows, system libcurl elsewhere; `NZ_CA_BUNDLE` adds a private CA on Linux and macOS).
+- `nzc test [dir]` runs every `*_test.nz`; `nz.test` gives `assertEquals`, `assertTrue`, `assertThrows` (`examples/testing`).
+- `nz.encoding` : `Encoding.base64Encode`, `hexEncode`, `urlEncode` and their decoders.

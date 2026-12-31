@@ -12,6 +12,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <winhttp.h>
 #include <wchar.h>
 #include <direct.h>
 #include <io.h>
@@ -32,6 +33,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <poll.h>
+#include <dlfcn.h>
 #endif
 #include <inttypes.h>
 #include <stddef.h>
@@ -3410,3 +3412,384 @@ char* nz_pbkdf2_hex(const char* password, const char* saltHex, int64_t iteration
     return nz_hex(out, 64);
 }
 
+
+/* ---- HTTPS for nz.net ------------------------------------------------------
+ * The platform TLS stack does the work and always verifies the certificate and
+ * the host name: WinHTTP on Windows, the system libcurl (loaded at run time,
+ * so nothing extra is linked or shipped) on Linux and macOS.
+ * Returns "R<raw HTTP response>" or "E<error message>". */
+typedef struct { char* p; size_t n, cap, max; int overflow; } NzBuf;
+
+static int nz_buf_add(NzBuf* b, const void* data, size_t n) {
+    if (n > b->max - b->n) { b->overflow = 1; return 0; }
+    if (b->n + n + 1 > b->cap) {
+        size_t cap = b->cap ? b->cap : 4096;
+        while (cap < b->n + n + 1) cap *= 2;
+        char* grown = (char*)realloc(b->p, cap);
+        if (!grown) return 0;
+        b->p = grown;
+        b->cap = cap;
+    }
+    memcpy(b->p + b->n, data, n);
+    b->n += n;
+    b->p[b->n] = '\0';
+    return 1;
+}
+
+static char* nz_https_error(const char* what) {
+    char msg[384];
+    snprintf(msg, sizeof msg, "E%s", what);
+    return nz_str_dup(msg);
+}
+
+/* A CR or LF inside the method or a header would let data inject extra headers. */
+static int nz_https_header_ok(const char* s) {
+    return s && !strchr(s, '\r') && !strchr(s, '\n');
+}
+
+/* "R" + response, without interim 1xx blocks and without Transfer-Encoding
+ * (both stacks have already decoded chunked bodies). */
+static char* nz_https_result(const char* head, size_t headLen, const char* body, size_t bodyLen) {
+    char* out = (char*)malloc(headLen + bodyLen + 2);
+    if (!out) return nz_https_error("out of memory");
+    size_t n = 0;
+    out[n++] = 'R';
+    const char* line = head;
+    const char* end = head + headLen;
+    while (line < end) {
+        const char* nl = (const char*)memchr(line, '\n', (size_t)(end - line));
+        size_t len = nl ? (size_t)(nl - line) + 1 : (size_t)(end - line);
+        const char* key = "transfer-encoding:";
+        size_t i = 0;
+        while (key[i] && i < len && tolower((unsigned char)line[i]) == key[i]) i++;
+        if (key[i]) { memcpy(out + n, line, len); n += len; }
+        line += len;
+    }
+    memcpy(out + n, body, bodyLen);
+    out[n + bodyLen] = '\0';
+    return out;
+}
+
+#if defined(_WIN32)
+static wchar_t* nz_https_wide(const char* s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t* w = (wchar_t*)malloc((size_t)(n > 0 ? n : 1) * sizeof(wchar_t));
+    if (w) { w[0] = 0; if (n > 0) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n); }
+    return w;
+}
+
+char* nz_https_exchange(const char* method, const char* url, NzStrArray* names, NzStrArray* values,
+                        const char* body, int64_t timeoutMs, int64_t maxBytes) {
+    if (!nz_https_header_ok(method) || !nz_https_header_ok(url)) return nz_https_error("invalid method or URL");
+    NzBuf hdr = {0}; hdr.max = 1 << 20;
+    for (int64_t i = 0; names && values && i < names->length && i < values->length; ++i) {
+        if (!nz_https_header_ok(names->data[i]) || !nz_https_header_ok(values->data[i]))
+            return nz_https_error("line break in a request header");
+        nz_buf_add(&hdr, names->data[i], strlen(names->data[i]));
+        nz_buf_add(&hdr, ": ", 2);
+        nz_buf_add(&hdr, values->data[i], strlen(values->data[i]));
+        nz_buf_add(&hdr, "\r\n", 2);
+    }
+    wchar_t* wurl = nz_https_wide(url);
+    wchar_t* wmethod = nz_https_wide(method);
+    wchar_t* wheaders = nz_https_wide(hdr.p ? hdr.p : "");
+    HINTERNET session = NULL, connect = NULL, request = NULL;
+    NzBuf data = {0}; data.max = maxBytes > 0 ? (size_t)maxBytes : 16777216;
+    char* result = NULL;
+    wchar_t host[256];
+    URL_COMPONENTS u;
+    memset(&u, 0, sizeof u);
+    u.dwStructSize = sizeof u;
+    u.lpszHostName = host;
+    u.dwHostNameLength = 256;
+    u.dwUrlPathLength = (DWORD)-1;
+    if (!wurl || !wmethod || !wheaders || !WinHttpCrackUrl(wurl, 0, 0, &u)) { result = nz_https_error("invalid URL"); goto done; }
+    session = WinHttpOpen(L"nz-http-client/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (session) {
+        int t = (int)(timeoutMs > 0 ? timeoutMs : 30000);
+        WinHttpSetTimeouts(session, t, t, t, t);
+        connect = WinHttpConnect(session, host, u.nPort, 0);
+    }
+    if (connect)
+        request = WinHttpOpenRequest(connect, wmethod, u.lpszUrlPath, NULL, WINHTTP_NO_REFERER,
+                                     WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (request) {
+        DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;   /* nz.net follows redirects itself */
+        WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof never);
+        DWORD len = (DWORD)(body ? strlen(body) : 0);
+        if (WinHttpSendRequest(request, wheaders, (DWORD)-1L, len ? (LPVOID)body : WINHTTP_NO_REQUEST_DATA, len, len, 0)
+            && WinHttpReceiveResponse(request, NULL)) {
+            DWORD bytes = 0;
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, NULL, &bytes, WINHTTP_NO_HEADER_INDEX);
+            wchar_t* raw = (wchar_t*)malloc(bytes + sizeof(wchar_t));
+            if (raw && WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, raw, &bytes, WINHTTP_NO_HEADER_INDEX)) {
+                int n = WideCharToMultiByte(CP_UTF8, 0, raw, -1, NULL, 0, NULL, NULL);
+                char* head = (char*)malloc((size_t)(n > 0 ? n : 1));
+                if (head && n > 0) {
+                    WideCharToMultiByte(CP_UTF8, 0, raw, -1, head, n, NULL, NULL);
+                    char chunk[16384];
+                    DWORD got = 0;
+                    BOOL ok = TRUE;
+                    while ((ok = WinHttpReadData(request, chunk, sizeof chunk, &got)) && got)
+                        if (!nz_buf_add(&data, chunk, got)) break;
+                    if (data.overflow) result = nz_https_error("response is larger than maxResponseBytes");
+                    else if (ok) result = nz_https_result(head, strlen(head), data.p ? data.p : "", data.n);
+                }
+                free(head);
+            }
+            free(raw);
+        }
+    }
+    if (!result) {
+        char what[96];
+        snprintf(what, sizeof what, "HTTPS request failed (WinHTTP error %lu)", (unsigned long)GetLastError());
+        result = nz_https_error(what);
+    }
+done:
+    if (request) WinHttpCloseHandle(request);
+    if (connect) WinHttpCloseHandle(connect);
+    if (session) WinHttpCloseHandle(session);
+    free(wurl); free(wmethod); free(wheaders); free(hdr.p); free(data.p);
+    return result;
+}
+#else
+/* Stable libcurl ABI: only what is used here, so no curl headers are needed. */
+typedef void* (*NzCurlInit)(void);
+typedef int   (*NzCurlSetopt)(void*, int, ...);
+typedef int   (*NzCurlPerform)(void*);
+typedef void  (*NzCurlCleanup)(void*);
+typedef void* (*NzCurlAppend)(void*, const char*);
+typedef void  (*NzCurlFreeList)(void*);
+typedef const char* (*NzCurlStrerror)(int);
+static struct {
+    NzCurlInit init; NzCurlSetopt setopt; NzCurlPerform perform; NzCurlCleanup cleanup;
+    NzCurlAppend append; NzCurlFreeList freeList; NzCurlStrerror strerr;
+    int ready;
+} nz_curl;
+static pthread_once_t nz_curl_once = PTHREAD_ONCE_INIT;
+
+static void nz_curl_load(void) {
+    static const char* libs[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.4.dylib", "/usr/lib/libcurl.4.dylib"};
+    void* h = NULL;
+    for (size_t i = 0; !h && i < sizeof libs / sizeof libs[0]; ++i) h = dlopen(libs[i], RTLD_NOW | RTLD_LOCAL);
+    if (!h) return;
+    int (*global)(long) = (int (*)(long))dlsym(h, "curl_global_init");
+    nz_curl.init = (NzCurlInit)dlsym(h, "curl_easy_init");
+    nz_curl.setopt = (NzCurlSetopt)dlsym(h, "curl_easy_setopt");
+    nz_curl.perform = (NzCurlPerform)dlsym(h, "curl_easy_perform");
+    nz_curl.cleanup = (NzCurlCleanup)dlsym(h, "curl_easy_cleanup");
+    nz_curl.append = (NzCurlAppend)dlsym(h, "curl_slist_append");
+    nz_curl.freeList = (NzCurlFreeList)dlsym(h, "curl_slist_free_all");
+    nz_curl.strerr = (NzCurlStrerror)dlsym(h, "curl_easy_strerror");
+    nz_curl.ready = global && nz_curl.init && nz_curl.setopt && nz_curl.perform && nz_curl.cleanup &&
+                    nz_curl.append && nz_curl.freeList && nz_curl.strerr && global(3L) == 0;
+}
+
+static size_t nz_curl_write(char* p, size_t size, size_t n, void* userdata) {
+    return nz_buf_add((NzBuf*)userdata, p, size * n) ? size * n : 0;
+}
+
+char* nz_https_exchange(const char* method, const char* url, NzStrArray* names, NzStrArray* values,
+                        const char* body, int64_t timeoutMs, int64_t maxBytes) {
+    pthread_once(&nz_curl_once, nz_curl_load);
+    if (!nz_curl.ready) return nz_https_error("HTTPS needs libcurl (libcurl.so.4 / libcurl.4.dylib), which was not found");
+    if (!nz_https_header_ok(method) || !nz_https_header_ok(url)) return nz_https_error("invalid method or URL");
+
+    void* list = nz_curl.append(NULL, "Expect:");
+    for (int64_t i = 0; names && values && i < names->length && i < values->length; ++i) {
+        const char* k = names->data[i];
+        const char* v = values->data[i];
+        if (!nz_https_header_ok(k) || !nz_https_header_ok(v)) {
+            nz_curl.freeList(list);
+            return nz_https_error("line break in a request header");
+        }
+        size_t len = strlen(k) + strlen(v) + 3;
+        char* line = (char*)malloc(len);
+        if (!line) continue;
+        snprintf(line, len, *v ? "%s: %s" : "%s;", k, v);
+        list = nz_curl.append(list, line);
+        free(line);
+    }
+
+    void* c = nz_curl.init();
+    if (!c) { nz_curl.freeList(list); return nz_https_error("cannot start libcurl"); }
+    NzBuf data = {0};
+    data.max = (maxBytes > 0 ? (size_t)maxBytes : 16777216) + 65536;   /* headers + body */
+    char err[256] = "";
+    const int head = strcmp(method, "HEAD") == 0;
+    nz_curl.setopt(c, 10002 /* URL */, url);
+    nz_curl.setopt(c, 181   /* PROTOCOLS: https only */, 2L);
+    nz_curl.setopt(c, 10010 /* ERRORBUFFER */, err);
+    nz_curl.setopt(c, 99    /* NOSIGNAL */, 1L);
+    nz_curl.setopt(c, 155   /* TIMEOUT_MS */, (long)(timeoutMs > 0 ? timeoutMs : 30000));
+    nz_curl.setopt(c, 84    /* HTTP_VERSION 1.1 */, 2L);
+    nz_curl.setopt(c, 42    /* HEADER */, 1L);
+    nz_curl.setopt(c, 265   /* SUPPRESS_CONNECT_HEADERS */, 1L);
+    nz_curl.setopt(c, 20011 /* WRITEFUNCTION */, nz_curl_write);
+    nz_curl.setopt(c, 10001 /* WRITEDATA */, &data);
+    nz_curl.setopt(c, 10023 /* HTTPHEADER */, list);
+    const char* ca = getenv("NZ_CA_BUNDLE");      /* extra trust for private CAs */
+    if (ca && *ca) nz_curl.setopt(c, 10065 /* CAINFO */, ca);
+    if (head) nz_curl.setopt(c, 44 /* NOBODY */, 1L);
+    else {
+        nz_curl.setopt(c, 10036 /* CUSTOMREQUEST */, method);
+        if ((body && *body) || !strcmp(method, "POST") || !strcmp(method, "PUT") || !strcmp(method, "PATCH")) {
+            nz_curl.setopt(c, 60 /* POSTFIELDSIZE */, (long)(body ? strlen(body) : 0));
+            nz_curl.setopt(c, 10015 /* POSTFIELDS */, body ? body : "");
+        }
+    }
+    const int rc = nz_curl.perform(c);
+    char* result;
+    if (data.overflow) result = nz_https_error("response is larger than maxResponseBytes");
+    else if (rc != 0) result = nz_https_error(*err ? err : nz_curl.strerr(rc));
+    else {
+        const char* p = data.p ? data.p : "";
+        const char* sep = strstr(p, "\r\n\r\n");
+        while (sep && !strncmp(p, "HTTP/1.1 1", 10)) { p = sep + 4; sep = strstr(p, "\r\n\r\n"); }
+        const size_t total = data.p ? data.n - (size_t)(p - data.p) : 0;
+        const size_t headLen = sep ? (size_t)(sep - p) + 4 : total;
+        result = nz_https_result(p, headLen, p + headLen, total - headLen);
+    }
+    nz_curl.cleanup(c);
+    nz_curl.freeList(list);
+    free(data.p);
+    return result;
+}
+#endif
+
+/* ---- nz.encoding: Base64, hex and URL (percent) encoding ------------------ */
+static const char nz_b64_std[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static const char nz_b64_url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+static void nz_encoding_fail(const char* msg) { nz_throw_kind("EncodingException", msg); }
+
+char* nz_enc_base64(const char* s, int64_t urlSafe) {
+    if (!s) s = "";
+    const unsigned char* in = (const unsigned char*)s;
+    const char* t = urlSafe ? nz_b64_url : nz_b64_std;
+    const size_t n = strlen(s);
+    char* out = (char*)malloc((n + 2) / 3 * 4 + 1);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    size_t o = 0;
+    for (size_t i = 0; i < n; i += 3) {
+        const size_t rest = n - i;
+        const unsigned v = ((unsigned)in[i] << 16) | (rest > 1 ? (unsigned)in[i + 1] << 8 : 0) | (rest > 2 ? in[i + 2] : 0);
+        out[o++] = t[v >> 18];
+        out[o++] = t[(v >> 12) & 63];
+        if (rest > 1) out[o++] = t[(v >> 6) & 63]; else if (!urlSafe) out[o++] = '=';
+        if (rest > 2) out[o++] = t[v & 63];        else if (!urlSafe) out[o++] = '=';
+    }
+    out[o] = '\0';
+    return out;
+}
+
+/* NZ strings are UTF-8 text without NUL: binary results are rejected, not cut. */
+static int nz_utf8_valid(const unsigned char* s, size_t n) {
+    for (size_t i = 0; i < n;) {
+        const unsigned char c = s[i];
+        size_t len; unsigned cp, min;
+        if (c == 0) return 0;
+        if (c < 0x80) { i++; continue; }
+        if ((c & 0xE0) == 0xC0) { len = 2; cp = c & 31; min = 0x80; }
+        else if ((c & 0xF0) == 0xE0) { len = 3; cp = c & 15; min = 0x800; }
+        else if ((c & 0xF8) == 0xF0) { len = 4; cp = c & 7; min = 0x10000; }
+        else return 0;
+        if (i + len > n) return 0;
+        for (size_t k = 1; k < len; k++) {
+            if ((s[i + k] & 0xC0) != 0x80) return 0;
+            cp = (cp << 6) | (s[i + k] & 63);
+        }
+        if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+        i += len;
+    }
+    return 1;
+}
+
+static char* nz_enc_text(char* out, size_t n) {
+    if (!nz_utf8_valid((const unsigned char*)out, n)) nz_encoding_fail("decoded data is not UTF-8 text");
+    out[n] = '\0';
+    return out;
+}
+
+char* nz_dec_base64(const char* s, int64_t urlSafe) {
+    if (!s) s = "";
+    const char* t = urlSafe ? nz_b64_url : nz_b64_std;
+    size_t n = strlen(s), pad = 0;
+    while (n && s[n - 1] == '=' && pad < 2) { n--; pad++; }
+    if (n % 4 == 1 || (pad && (n + pad) % 4 != 0) || (!urlSafe && (n + pad) % 4 != 0))
+        nz_encoding_fail("invalid Base64 length or padding");
+    char* out = (char*)malloc(n / 4 * 3 + 4);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    unsigned acc = 0; int bits = 0; size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        const char* at = strchr(t, s[i]);
+        if (!at) nz_encoding_fail("invalid Base64 character");
+        acc = (acc << 6) | (unsigned)(at - t);
+        bits += 6;
+        if (bits >= 8) { bits -= 8; out[o++] = (char)((acc >> bits) & 0xFF); }
+    }
+    return nz_enc_text(out, o);
+}
+
+static int nz_hex_value(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+char* nz_enc_hex(const char* s) {
+    if (!s) s = "";
+    const size_t n = strlen(s);
+    char* out = (char*)malloc(n * 2 + 1);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    for (size_t i = 0; i < n; i++) snprintf(out + i * 2, 3, "%02x", (unsigned char)s[i]);
+    out[n * 2] = '\0';
+    return out;
+}
+
+char* nz_dec_hex(const char* s) {
+    if (!s) s = "";
+    const size_t n = strlen(s);
+    if (n % 2) nz_encoding_fail("hex text must have an even length");
+    char* out = (char*)malloc(n / 2 + 1);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    for (size_t i = 0; i < n; i += 2) {
+        const int hi = nz_hex_value(s[i]), lo = nz_hex_value(s[i + 1]);
+        if (hi < 0 || lo < 0) nz_encoding_fail("invalid hex character");
+        out[i / 2] = (char)(hi * 16 + lo);
+    }
+    return nz_enc_text(out, n / 2);
+}
+
+/* RFC 3986: everything but the unreserved characters is percent-encoded. */
+char* nz_enc_url(const char* s) {
+    if (!s) s = "";
+    char* out = (char*)malloc(strlen(s) * 3 + 1);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    size_t o = 0;
+    for (const unsigned char* p = (const unsigned char*)s; *p; p++) {
+        if ((*p < 128 && isalnum(*p)) || *p == '-' || *p == '_' || *p == '.' || *p == '~') out[o++] = (char)*p;
+        else { snprintf(out + o, 4, "%%%02X", *p); o += 3; }
+    }
+    out[o] = '\0';
+    return out;
+}
+
+char* nz_dec_url(const char* s, int64_t plusAsSpace) {
+    if (!s) s = "";
+    const size_t n = strlen(s);
+    char* out = (char*)malloc(n + 1);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '%') {
+            const int hi = i + 1 < n ? nz_hex_value(s[i + 1]) : -1;
+            const int lo = i + 2 < n ? nz_hex_value(s[i + 2]) : -1;
+            if (hi < 0 || lo < 0) nz_encoding_fail("invalid percent escape");
+            out[o++] = (char)(hi * 16 + lo);
+            i += 2;
+        } else out[o++] = (plusAsSpace && s[i] == '+') ? ' ' : s[i];
+    }
+    return nz_enc_text(out, o);
+}

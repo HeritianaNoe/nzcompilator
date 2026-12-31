@@ -10,6 +10,8 @@
     "json": "lib/nz/io/json.nz",
     "xml": "lib/nz/io/xml.nz",
     "csv": "lib/nz/io/csv.nz",
+    "encoding": "lib/nz/encoding.nz",
+    "test": "lib/nz/test.nz",
     "security": "lib/nz/security.nz",
     "io": "lib/nz/io.nz",
     "system": "lib/nz/system.nz",

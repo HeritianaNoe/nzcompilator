@@ -1,0 +1,61 @@
+/**
+ * nz.test — assertions for "nzc test".
+ *
+ * A test is a program named *_test.nz. It passes when it ends normally and
+ * fails when an assertion (or any other exception) is not caught.
+ *
+ *   import nz.test;
+ *   assertEquals(4, 2 + 2);
+ *
+ * NZ has no function values yet, so assertThrows takes an Action object:
+ *
+ *   class Boom implements Action { void run() { throw "boom"; } }
+ *   assertThrows(Boom(), "boom");
+ */
+package nz.test;
+
+interface Action {
+    void run();
+}
+
+void assertTrue(bool condition, string message = "expected true") {
+    if (!condition) throw "AssertionError: " + message;
+}
+
+void assertFalse(bool condition, string message = "expected false") {
+    if (condition) throw "AssertionError: " + message;
+}
+
+void assertEquals(int expected, int actual) {
+    if (expected != actual) throw "AssertionError: expected {expected} but was {actual}";
+}
+
+void assertEquals(string expected, string actual) {
+    if (expected != actual) throw "AssertionError: expected \"{expected}\" but was \"{actual}\"";
+}
+
+void assertEquals(bool expected, bool actual) {
+    if (expected != actual) throw "AssertionError: expected {expected} but was {actual}";
+}
+
+void assertEquals(double expected, double actual, double tolerance = 0.000000001) {
+    double difference = expected - actual;
+    if (difference < 0.0) difference = -difference;
+    if (!(difference <= tolerance)) throw "AssertionError: expected {expected} but was {actual}";
+}
+
+/** Fails unless action throws; "contains" must appear in the message. */
+void assertThrows(Action action, string contains = "") {
+    bool thrown = false;
+    string message = "";
+    try {
+        action.run();
+    } catch (string e) {
+        thrown = true;
+        message = e;
+    }
+    if (!thrown) throw "AssertionError: expected an exception, none was thrown";
+    if (!contains.isEmpty() && !message.contains(contains)) {
+        throw "AssertionError: expected an exception containing \"{contains}\" but was \"{message}\"";
+    }
+}

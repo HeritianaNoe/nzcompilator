@@ -1,0 +1,32 @@
+import nz.encoding;
+
+void bad(string label, int which) {
+    try {
+        if (which == 1) Encoding.base64Decode("abc");
+        if (which == 2) Encoding.hexDecode("zz");
+        if (which == 3) Encoding.urlDecode("%2");
+        if (which == 4) Encoding.hexDecode("ff");
+        if (which == 5) Encoding.urlDecode("%00");
+        write("accepted " + label);
+    } catch (string e) {
+        write(label + " rejected");
+    }
+}
+
+for (int i = 0; i < 4; i = i + 1) {
+    string s = "salama".substring(0, i);
+    write("[{Encoding.base64Encode(s)}] " + Encoding.base64Decode(Encoding.base64Encode(s)));
+}
+write(Encoding.base64Encode("é€"));
+write(Encoding.base64UrlEncode("~~~?"));
+write(Encoding.base64UrlDecode(Encoding.base64UrlEncode("~~~?")));
+write(Encoding.hexEncode("Az é"));
+write(Encoding.hexDecode("417a20c3a9"));
+write(Encoding.urlEncode("a b&c=é"));
+write(Encoding.urlDecode("a%20b+%C3%A9"));
+write(Encoding.formDecode("a+b%2Bc"));
+bad("length", 1);
+bad("hex", 2);
+bad("escape", 3);
+bad("binary", 4);
+bad("nul", 5);

@@ -1,0 +1,14 @@
+// Run with: nzc test examples/testing
+import nz.test;
+
+class Boom implements Action {
+    void run() { throw "boom happened"; }
+}
+
+assertEquals(4, 2 + 2);
+assertEquals("ab", "a" + "b");
+assertEquals(0.3, 0.1 + 0.2, 0.000001);
+assertTrue(3 > 2);
+assertFalse(2 > 3);
+assertThrows(Boom(), "boom");
+write("ok");

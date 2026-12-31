@@ -457,8 +457,9 @@ class HttpServer {
 }
 
 /**
- * HTTP/1.1 client over plain TCP (http:// only; TLS/https is not supported).
- *
+ * HTTP/1.1 client for http:// and https://. HTTPS always verifies the
+ * certificate (WinHTTP on Windows, the system libcurl elsewhere).
+ * HttpClient("api.example.com", 443) is HTTPS. *
  *   HttpClient c = HttpClient("example.com", 80);
  *   HttpResponse r = c.get("/");
  *   if (r.status == 0) write(c.lastError);   // transport failure
@@ -466,14 +467,19 @@ class HttpServer {
  *
  * Transport failures (DNS, refused, timeout, malformed reply) yield a response
  * with status 0 and a description in lastError. Redirects (301/302/303/307/308)
- * are followed up to maxRedirects; https:// targets are never followed.
+ * are followed up to maxRedirects, never from https:// down to http://;
+ * Authorization and Cookie are not sent on to a different host.
  */
+extern string nz_https_exchange(string method, string url, string[] names, string[] values,
+                                string body, int timeoutMs, int maxBytes);
+
 class HttpClient {
+    public bool secure;
     string host;
     int port;
     int timeoutMs;
     int maxRedirects;
-    int maxResponseBytes;
+    public int maxResponseBytes;
     string userAgent;
     public string lastError;
     string[] defaultHeaderNames;
@@ -482,6 +488,7 @@ class HttpClient {
     HttpClient(string hostName, int portNum = 80) {
         this.host = hostName != null ? hostName : "127.0.0.1";
         this.port = portNum;
+        this.secure = portNum == 443;
         this.timeoutMs = 30000;
         this.maxRedirects = 5;
         this.maxResponseBytes = 16777216;
@@ -530,12 +537,11 @@ class HttpClient {
         string curPath = (path != null && !path.isEmpty()) ? path : "/";
         string curBody = body != null ? body : "";
 
-        // Absolute URL given as path: http://host[:port]/path
+        bool curSecure = this.secure;
+        // Absolute URL given as path: http(s)://host[:port]/path
         if (curPath.startsWith("http://") || curPath.startsWith("https://")) {
-            if (curPath.startsWith("https://")) {
-                return this.failure("https:// is not supported (plain http only)");
-            }
-            string rest = curPath.substring(7);
+            curSecure = curPath.startsWith("https://");
+            string rest = curPath.substring(curSecure ? 8 : 7);
             int slash = rest.indexOf("/");
             string authority = slash >= 0 ? rest.substring(0, slash) : rest;
             curPath = slash >= 0 ? rest.substring(slash) : "/";
@@ -549,13 +555,15 @@ class HttpClient {
                 }
             } else {
                 curHost = authority;
-                curPort = 80;
+                curPort = curSecure ? 443 : 80;
             }
         }
 
         int redirects = 0;
+        bool otherHost = false;
+        string firstHost = curHost;
         while (true) {
-            HttpResponse res = this.sendOnce(curHost, curPort, m, curPath, curBody, headerNames, headerValues);
+            HttpResponse res = this.sendOnce(curHost, curPort, m, curPath, curBody, headerNames, headerValues, curSecure, otherHost);
             if (res.status == 0) return res;
 
             bool isRedirect = res.status == 301 || res.status == 302 || res.status == 303
@@ -564,12 +572,13 @@ class HttpClient {
             if (!isRedirect || loc.isEmpty() || redirects >= this.maxRedirects) return res;
             redirects = redirects + 1;
 
-            if (loc.startsWith("https://")) {
-                this.lastError = "redirect to https:// not followed (plain http only)";
-                return res;
-            }
-            if (loc.startsWith("http://")) {
-                string rest2 = loc.substring(7);
+            if (loc.startsWith("http://") || loc.startsWith("https://")) {
+                bool nextSecure = loc.startsWith("https://");
+                if (curSecure && !nextSecure) {
+                    this.lastError = "redirect from https:// to http:// not followed";
+                    return res;
+                }
+                string rest2 = loc.substring(nextSecure ? 8 : 7);
                 int slash2 = rest2.indexOf("/");
                 string authority2 = slash2 >= 0 ? rest2.substring(0, slash2) : rest2;
                 curPath = slash2 >= 0 ? rest2.substring(slash2) : "/";
@@ -583,8 +592,10 @@ class HttpClient {
                     }
                 } else {
                     curHost = authority2;
-                    curPort = 80;
+                    curPort = nextSecure ? 443 : 80;
                 }
+                curSecure = nextSecure;
+                if (curHost != firstHost) otherHost = true;
             } else if (loc.startsWith("/")) {
                 curPath = loc;
             } else {
@@ -602,7 +613,7 @@ class HttpClient {
 
     /** One request/response exchange on a fresh connection (Connection: close). */
     HttpResponse sendOnce(string hostName, int portNum, string method, string path, string body,
-                          string[] headerNames, string[] headerValues) {
+                          string[] headerNames, string[] headerValues, bool useTls = false, bool otherHost = false) {
         // ---- assemble headers: defaults, then per-request overrides ----
         string[] names = [];
         string[] values = [];
@@ -622,6 +633,42 @@ class HttpClient {
                     values.append(headerValues[j]);
                 }
             }
+        }
+
+        if (otherHost) {   // credentials stay with the host they were meant for
+            string[] keptNames = [];
+            string[] keptValues = [];
+            for (int i = 0; i < names.length(); i++) {
+                string lower = names[i].toLowerCase();
+                if (lower == "authorization" || lower == "cookie") continue;
+                keptNames.append(names[i]);
+                keptValues.append(values[i]);
+            }
+            names = keptNames;
+            values = keptValues;
+        }
+
+        if (useTls) {
+            if (this.indexOfHeader(names, "User-Agent") < 0) {
+                names.append("User-Agent");
+                values.append(this.userAgent);
+            }
+            if (!body.isEmpty() && this.indexOfHeader(names, "Content-Type") < 0) {
+                names.append("Content-Type");
+                values.append("text/plain; charset=utf-8");
+            }
+            string[] sendNames = [];
+            string[] sendValues = [];
+            for (int i = 0; i < names.length(); i++) {
+                string lower = names[i].toLowerCase();
+                if (lower == "host" || lower == "connection" || lower == "content-length") continue;
+                sendNames.append(names[i]);
+                sendValues.append(values[i]);
+            }
+            string url = "https://" + hostName + ":" + portNum.toString() + path;
+            string reply = nz_https_exchange(method, url, sendNames, sendValues, body, this.timeoutMs, this.maxResponseBytes);
+            if (reply.startsWith("E")) return this.failure(reply.substring(1));
+            return this.parseResponse(reply.substring(1), method);
         }
 
         string hostHeader = portNum == 80 ? hostName : hostName + ":" + portNum.toString();

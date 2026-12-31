@@ -1,0 +1,2 @@
+// The tests of this folder are the *_test.nz files: nzc test examples/testing
+write("run: nzc test examples/testing");

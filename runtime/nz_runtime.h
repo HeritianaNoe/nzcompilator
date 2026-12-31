@@ -201,6 +201,14 @@ void        nz_http_close(int32_t fd);
 int32_t     nz_http_connect(const char* host, int32_t port, int32_t timeoutMs);
 char*       nz_http_recv_all(int32_t connFd, int32_t maxBytes);
 char*       nz_http_dechunk(const char* body);
+char*       nz_https_exchange(const char* method, const char* url, NzStrArray* names, NzStrArray* values,
+                              const char* body, int64_t timeoutMs, int64_t maxBytes);
+char*       nz_enc_base64(const char* s, int64_t urlSafe);
+char*       nz_dec_base64(const char* s, int64_t urlSafe);
+char*       nz_enc_hex(const char* s);
+char*       nz_dec_hex(const char* s);
+char*       nz_enc_url(const char* s);
+char*       nz_dec_url(const char* s, int64_t plusAsSpace);
 
 /* ---- Exceptions (setjmp / longjmp) ----
  * Each exception has a kind (class name) and a message. nz_throw deduces the kind from

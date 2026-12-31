@@ -40,6 +40,7 @@
 #include <vector>
 #include <cstdlib>
 #include <filesystem>
+#include <chrono>
 #include <system_error>
 #include <algorithm>
 #include <map>
@@ -314,6 +315,7 @@ static void usage(const char* argv0) {
               << "  --emit-obj    Keep object file <n>.o\n"
               << "  --target <t>  Target triple, e.g. x86_64-w64-windows-gnu (cross-compile)\n"
               << "  --link <file> Link an additional native object or library into the NZ executable\n"
+              << "  test [dir]    Compile and run every *_test.nz file\n"
               << "  -run          Compile and run immediately (legacy; prefer: nzc run ...)\n"
               << "  --check       Only check the program (syntax + semantic), do not build\n"
               << "  --max-errors=N      Stop after N errors (default 1, 0 = no limit)\n"
@@ -394,6 +396,53 @@ static int runCmd(const std::vector<std::string>& args, bool quiet = false) {
     if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
     return 128;
 #endif
+}
+
+/* "nzc test [dir | file]": every *_test.nz is a program; exit code 0 means it passed. */
+static int runTests(const std::string& self, const fs::path& where) {
+    std::error_code ec;
+    std::vector<fs::path> files;
+    auto isTest = [](const fs::path& p) {
+        const std::string n = p.filename().u8string();
+        return n.size() > 8 && n.compare(n.size() - 8, 8, "_test.nz") == 0;
+    };
+    if (fs::is_regular_file(where, ec)) {
+        files.push_back(where);
+    } else {
+        for (fs::recursive_directory_iterator it(where, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().u8string();
+            if (it->is_directory(ec) && (name == "build" || (!name.empty() && name[0] == '.')))
+                it.disable_recursion_pending();
+            else if (isTest(it->path()))
+                files.push_back(it->path());
+        }
+    }
+    if (files.empty()) {
+        std::cerr << "[nzc] error: no *_test.nz file under " << where.u8string() << "\n";
+        return 1;
+    }
+    std::sort(files.begin(), files.end());
+
+    const fs::path out = fs::temp_directory_path() /
+        ("nzc-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(out);
+    const fs::path start = fs::current_path();
+    int passed = 0, failed = 0;
+    for (size_t i = 0; i < files.size(); ++i) {
+        const fs::path file = fs::absolute(files[i]);
+        const fs::path program = out / ("t" + std::to_string(i) + (kWindows ? ".exe" : ""));
+        fs::current_path(file.parent_path());          // tests open their data by relative path
+        const bool built = runCmd({self, "build", arg(file), "-o", arg(program)}, true) == 0;
+        if (!built) runCmd({self, "build", arg(file), "-o", arg(program)});   // again, to show why
+        const bool ok = built && runCmd({arg(program)}) == 0;
+        fs::current_path(start);
+        std::cout << (ok ? "PASS " : "FAIL ") << files[i].u8string() << (built ? "" : " (does not compile)") << "\n";
+        ok ? ++passed : ++failed;
+    }
+    fs::remove_all(out, ec);
+    std::cout << "\n" << passed << " passed, " << failed << " failed\n";
+    return failed ? 1 : 0;
 }
 
 static bool commandWorks(const std::string& exe) {
@@ -542,7 +591,7 @@ int main(int argc, char** argv) {
                 std::cerr << "[nzc] error: " << e.what() << "\n";
                 return 1;
             }
-        } else if (command.empty() && inputPath.empty() && (arg == "run" || arg == "build" || arg == "clear")) {
+        } else if (command.empty() && inputPath.empty() && (arg == "run" || arg == "build" || arg == "clear" || arg == "test")) {
             command = arg;
             if (arg == "run") runAfter = true;
         } else if (arg == "-o" && i + 1 < argc) {
@@ -585,6 +634,20 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    if (command == "test") {
+#ifdef _WIN32
+        const fs::path self = exeDir(argv[0]) / "nzc.exe";
+#else
+        const fs::path self = exeDir(argv[0]) / "nzc";
+#endif
+        try {
+            return runTests(arg(self), inputPath.empty() ? fs::path(".") : fs::u8path(inputPath));
+        } catch (const std::exception& e) {
+            std::cerr << "[nzc] error: " << e.what() << "\n";
+            return 1;
+        }
+    }
+
     // A directory with build.json is a project; any other input keeps the main.nz rule.
     //   nzc build          -> ./
     //   nzc build <dir>    -> <dir>/build.json, else <dir>/main.nz
@@ -619,7 +682,9 @@ int main(int argc, char** argv) {
                       << " (a .nz program starts from main.nz)\n";
             return 1;
         }
-        if (fs::path(inputPath).filename() != "main.nz") {
+        const std::string entry = fs::path(inputPath).filename().u8string();
+        const bool isTestFile = entry.size() > 8 && entry.compare(entry.size() - 8, 8, "_test.nz") == 0;
+        if (entry != "main.nz" && !isTestFile) {
             if (!Diagnostics::json()) std::cerr << "[nzc] warning: the entry file of a .nz program should be named main.nz ("
                       << inputPath << ")\n";
         }
@@ -983,6 +1048,10 @@ int main(int argc, char** argv) {
         }
 #endif
         link.insert(link.end(), {"-o", arg(exePath), winTarget ? "-lws2_32" : "-pthread"});
+        if (winTarget) link.push_back("-lwinhttp");                 // nz.net HTTPS
+#if defined(__linux__)
+        else link.push_back("-ldl");                                // nz.net HTTPS loads libcurl
+#endif
 #if defined(__linux__) && defined(NZ_ENABLE_NZNATIVE)
         if (!nzLoaderObject.empty()) link.push_back("-ldl");
 #endif
