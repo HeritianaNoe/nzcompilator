@@ -1823,6 +1823,96 @@ NzStrArray* nz_str_split(const char* s, const char* delim) {
     return a;
 }
 
+/* ---- CSV (RFC 4180): linear tokenizer and writer for nz.io.csv ----------- */
+static void nz_csv_emit(NzStrArray* out, char tag, char* buf, size_t len) {
+    buf[0] = tag;                                  /* buf[0] is reserved for the tag */
+    buf[len + 1] = '\0';
+    nz_str_array_push(out, buf);
+}
+
+NzStrArray* nz_csv_tokenize(const char* text, const char* delim) {
+    NzStrArray* out = nz_str_array_new();
+    if (!text) text = "";
+    const char d = delim && delim[0] ? delim[0] : ',';
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF)
+        text += 3;                                 /* UTF-8 BOM, written by Excel */
+    if (!*text) return out;
+    char* buf = (char*)malloc(strlen(text) + 2);
+    if (!buf) nz_throw_kind("OutOfMemoryException", "out of memory");
+    const char* p = text;
+    long line = 1;
+    for (;;) {
+        size_t n = 0;
+        if (*p == '"') {
+            const long opened = line;
+            ++p;
+            for (;;) {
+                if (!*p) {
+                    char msg[96];
+                    snprintf(msg, sizeof msg, "Eunterminated quoted field starting at line %ld", opened);
+                    nz_str_array_push(out, msg);
+                    free(buf);
+                    return out;
+                }
+                if (*p == '"') {
+                    if (p[1] == '"') { buf[1 + n++] = '"'; p += 2; continue; }
+                    ++p;
+                    break;
+                }
+                if (*p == '\n' || (*p == '\r' && p[1] != '\n')) ++line;
+                buf[1 + n++] = *p++;
+            }
+            if (*p && *p != d && *p != '\r' && *p != '\n') {
+                char msg[96];
+                snprintf(msg, sizeof msg, "Eunexpected text after closing quote at line %ld", line);
+                nz_str_array_push(out, msg);
+                free(buf);
+                return out;
+            }
+        } else {
+            while (*p && *p != d && *p != '\r' && *p != '\n') buf[1 + n++] = *p++;
+        }
+        nz_csv_emit(out, 'F', buf, n);
+        if (*p == d) { ++p; continue; }            /* another field, possibly empty */
+        nz_str_array_push(out, "R");
+        if (*p == '\r' && p[1] == '\n') p += 2;
+        else if (*p) ++p;
+        ++line;
+        if (!*p) break;                            /* a final newline adds no row */
+    }
+    free(buf);
+    return out;
+}
+
+char* nz_csv_format(NzStrArray* tokens, const char* delim) {
+    const char d = delim && delim[0] ? delim[0] : ',';
+    size_t total = 1;
+    for (int64_t i = 0; tokens && i < tokens->length; ++i)
+        total += tokens->data[i] ? strlen(tokens->data[i]) * 2 + 3 : 3;
+    char* out = (char*)malloc(total);
+    if (!out) nz_throw_kind("OutOfMemoryException", "out of memory");
+    size_t n = 0;
+    int first = 1;
+    for (int64_t i = 0; tokens && i < tokens->length; ++i) {
+        const char* t = tokens->data[i] ? tokens->data[i] : "F";
+        if (t[0] == 'R') { out[n++] = '\r'; out[n++] = '\n'; first = 1; continue; }
+        const char* v = t + 1;
+        int quote = strchr(v, d) || strchr(v, '"') || strchr(v, '\r') || strchr(v, '\n') ||
+                    v[0] == ' ' || (v[0] && v[strlen(v) - 1] == ' ') ||
+                    (first && (unsigned char)v[0] == 0xEF);
+        if (!first) out[n++] = d;
+        first = 0;
+        if (quote) out[n++] = '"';
+        for (; *v; ++v) {
+            if (*v == '"') out[n++] = '"';
+            out[n++] = *v;
+        }
+        if (quote) out[n++] = '"';
+    }
+    out[n] = '\0';
+    return out;
+}
+
 char* nz_str_join(NzStrArray* parts, const char* delim) {
     if (!parts || parts->length == 0) return nz_str_dup("");
     if (!delim) delim = "";

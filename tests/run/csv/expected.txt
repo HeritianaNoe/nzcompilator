@@ -1,0 +1,19 @@
+rows=2
+[a][b][c]
+[1][][3]
+rows=1
+[x,y][say "hi"][l1
+l2]
+rows=2
+[é][ü]
+[2][]
+rows=0
+rows=2
+[a][]
+[]
+5
+true
+CsvException: unterminated quoted field starting at line 1
+CsvException: unexpected text after closing quote at line 1
+bad delimiter
+CsvException: file not found: missing.csv

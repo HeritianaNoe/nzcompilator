@@ -3,7 +3,7 @@
 import nz.system;
 import nz.io;
 import nz.assets;
-import nz.json;
+import nz.io.json;
 import "board.nz";
 import "ai.nz";
 

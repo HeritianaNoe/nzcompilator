@@ -63,6 +63,10 @@ typedef struct {
 
 NzStrArray* nz_str_array_new(void);
 void        nz_str_array_push(NzStrArray* a, const char* value);
+
+/* nz.io.csv: tokens are "F<text>" (field), "R" (end of row), "E<message>" (syntax error). */
+NzStrArray* nz_csv_tokenize(const char* text, const char* delim);
+char*       nz_csv_format(NzStrArray* tokens, const char* delim);
 const char* nz_str_array_get(NzStrArray* a, int64_t index);
 void        nz_str_array_remove(NzStrArray* a, int64_t index);
 void        nz_str_array_remove_value(NzStrArray* a, const char* value);

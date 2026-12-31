@@ -1,2 +1,2 @@
-// Compatibility shim. Canonical implementation: lib/nz/xml.nz
-import nz.xml;
+// Compatibility shim. Canonical implementation: lib/nz/io/xml.nz
+import nz.io.xml;

@@ -3,7 +3,7 @@ import nz.math;
 import nz.system;
 import nz.io;
 import nz.assets;
-import nz.json;
+import nz.io.json;
 
 extern int nz_webview_available();
 extern int nz_app_create_handle();

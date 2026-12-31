@@ -1,4 +1,4 @@
-import nz.json;
+import nz.io.json;
 
 extern int nz_webview_available();
 extern int nz_app_create_handle();

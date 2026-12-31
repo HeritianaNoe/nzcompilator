@@ -1,0 +1,16 @@
+// nz.io.csv: parse, read by header name, modify, write and reload.
+import nz.io.csv;
+
+CsvTable t = Csv.parse("name,city,note\nRakoto,Antananarivo,\"likes \"\"NZ\"\", a lot\"\n");
+write("rows = {t.rowCount()}");
+write(t.value(1, "name") + " - " + t.value(1, "note"));
+
+t.addRow(["Rasoa", "Toamasina", "two\nlines"]);
+Csv.writeFile("people.csv", t);
+
+CsvTable back = Csv.readFile("people.csv");
+write("reloaded rows = {back.rowCount()}");
+write(back.value(2, "city"));
+
+// French Excel uses ";"
+write(Csv.stringify(Csv.parse("a;b,c\n", ";"), ";"));

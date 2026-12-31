@@ -1,5 +1,5 @@
 // Dynamic JSON example: nested objects, arrays, scalar values and RFC 8259 validation.
-import nz.json;
+import nz.io.json;
 import nz.io;
 
 string source = '{"name":"Rakoto","active":true,"score":18.5,"profile":{"city":"Antananarivo","level":2},"skills":["NZ","JavaScript","JSON"],"extra":null}';

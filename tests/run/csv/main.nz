@@ -1,0 +1,52 @@
+// CSV: quotes, delimiters, line breaks, empty fields, BOM-free round trip and errors.
+import nz.io.csv;
+
+void show(string text, string delimiter = ",") {
+    CsvTable t = Csv.parse(text, delimiter);
+    write("rows={t.rowCount()}");
+    int r = 0;
+    while (r < t.rowCount()) {
+        int c = 0;
+        string line = "";
+        while (c < t.columnCount(r)) {
+            line = line + "[" + t.get(r, c) + "]";
+            c = c + 1;
+        }
+        write(line);
+        r = r + 1;
+    }
+}
+
+show("a,b,c\r\n1,,3\r\n");
+show("\"x,y\",\"say \"\"hi\"\"\",\"l1\nl2\"");
+show("é;ü\r2;", ";");
+show("");
+show("a,\n\n");
+
+CsvTable t = Csv.parse("");
+t.addRow(["p,q", "\"", " pad ", "", "n\nm"]);
+string out = Csv.stringify(t);
+CsvTable back = Csv.parse(out);
+write(back.columnCount(0));
+write(Csv.stringify(back) == out);
+
+try {
+    Csv.parse("a,\"open");
+} catch (string e) {
+    write(e);
+}
+try {
+    Csv.parse("\"a\"b");
+} catch (string e) {
+    write(e);
+}
+try {
+    Csv.parse("a", ",,");
+} catch (string e) {
+    write("bad delimiter");
+}
+try {
+    Csv.readFile("missing.csv");
+} catch (string e) {
+    write(e);
+}

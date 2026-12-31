@@ -1,4 +1,4 @@
-import nz.json;
+import nz.io.json;
 string text = 'qwerty'; // Unicode
 write(text.length());
 write('qwerty'.length());

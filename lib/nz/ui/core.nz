@@ -4,7 +4,7 @@
  */
 package nz.ui.core;
 
-import nz.json;
+import nz.io.json;
 import nz.io;
 import nz.assets;
 

@@ -1,2 +1,2 @@
-// Compatibility shim. Canonical implementation: lib/nz/json.nz
-import nz.json;
+// Compatibility shim. Canonical implementation: lib/nz/io/json.nz
+import nz.io.json;

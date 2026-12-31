@@ -177,3 +177,8 @@ Bootstrap 5.3.9 et Konva 9.3.18 sont intégrés dans `nz_native` ; tout s'écrit
 Exemples : `examples/ui_widgets`, `ui_paint`, `ui_js_bridge`, `ui_audio_images`, `ui_video`.
 Médias : `assets/{images,audio,video}`. Le WebView lit la vidéo H.264 / WebM ; il ne lit pas le
 MPEG-4 Part 2 produit par `VideoWriter`.
+
+## nz.io.csv, nz.io.json, nz.io.xml
+
+- `import nz.io.csv;` : `Csv.parse`, `Csv.stringify`, `Csv.readFile`, `Csv.writeFile` (RFC 4180, `examples/csv`).
+- **Breaking change:** `nz.json` is now `nz.io.json`, and `nz.xml` is now `nz.io.xml`.

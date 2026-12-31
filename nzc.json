@@ -7,8 +7,9 @@
   "stdLibs": {
     "math": "lib/nz/math.nz",
     "net": "lib/nz/net.nz",
-    "json": "lib/nz/json.nz",
-    "xml": "lib/nz/xml.nz",
+    "json": "lib/nz/io/json.nz",
+    "xml": "lib/nz/io/xml.nz",
+    "csv": "lib/nz/io/csv.nz",
     "security": "lib/nz/security.nz",
     "io": "lib/nz/io.nz",
     "system": "lib/nz/system.nz",
