@@ -36,9 +36,11 @@ void Codegen::markLocation(const Token& at) {
     if (at.file <= 0) return;
     // Inside the standard library the user's own line is the useful one: leave it in place.
     const std::string path = Diagnostics::fileName(at.file);
-    const llvm::StringRef dir = llvm::sys::path::parent_path(path);
-    if (llvm::sys::path::filename(dir) == "nz" &&
-        llvm::sys::path::filename(llvm::sys::path::parent_path(dir)) == "lib") return;
+    // (sub-packages too: lib/nz/collections/map.nz, lib/nz/system/regex.nz, ...)
+    for (llvm::StringRef dir = llvm::sys::path::parent_path(path); !dir.empty();
+         dir = llvm::sys::path::parent_path(dir))
+        if (llvm::sys::path::filename(dir) == "nz" &&
+            llvm::sys::path::filename(llvm::sys::path::parent_path(dir)) == "lib") return;
     llvm::Value* text = getOrCreateString(path + ":" + std::to_string(at.line));
     builder_->CreateStore(text, locationSlot(*currentFn_));
 }

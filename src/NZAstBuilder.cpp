@@ -644,7 +644,7 @@ std::unique_ptr<CompilationUnit> NZAstBuilder::build(NZParser::CompilationUnitCo
             }
             bool packageStyle = i->qualifiedName() != nullptr;
             unit->declarations.push_back(std::make_unique<ImportDecl>(loc, name, packageStyle));
-            if (name == "nz.system" || name.rfind("nz.system", 0) == 0)
+            if (name == "nz.system")   // same rule as the driver: sub-packages do not enable Thread / Lock
                 unit->systemImported = true;
             continue;
         }

@@ -1,0 +1,65 @@
+// nz.collections.queue — Queue<T>: first in, first out
+package nz.collections.queue;
+
+class Queue<T> {
+    T[] data;
+    int head;
+
+    Queue() {
+        this.data = [];
+        this.head = 0;
+    }
+
+    int size() { return this.data.length() - this.head; }
+    bool isEmpty() { return this.size() == 0; }
+
+    void enqueue(T value) { this.data.add(value); }
+
+    T peek() {
+        if (this.isEmpty()) throw "Queue is empty";
+        return this.data[this.head];
+    }
+
+    T dequeue() {
+        T value = this.peek();
+        this.head = this.head + 1;
+        // drop the consumed part once it is half of the array (amortized O(1))
+        if (this.head * 2 >= this.data.length()) this.compact();
+        return value;
+    }
+
+    void compact() {
+        int n = this.size();
+        for (int i = 0; i < n; i = i + 1) this.data[i] = this.data[this.head + i];
+        while (this.data.length() > n) this.data.removeAt(this.data.length() - 1);
+        this.head = 0;
+    }
+
+    bool contains(T value) {
+        for (int i = this.head; i < this.data.length(); i = i + 1) {
+            if (this.data[i] == value) return true;
+        }
+        return false;
+    }
+
+    void clear() {
+        while (this.data.length() > 0) this.data.removeAt(this.data.length() - 1);
+        this.head = 0;
+    }
+
+    // front of the queue first
+    T[] toArray() {
+        T[] copy = [];
+        for (int i = this.head; i < this.data.length(); i = i + 1) copy.add(this.data[i]);
+        return copy;
+    }
+
+    string toString() {
+        string s = "[";
+        for (int i = this.head; i < this.data.length(); i = i + 1) {
+            if (i > this.head) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "]";
+    }
+}

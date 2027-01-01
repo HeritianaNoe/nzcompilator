@@ -1,4 +1,4 @@
-import nz.encoding;
+import nz.system.encoding;
 
 write(Encoding.base64Encode("salama"));
 write(Encoding.hexEncode("NZ"));

@@ -1,1 +1,2 @@
-package nz.collections;
+// Compatibility shim. Canonical implementation: lib/nz/collections.nz
+import nz.collections;

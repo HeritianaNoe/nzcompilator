@@ -245,6 +245,10 @@ struct UnitLoader {
                     std::string why = "cannot find package \"" + imp->path + "\" (looked for lib/" + pkg + ".nz)";
                     if (imp->path == "nz.datetime")
                         why = "package \"nz.datetime\" was renamed \"nz.system\": write 'import nz.system;'";
+                    if (imp->path == "nz.encoding")
+                        why = "package \"nz.encoding\" was renamed \"nz.system.encoding\": write 'import nz.system.encoding;'";
+                    if (imp->path == "nz.map")
+                        why = "package \"nz.map\" was renamed \"nz.collections.map\": write 'import nz.collections.map;'";
                     std::cerr << Diagnostics::format(imp->location, "error", why, int(imp->path.size())) << "\n";
                     return false;
                 }

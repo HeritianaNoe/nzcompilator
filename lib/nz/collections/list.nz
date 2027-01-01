@@ -1,0 +1,130 @@
+// nz.collections.list — List<T>: ordered list of values
+package nz.collections.list;
+
+class List<T> {
+    // Backing storage: for MVP we keep a parallel int[] / string[] style
+    // via type-specific runtime paths. User code sees only List<T>.
+    // Implementation note: fields typed with T; codegen monomorphizes.
+
+    T[] data;
+
+    List() {
+        this.data = [];
+    }
+
+
+    // Used by the compiler for `array.toList()`: copies the items and returns the list itself.
+    List<T> __fill(T[] items) {
+        this.addArray(items);
+        return this;
+    }
+
+    // Used by the compiler for `list.filter(x => ...)`.
+    T[] __items() => this.data;
+
+    int size() { return this.data.length(); }
+    bool isEmpty() { return this.data.length() == 0; }
+
+    void add(T value) {
+        this.data.add(value);
+    }
+
+    // Add every item of an array (replaces the former List(T[]) constructor:
+    // nzc keeps a single constructor per class, so overloads are not allowed here).
+    void addArray(T[] items) {
+        int n = items.length();
+        for (int i = 0; i < n; i = i + 1) {
+            this.data.add(items[i]);
+        }
+    }
+
+    // Add every item from another list without exposing the backing array.
+    void addAll(List<T> other) {
+        int n = other.size();
+        for (int i = 0; i < n; i = i + 1) {
+            this.data.add(other.get(i));
+        }
+    }
+
+    T get(int index) { return this.data[index]; }
+
+    T first() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[0];
+    }
+
+    T last() {
+        if (this.isEmpty()) throw "List is empty";
+        return this.data[this.data.length() - 1];
+    }
+
+    void insert(int index, T value) {
+        if (index < 0 || index > this.data.length()) throw "List index out of bounds";
+        this.data.add(value);
+        int i = this.data.length() - 1;
+        while (i > index) {
+            this.data[i] = this.data[i - 1];
+            i = i - 1;
+        }
+        this.data[index] = value;
+    }
+
+    void set(int index, T value) {
+        this.data[index] = value;
+    }
+
+    T removeAt(int index) {
+        T v = this.data[index];
+        this.data.removeAt(index);
+        return v;
+    }
+
+    // Remove the first matching VALUE. Returns false when not found.
+    bool remove(T value) {
+        int index = this.indexOf(value);
+        if (index < 0) return false;
+        this.data.removeAt(index);
+        return true;
+    }
+
+    // Backward-compatible alias.
+    bool removeValue(T value) {
+        return this.remove(value);
+    }
+
+    void clear() {
+        while (this.data.length() > 0) {
+            this.data.removeAt(this.data.length() - 1);
+        }
+    }
+
+    bool contains(T value) {
+        for (int i = 0; i < this.data.length(); i = i + 1) {
+            if (this.data[i] == value) return true;
+        }
+        return false;
+    }
+
+    int indexOf(T value) {
+        for (int i = 0; i < this.data.length(); i = i + 1) {
+            if (this.data[i] == value) return i;
+        }
+        return -1;
+    }
+
+    // a copy: changing it does not change the list
+    T[] toArray() {
+        T[] copy = [];
+        for (int i = 0; i < this.data.length(); i = i + 1) copy.add(this.data[i]);
+        return copy;
+    }
+
+    string toString() {
+        string s = "[";
+        for (int i = 0; i < this.data.length(); i = i + 1) {
+            if (i > 0) s = s + ", ";
+            s = s + "{this.data[i]}";
+        }
+        return s + "]";
+    }
+}

@@ -4285,7 +4285,7 @@ char* nz_https_exchange(const char* method, const char* url, NzStrArray* names, 
 }
 #endif
 
-/* ---- nz.encoding: Base64, hex and URL (percent) encoding ------------------ */
+/* ---- nz.system.encoding: Base64, hex and URL (percent) encoding ------------------ */
 static const char nz_b64_std[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static const char nz_b64_url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 

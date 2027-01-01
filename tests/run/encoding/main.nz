@@ -1,4 +1,4 @@
-import nz.encoding;
+import nz.system.encoding;
 
 void bad(string label, int which) {
     try {

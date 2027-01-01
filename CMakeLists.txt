@@ -164,7 +164,7 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
                      ../tests/run/catch_scope ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
                      ../tests/run/threads_future ../tests/run/string_order
                      ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
-                     ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv ../tests/run/encoding ../tests/run/map_array
+                     ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv ../tests/run/encoding ../tests/run/map_array ../tests/run/collections_split
                      ../tests/run/system_properties
                      ../tests/run/system_thread_pool
                      ../tests/run/system_thread_pool_errors

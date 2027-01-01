@@ -1,0 +1,29 @@
+// each collection can be imported alone
+import nz.collections.list;
+import nz.collections.map;
+import nz.collections.set;
+import nz.collections.queue;
+import nz.collections.stack;
+
+List<int> a = List<int>();
+a.add(1); a.add(2);
+int[] copy = a.toArray();
+copy.add(99);
+write("size={a.size()}");
+a.addAll(a);
+write(a.toString());
+a.addArray(a.toArray());
+write("size={a.size()}");
+a.clear();
+write("size={a.size()}");
+
+Map<string, int> m = {"a": 1};
+m.putAll(m);
+write("map={m.size()}");
+
+Set<int> s = Set<int>(); s.add(1); s.add(1);
+write("set={s.size()}");
+Queue<int> q = Queue<int>(); q.enqueue(7);
+write("queue={q.dequeue()}");
+Stack<int> st = Stack<int>(); st.push(8);
+write("stack={st.pop()}");

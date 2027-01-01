@@ -1187,7 +1187,7 @@ void SemanticAnalyzer::checkThisUsage(const Token& loc) {
     }
 }
 
-// `Map<K,V> m = {k: v, ...};`  becomes  `Map<K,V>().putInit(k, v)...` (class Map of nz.map).
+// `Map<K,V> m = {k: v, ...};`  becomes  `Map<K,V>().putInit(k, v)...` (class Map of nz.collections.map).
 void SemanticAnalyzer::lowerMapLiteral(const Type& t, ExprPtr& init) {
     if (!init || init->kind != ExprKind::MapLiteral || !isMapType(t)) return;
     auto* lit = static_cast<MapLiteralExpr*>(init.get());
