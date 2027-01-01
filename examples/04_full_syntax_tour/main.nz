@@ -16,7 +16,7 @@
 // 10. Exceptions : try/catch/throw, imbriquées, erreurs d'exécution
 // 11. Threads et Lock
 // 12. Bibliothèque : Math, Date/DateTime, Regex
-// 13. JSON, XML, sécurité, fichiers (nz.io.json, nz.io.xml, nz.security, nz.io)
+// 13. JSON, XML, sécurité, fichiers (nz.io.json, nz.io.xml, nz.system.security, nz.io)
 // 14. Bilan final qui relie tout
 //
 // Compilation :

@@ -1,31 +1,6 @@
 // Example: security
-// - nz.security          : pure NZ SecureToken / Hash / Aes (always works)
-// - nz.system.security   : libsodium (optional; weak stubs in runtime if not linked)
+// - nz.system.security : libsodium (optional; weak stubs in runtime if not linked)
 
-import nz.security;
-
-// Pure-NZ authenticated token (regression API used by tests/run/sealed_token)
-string a = SecureToken.seal("virement 100", "motdepasse");
-string b = SecureToken.seal("virement 100", "motdepasse");
-write("same seal twice? " + (a == b));
-string back = SecureToken.open(a, "motdepasse");
-write("opened: " + back);
-
-string last = a.substring(a.length() - 1);
-string flip = last == "0" ? "1" : "0";
-try {
-    write(SecureToken.open(a.substring(0, a.length() - 1) + flip, "motdepasse"));
-} catch (string e) {
-    write("tampered token rejected");
-}
-try {
-    write(SecureToken.open(a, "autre"));
-} catch (string e) {
-    write("wrong password rejected");
-}
-write("checksum: " + Hash.checksum("NZ"));
-
-// Optional libsodium demo (links via weak stubs when libnzsecurity is absent)
 import nz.system.security;
 
 if (!Security.available()) {
