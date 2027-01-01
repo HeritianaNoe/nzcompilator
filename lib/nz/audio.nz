@@ -1,6 +1,0 @@
-/**
- * Compatibility shim. Canonical package is now:
- *     import nz.stream.audio;
- */
-package nz.audio;
-import nz.stream.audio;

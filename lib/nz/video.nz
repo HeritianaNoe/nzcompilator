@@ -1,6 +1,0 @@
-/**
- * Compatibility shim. Canonical package is now:
- *     import nz.stream.video;
- */
-package nz.video;
-import nz.stream.video;
