@@ -1,2 +1,0 @@
-// Compatibility shim. Prefer: import nz.stream.audio;
-import nz.stream.audio;

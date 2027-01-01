@@ -1,3 +1,0 @@
-// Compatibility shim. Canonical pure-NZ helpers: lib/nz/security.nz (SecureToken, Hash, Aes).
-// Production crypto: import nz.system.security; (libsodium)
-import nz.security;
