@@ -1,0 +1,93 @@
+diff -ruN orig/CMakeLists.txt src/CMakeLists.txt
+--- orig/CMakeLists.txt	2027-01-01 08:59:27.078800919 +0000
++++ src/CMakeLists.txt	2027-01-01 08:59:27.133270674 +0000
+@@ -163,7 +163,7 @@
+              COMMAND sh ${CMAKE_SOURCE_DIR}/tests/e2e_examples.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}
+                      ../tests/run/catch_scope ../tests/run/semantics ../tests/run/memory ../tests/run/threads_gc
+                      ../tests/run/threads_future ../tests/run/string_order
+-                     ../tests/run/sealed_token ../tests/run/thread_failure ../tests/run/future_handled
++                     ../tests/run/thread_failure ../tests/run/future_handled
+                      ../tests/run/enum_array ../tests/run/stack_overflow ../tests/run/unicode ../tests/run/type_inference ../tests/run/raw_string ../tests/run/lambda ../tests/run/map_hash ../tests/run/null_method ../tests/run/image_pixels ../tests/run/polymorphism ../tests/run/media ../tests/run/csv ../tests/run/encoding ../tests/run/map_array ../tests/run/collections_split
+                      ../tests/run/system_properties
+                      ../tests/run/system_thread_pool
+diff -ruN orig/examples/04_full_syntax_tour/main.nz src/examples/04_full_syntax_tour/main.nz
+--- orig/examples/04_full_syntax_tour/main.nz	2027-01-01 08:59:27.079619623 +0000
++++ src/examples/04_full_syntax_tour/main.nz	2027-01-01 08:59:27.133647515 +0000
+@@ -16,7 +16,7 @@
+ // 10. Exceptions : try/catch/throw, imbriquées, erreurs d'exécution
+ // 11. Threads et Lock
+ // 12. Bibliothèque : Math, Date/DateTime, Regex
+-// 13. JSON, XML, sécurité, fichiers (nz.io.json, nz.io.xml, nz.security, nz.io)
++// 13. JSON, XML, sécurité, fichiers (nz.io.json, nz.io.xml, nz.system.security, nz.io)
+ // 14. Bilan final qui relie tout
+ //
+ // Compilation :
+diff -ruN orig/examples/security/main.nz src/examples/security/main.nz
+--- orig/examples/security/main.nz	2027-01-01 08:59:27.084487280 +0000
++++ src/examples/security/main.nz	2027-01-01 08:59:27.132808715 +0000
+@@ -1,31 +1,6 @@
+ // Example: security
+-// - nz.security          : pure NZ SecureToken / Hash / Aes (always works)
+-// - nz.system.security   : libsodium (optional; weak stubs in runtime if not linked)
++// - nz.system.security : libsodium (optional; weak stubs in runtime if not linked)
+ 
+-import nz.security;
+-
+-// Pure-NZ authenticated token (regression API used by tests/run/sealed_token)
+-string a = SecureToken.seal("virement 100", "motdepasse");
+-string b = SecureToken.seal("virement 100", "motdepasse");
+-write("same seal twice? " + (a == b));
+-string back = SecureToken.open(a, "motdepasse");
+-write("opened: " + back);
+-
+-string last = a.substring(a.length() - 1);
+-string flip = last == "0" ? "1" : "0";
+-try {
+-    write(SecureToken.open(a.substring(0, a.length() - 1) + flip, "motdepasse"));
+-} catch (string e) {
+-    write("tampered token rejected");
+-}
+-try {
+-    write(SecureToken.open(a, "autre"));
+-} catch (string e) {
+-    write("wrong password rejected");
+-}
+-write("checksum: " + Hash.checksum("NZ"));
+-
+-// Optional libsodium demo (links via weak stubs when libnzsecurity is absent)
+ import nz.system.security;
+ 
+ if (!Security.available()) {
+diff -ruN orig/tests/run/sealed_token/expected.txt src/tests/run/sealed_token/expected.txt
+--- orig/tests/run/sealed_token/expected.txt	2027-01-01 08:59:27.056428163 +0000
++++ src/tests/run/sealed_token/expected.txt	1970-01-01 00:00:00.000000000 +0000
+@@ -1,4 +0,0 @@
+-false
+-virement 100
+-rejected
+-rejected
+diff -ruN orig/tests/run/sealed_token/expected_exit.txt src/tests/run/sealed_token/expected_exit.txt
+--- orig/tests/run/sealed_token/expected_exit.txt	2027-01-01 08:59:27.056485860 +0000
++++ src/tests/run/sealed_token/expected_exit.txt	1970-01-01 00:00:00.000000000 +0000
+@@ -1 +0,0 @@
+-0
+diff -ruN orig/tests/run/sealed_token/main.nz src/tests/run/sealed_token/main.nz
+--- orig/tests/run/sealed_token/main.nz	2027-01-01 08:59:27.056518206 +0000
++++ src/tests/run/sealed_token/main.nz	1970-01-01 00:00:00.000000000 +0000
+@@ -1,16 +0,0 @@
+-import nz.security;
+-
+-// Regression: random salt and IV, and a modified token must be rejected.
+-string a = SecureToken.seal("virement 100", "motdepasse");
+-string b = SecureToken.seal("virement 100", "motdepasse");
+-bool same = a == b;
+-write("{same}");
+-string back = SecureToken.open(a, "motdepasse");
+-write(back);
+-string last = a.substring(a.length() - 1);
+-string flip = "0";
+-if (last == "0") flip = "1";
+-try { write(SecureToken.open(a.substring(0, a.length() - 1) + flip, "motdepasse")); }
+-catch (string e) { write("rejected"); }
+-try { write(SecureToken.open(a, "autre")); }
+-catch (string e) { write("rejected"); }

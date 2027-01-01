@@ -35,6 +35,19 @@ J
 (cd app && "$NZC" run > ../log 2>&1) || die "run inside project"
 has "5 6"
 
+# package names and package directories must match their declarations
+printf 'package app.wrong;\nint mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
+(cd app && "$NZC" run > ../log 2>&1) && die "package declaration did not match directory"
+grep -q 'does not match expected package' log || die "missing package declaration mismatch error"
+printf 'package app.utils;\nint mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
+cat > app/build.json <<'J'
+{ "project": "app", "defaultPackage": "app",
+  "packages": [ { "package": "app", "path": "a.nz", },
+                { "package": "app.utils", "path": "b.nz", }, ], }
+J
+(cd app && "$NZC" run > ../log 2>&1) && die "package path did not match directory"
+grep -q 'must be stored under' log || die "missing package directory mismatch error"
+
 # clear must never reach outside the build directory
 for bad in '.' '..' 'src' 'src/out' '/tmp'; do
   printf '{ "project": "app", "build": "%s" }\n' "$bad" > app/build.json

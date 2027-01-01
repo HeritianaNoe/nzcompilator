@@ -1,5 +1,6 @@
 #include "Parser.hpp"
 #include "Diagnostics.hpp"
+#include "PackageName.hpp"
 #include <iostream>
 #include <cctype>
 
@@ -428,6 +429,8 @@ DeclPtr Parser::parseImport() {
         Token part = consume(TokenType::Ident, "Expected identifier after '.' in package import");
         name += "." + part.lexeme;
     }
+    if (!isValidPackageName(name))
+        error(first, "Package names must contain only lowercase letters a-z, separated by dots");
     consume(TokenType::Semicolon, "Expected ';' after import");
     return std::make_unique<ImportDecl>(first, name, true);
 }
@@ -440,6 +443,8 @@ DeclPtr Parser::parsePackage() {
         Token part = consume(TokenType::Ident, "Expected identifier after '.' in package name");
         name += "." + part.lexeme;
     }
+    if (!isValidPackageName(name))
+        error(first, "Package names must contain only lowercase letters a-z, separated by dots");
     consume(TokenType::Semicolon, "Expected ';' after package declaration");
     return std::make_unique<PackageDecl>(first, name);
 }

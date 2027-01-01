@@ -1,5 +1,6 @@
 // Project mode: a directory holding build.json.
 #pragma once
+#include "PackageName.hpp"
 #include <cctype>
 #include <iostream>
 #include <filesystem>
@@ -114,6 +115,8 @@ inline Project load(const fs::path& dir) {
     get("build", p.build);
     if (p.name.empty() || p.name.find_first_of("/\\:") != std::string::npos || p.name[0] == '.')
         throw std::runtime_error("build.json: \"project\" must be a simple name");
+    if (!nz::isValidPackageName(p.defaultPackage))
+        throw std::runtime_error("build.json: \"defaultPackage\" must contain only lowercase letters a-z, separated by dots");
     if (!isInside(p.root) || !isInside(p.build))
         throw std::runtime_error("build.json: \"root\" and \"build\" must be sub-directories of the project");
     // "build" is emptied by nzc clear: it must never overlap the sources
@@ -124,6 +127,24 @@ inline Project load(const fs::path& dir) {
         const auto name = entry.object.find("package"), path = entry.object.find("path");
         if (name == entry.object.end() || path == entry.object.end())
             throw std::runtime_error("build.json: each package needs \"package\" and \"path\"");
+        const std::string& packageName = name->second.text;
+        if (!nz::isValidPackageName(packageName))
+            throw std::runtime_error("build.json: package names must contain only lowercase letters a-z, separated by dots");
+        if (packageName != p.defaultPackage &&
+            packageName.compare(0, p.defaultPackage.size() + 1, p.defaultPackage + ".") != 0)
+            throw std::runtime_error("build.json: package \"" + packageName + "\" must be \"" +
+                                     p.defaultPackage + "\" or a subpackage of it");
+        if (!isInside(path->second.text))
+            throw std::runtime_error("build.json: package paths must be files inside \"root\"");
+        std::string packageDir = packageName == p.defaultPackage
+            ? "" : packageName.substr(p.defaultPackage.size() + 1);
+        for (char& c : packageDir) if (c == '.') c = '/';
+        fs::path expectedDir = packageDir.empty() ? fs::path(".") : fs::u8path(packageDir);
+        fs::path actualDir = fs::u8path(path->second.text).parent_path().lexically_normal();
+        if (actualDir.empty()) actualDir = ".";
+        if (actualDir != expectedDir)
+            throw std::runtime_error("build.json: package \"" + packageName + "\" must be stored under \"" +
+                                     (packageDir.empty() ? p.root : p.root + "/" + packageDir) + "\"");
         p.packages[name->second.text].push_back(p.rootDir() / fs::u8path(path->second.text));
     }
     return p;
@@ -148,10 +169,13 @@ inline void create(const std::string& name) {
     bool ok = !name.empty() && (std::isalpha(static_cast<unsigned char>(name[0])) || name[0] == '_');
     for (char c : name) ok = ok && (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-');
     if (!ok || name == "nz") throw std::runtime_error("invalid project name '" + name + "' (letters, digits, _ and -)");
-    const fs::path dir = name;
-    if (fs::exists(dir)) throw std::runtime_error("'" + name + "' already exists");
     std::string pkg = name;
     for (char& c : pkg) if (c == '-') c = '_';
+    if (!nz::isValidPackageName(pkg))
+        throw std::runtime_error("invalid project name '" + name +
+                                 "' (the generated package must contain only lowercase letters a-z)");
+    const fs::path dir = name;
+    if (fs::exists(dir)) throw std::runtime_error("'" + name + "' already exists");
     fs::create_directories(dir / "src");
     fs::create_directories(dir / "build");
     auto write = [&](const char* file, const std::string& content) {

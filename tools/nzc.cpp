@@ -22,6 +22,7 @@
 #endif
 #include "SemanticAnalyzer.hpp"
 #include "Diagnostics.hpp"
+#include "PackageName.hpp"
 #include "Project.hpp"
 #ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
 #include "Codegen.hpp"
@@ -98,7 +99,8 @@ struct UnitLoader {
     fs::path installDir;                             // where nzc lives: fallback for lib/*.nz
     const nzproj::Project* project = nullptr;        // build.json: package -> files
 
-    bool loadPackage(const std::vector<fs::path>& files, const fs::path& entryFile) {
+    bool loadPackage(const std::vector<fs::path>& files, const std::string& packageName,
+                     const fs::path& entryFile) {
         for (const auto& f : files) {
             std::error_code ec;
             if (fs::equivalent(f, entryFile, ec)) continue;
@@ -106,7 +108,7 @@ struct UnitLoader {
                 std::cerr << "[nzc] error: build.json: file not found: " << f.string() << "\n";
                 return false;
             }
-            if (!load(f, false, true)) return false;
+            if (!load(f, false, true, packageName)) return false;
         }
         return true;
     }
@@ -164,7 +166,7 @@ struct UnitLoader {
         return false;
     }
 
-    bool load(const fs::path& file, bool entry, bool imported) {
+    bool load(const fs::path& file, bool entry, bool imported, const std::string& expectedPackage = "") {
         std::error_code ec;
         const std::string key = fs::weakly_canonical(file, ec).string();
 
@@ -213,6 +215,49 @@ struct UnitLoader {
             return false;
         }
 
+        for (const auto& d : unit->declarations) {
+            std::string packageName;
+            if (d->kind == DeclKind::Package)
+                packageName = static_cast<const PackageDecl*>(d.get())->name;
+            else if (d->kind == DeclKind::Import) {
+                const auto* imp = static_cast<const ImportDecl*>(d.get());
+                if (!imp->isPackageStyle) continue;
+                packageName = imp->path;
+            } else {
+                continue;
+            }
+            if (!isValidPackageName(packageName)) {
+                std::cerr << Diagnostics::format(d->location, "error",
+                             "Package names must contain only lowercase letters a-z, separated by dots",
+                             int(packageName.size())) << "\n";
+                return false;
+            }
+        }
+
+        if (!expectedPackage.empty()) {
+            const PackageDecl* declaredPackage = nullptr;
+            bool duplicatePackage = false;
+            for (const auto& d : unit->declarations) {
+                if (d->kind == DeclKind::Package) {
+                    if (declaredPackage) duplicatePackage = true;
+                    declaredPackage = static_cast<const PackageDecl*>(d.get());
+                }
+            }
+            if (duplicatePackage || !declaredPackage || declaredPackage->name != expectedPackage) {
+                const std::string actual = declaredPackage ? declaredPackage->name : "(no package declaration)";
+                const std::string message = duplicatePackage
+                    ? "a source file may declare only one package"
+                    : "package \"" + actual + "\" does not match expected package \"" +
+                      expectedPackage + "\" for this directory";
+                if (declaredPackage)
+                    std::cerr << Diagnostics::format(declaredPackage->location, "error", message,
+                                                     int(actual.size())) << "\n";
+                else
+                    std::cerr << Diagnostics::plain(file.string(), message) << "\n";
+                return false;
+            }
+        }
+
         // 1. imports first (depth-first), so their declarations come before ours
         for (auto& d : unit->declarations) {
             if (d->kind != DeclKind::Import) continue;
@@ -222,7 +267,7 @@ struct UnitLoader {
             if (project && imp->isPackageStyle) {
                 const auto own = project->packages.find(imp->path);
                 if (own != project->packages.end()) {
-                    if (!loadPackage(own->second, project->rootDir() / "main.nz")) return false;
+                    if (!loadPackage(own->second, imp->path, project->rootDir() / "main.nz")) return false;
                     continue;
                 }
             }
@@ -271,7 +316,7 @@ struct UnitLoader {
                              int(imp->path.size()) + 2) << "\n";
                 return false;
             }
-            if (!load(target, false, true)) return false;
+            if (!load(target, false, true, imp->isPackageStyle ? imp->path : "")) return false;
         }
 
         // 2. this file's own declarations
@@ -784,9 +829,11 @@ int main(int argc, char** argv) {
             // files of the default package are visible to main.nz without an import
             loader.project = &project;
             const auto own = project.packages.find(project.defaultPackage);
-            if (own != project.packages.end() && !loader.loadPackage(own->second, inputPath)) return 1;
+            if (own != project.packages.end() &&
+                !loader.loadPackage(own->second, project.defaultPackage, inputPath)) return 1;
         }
-        if (!loader.load(inputPath, true, false) || !loader.loadDateTime()) return 1;
+        if (!loader.load(inputPath, true, false, inProject ? project.defaultPackage : "") ||
+            !loader.loadDateTime()) return 1;
         auto unit = std::make_unique<CompilationUnit>();
         unit->filename = inputPath;
         unit->declarations = std::move(loader.decls);

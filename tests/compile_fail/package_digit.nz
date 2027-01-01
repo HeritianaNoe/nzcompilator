@@ -1,0 +1,2 @@
+// EXPECT: Package names must contain only lowercase letters a-z
+package app2;

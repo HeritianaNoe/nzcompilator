@@ -109,6 +109,10 @@ A command is required: `nzc main.nz -o main` is now an error.
 
 In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
 `defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
+Package and dotted package-import names contain only lowercase ASCII letters `a`–`z`, with dots separating components.
+They must match the directory below `root`: for `defaultPackage` `app`, package `app.utils`
+must be stored under `src/utils`. A package declaration that does not match the configured
+package name is an error.
 
 ## Logical operators (`&&` / `||`)
 
