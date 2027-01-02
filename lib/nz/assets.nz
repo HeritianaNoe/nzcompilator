@@ -2,6 +2,8 @@
 // For programmatic load/play of files use the dedicated packages:
 //   import nz.images;   // PNG/JPEG/…  (stb_image)
 //   import nz.audio;    // WAV/MP3/…   (miniaudio)
+package nz.assets;
+
 import nz.io;
 
 class Assets {

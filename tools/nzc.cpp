@@ -243,17 +243,15 @@ struct UnitLoader {
                     declaredPackage = static_cast<const PackageDecl*>(d.get());
                 }
             }
-            if (duplicatePackage || !declaredPackage || declaredPackage->name != expectedPackage) {
-                const std::string actual = declaredPackage ? declaredPackage->name : "(no package declaration)";
+            // No "package" line: the file takes the default package of its directory.
+            if (duplicatePackage || (declaredPackage && declaredPackage->name != expectedPackage)) {
+                const std::string& actual = declaredPackage->name;
                 const std::string message = duplicatePackage
                     ? "a source file may declare only one package"
                     : "package \"" + actual + "\" does not match expected package \"" +
                       expectedPackage + "\" for this directory";
-                if (declaredPackage)
-                    std::cerr << Diagnostics::format(declaredPackage->location, "error", message,
-                                                     int(actual.size())) << "\n";
-                else
-                    std::cerr << Diagnostics::plain(file.string(), message) << "\n";
+                std::cerr << Diagnostics::format(declaredPackage->location, "error", message,
+                                                 int(actual.size())) << "\n";
                 return false;
             }
         }

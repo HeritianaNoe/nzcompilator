@@ -39,6 +39,10 @@ has "5 6"
 printf 'package app.wrong;\nint mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
 (cd app && "$NZC" run > ../log 2>&1) && die "package declaration did not match directory"
 grep -q 'does not match expected package' log || die "missing package declaration mismatch error"
+
+# no "package" line: the default package of the directory applies
+printf 'int mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
+(cd app && "$NZC" run > ../log 2>&1) || die "file without package declaration was rejected"
 printf 'package app.utils;\nint mult(int a, int b){ return a * b; }\n' > app/src/utils/b.nz
 cat > app/build.json <<'J'
 { "project": "app", "defaultPackage": "app",
