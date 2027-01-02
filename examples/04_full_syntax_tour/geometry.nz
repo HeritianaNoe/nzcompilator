@@ -2,6 +2,8 @@
 // Montre : interface, classe abstraite, héritage, override, static, const global,
 // fonction libre, appel du constructeur parent, import relatif.
 
+package examples.fullsyntaxtour;
+
 const double GEOMETRY_EPSILON = 0.0001;
 
 interface Shape {

@@ -1,4 +1,6 @@
 // Example: nz.io.zip (miniz)
+package examples.zip;
+
 import nz.io.zip;
 import nz.system;
 

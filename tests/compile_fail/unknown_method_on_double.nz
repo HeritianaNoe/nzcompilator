@@ -1,3 +1,5 @@
 // EXPECT: has no method
+package tests.compilefail;
+
 double d = 3.9;
 int a = d.toInt();

@@ -1,4 +1,6 @@
 // Run with: nzc test examples/testing
+package examples.testing;
+
 import nz.test;
 
 class Boom implements Action {

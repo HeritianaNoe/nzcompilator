@@ -1,3 +1,5 @@
+package examples.uiseparate;
+
 import nz.io.json;
 import nz.io;
 import nz.assets;

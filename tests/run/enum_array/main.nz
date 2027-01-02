@@ -1,3 +1,5 @@
+package tests.run.enumarray;
+
 enum P { E, W }
 P[] g = [];
 g.add(P.E); g.add(P.E);

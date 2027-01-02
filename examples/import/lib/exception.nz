@@ -4,6 +4,8 @@
 //   import "lib/exception.nz";
 //   ensure(n > 0, "n must be positive");
 
+package examples.importdemo.lib;
+
 class Err {
     // Lance une exception si cond est faux
     static void ensure(bool cond, string message) {

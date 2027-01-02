@@ -1,4 +1,6 @@
 // Function / method overloading demo
+package examples.overload;
+
 class Kajy {
     Kajy() {}
 

@@ -1,4 +1,6 @@
 // EXPECT: error
 // length is a method on arrays: write length()
+package tests.compilefail;
+
 int[] a = [1, 2, 3];
 write(a.length);

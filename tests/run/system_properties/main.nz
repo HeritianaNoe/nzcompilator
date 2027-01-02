@@ -1,3 +1,5 @@
+package tests.run.systemproperties;
+
 import nz.system;
 import nz.system.datetime;
 import nz.system.regex;

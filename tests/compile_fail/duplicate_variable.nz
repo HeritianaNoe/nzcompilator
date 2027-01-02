@@ -1,3 +1,5 @@
 // EXPECT: already defined
+package tests.compilefail;
+
 int x = 1;
 int x = 2;

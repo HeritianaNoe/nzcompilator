@@ -1,6 +1,8 @@
 // board.nz - lalàn'ny Fanorona 5 (avy amin'ny lib/models/board.dart)
 
 // int fa tsy enum : mbola tsy zakan'ny nzc ny array enum (int[])
+package examples.uifanoronadimy;
+
 const int EMPTY = 0;
 const int WHITE = 1;
 const int BLACK = 2;

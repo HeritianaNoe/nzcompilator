@@ -1,3 +1,5 @@
+package examples.future;
+
 import nz.system;
 
 int kajy_mavesatra(int n) {

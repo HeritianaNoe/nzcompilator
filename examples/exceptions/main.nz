@@ -1,5 +1,7 @@
 // exceptions/main.nz – try / catch / throw
 
+package examples.exceptions;
+
 void mayFail(int x) {
     if (x < 0) {
         throw "x must be >= 0";

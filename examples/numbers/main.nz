@@ -3,6 +3,8 @@
 //   bin = 0b0101
 //   oct = 0o765   (prefix before the digits: 0b = binary, 0o = octal, 0x = hexadecimal)
 
+package examples.numbers;
+
 int h = 0xFFF;
 int b = 0b0101;
 int o = 0o765;

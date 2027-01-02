@@ -1,4 +1,6 @@
 // shift counts use their low 6 bits (int is 64-bit, as Java long)
+package tests.run.semantics;
+
 import nz.math;
 int one = 1;
 int n = 72;

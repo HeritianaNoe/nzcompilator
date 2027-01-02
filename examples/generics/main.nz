@@ -1,5 +1,7 @@
 // generics/main.nz — List<T>, Map<K,V>, nested List<List<int>>, identity<T>
 // Requires monomorphization: specialized methods match concrete T / K / V.
+package examples.generics;
+
 import nz.collections;
 
 write("========== List<int> ==========");

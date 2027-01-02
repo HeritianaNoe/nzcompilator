@@ -1,4 +1,6 @@
 // map(): a new array or list, the source stays as it was
+package examples.arraymap;
+
 int[] isa = [1, 2, 3, 4, 5];
 int[] avoRoa = isa.map(n => n * 2);
 

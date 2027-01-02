@@ -4,6 +4,8 @@
 //   `catch (Exception e)`, `catch (string e)` and `catch (e)` catch everything.
 //   e.getMessage() is the message, e.getName() is the kind.
 
+package examples.exceptionkinds;
+
 import nz.exception;
 
 int zero = 0;

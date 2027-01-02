@@ -4,6 +4,8 @@
 // if/else, for/while/do-while, arrays, indexing, methods, break/continue,
 // functions, return values and recursion.
 
+package examples.languagefundamentals;
+
 int square(int value) {
     return value * value;
 }

@@ -5,6 +5,8 @@
 //
 // Run from the compiler distribution root so that lib/nz/ is discoverable.
 
+package examples.realworldproject;
+
 import nz.io.json;
 import nz.io;
 import nz.system;

@@ -1,3 +1,5 @@
+package examples.uibootstrap;
+
 import nz.io.json;
 
 extern int nz_webview_available();

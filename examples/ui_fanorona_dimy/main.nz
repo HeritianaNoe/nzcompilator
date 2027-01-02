@@ -1,5 +1,7 @@
 // Fanorona dimy: fenetre (page.html) + AI Alpha-Beta anaty thread.
 // board.nz sy ai.nz : mitovy amin'ny version console.
+package examples.uifanoronadimy;
+
 import nz.system;
 import nz.io;
 import nz.assets;

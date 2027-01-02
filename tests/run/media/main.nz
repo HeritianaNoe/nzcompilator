@@ -1,4 +1,6 @@
 // PNG, JPEG, WAV, MP3, damaged input, and ids that are forged, freed or outlive Audio.
+package tests.run.media;
+
 import nz.images;
 import nz.stream.audio;
 

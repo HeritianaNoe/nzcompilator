@@ -1,3 +1,5 @@
+package tests.run.typeinference;
+
 enum Piece { EMPTY, WHITE }
 
 class Board {

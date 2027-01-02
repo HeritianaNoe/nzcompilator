@@ -11,7 +11,7 @@ export NZ_CLANG="$CLANG"
 TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 cd "$TMP" || exit 1
-echo 'write("ok");' > main.nz
+echo 'package app; write("ok");' > main.nz
 for out in 'a$(touch PWNED).bin' 'b`touch PWNED`.bin' 'c";touch PWNED;".bin' 'd e & f.bin'; do
   "$NZC" build main.nz -o "$out" > build.log 2>&1 || { echo "FAIL build: $out"; cat build.log; exit 1; }
   [ ! -e PWNED ] || { echo "FAIL: shell injection through -o $out"; exit 1; }

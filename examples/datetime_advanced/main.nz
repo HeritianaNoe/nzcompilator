@@ -1,4 +1,6 @@
 // datetime_advanced/main.nz — format, parse, more Date/DateTime usage
+package examples.datetimeadvanced;
+
 import nz.system.datetime;
 
 write("=== Date format / parse ===");

@@ -1,4 +1,6 @@
 // Images et audio dans une fenêtre. Fichiers : assets/images, assets/audio.
+package examples.uiaudioimages;
+
 import nz.ui.widgets;
 import nz.system;
 import nz.images;

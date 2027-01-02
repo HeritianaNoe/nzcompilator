@@ -1,3 +1,5 @@
 // EXPECT: without a 'return'
+package tests.compilefail;
+
 int f(int n) { while (true) { if (n > 0) { break; } return 1; } }
 write("{f(0)}");

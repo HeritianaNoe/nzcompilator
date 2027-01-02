@@ -4,6 +4,8 @@
 // object construction, object references, arrays of primitive values,
 // block-bodied methods, structs and method calls.
 
+package examples.objectoriented;
+
 interface Describable {
     string describe();
 }

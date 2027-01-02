@@ -1,3 +1,5 @@
+package tests.run.futurehandled;
+
 import nz.system;
 
 // An exception that main receives through Future.get() is handled: exit code 0.

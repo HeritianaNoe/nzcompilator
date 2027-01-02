@@ -1,4 +1,6 @@
 // pixels() returns a GC-managed copy: repeated calls must not accumulate memory.
+package tests.run.imagepixels;
+
 import nz.images;
 
 Image img = Image.create(2, 1, 3, [1, 2, 3, 4, 5, 6]);

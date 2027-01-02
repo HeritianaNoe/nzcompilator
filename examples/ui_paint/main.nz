@@ -1,4 +1,6 @@
 // nz.ui.paint : formes, glisser-déposer, animation, dessin à main levée.
+package examples.uipaint;
+
 import nz.ui.widgets;
 import nz.system;
 import nz.ui.paint;

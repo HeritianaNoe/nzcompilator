@@ -1,6 +1,8 @@
 // var  = inferred type, MUTABLE
 // const = inferred or explicit type, IMMUTABLE (Cannot assign to const variable)
 
+package examples.varinfer;
+
 var message = "Bonjour";   // string, mutable
 var nombre = 42;           // int, mutable
 var ok = true;             // bool, mutable

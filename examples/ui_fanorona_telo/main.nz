@@ -1,4 +1,6 @@
 // Fanorona telo: fenetre (page.html) + AI Minimax anaty thread (Future<int>).
+package examples.uifanoronatelo;
+
 import nz.math;
 import nz.system;
 import nz.io;

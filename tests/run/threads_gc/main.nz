@@ -1,4 +1,6 @@
 // Allocations, exceptions and collections on 4 threads at once: prints only corrupted values, then done.
+package tests.run.threadsgc;
+
 import nz.system;
 import nz.exception;
 

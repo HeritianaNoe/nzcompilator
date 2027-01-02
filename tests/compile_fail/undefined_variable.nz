@@ -1,2 +1,4 @@
 // EXPECT: Undefined identifier
+package tests.compilefail;
+
 int z = y + 1;

@@ -1,5 +1,7 @@
 // conditions/main.nz – if / else, switch, ternaire, && || !
 
+package examples.conditions;
+
 int age = 20;
 
 if (age >= 18) {

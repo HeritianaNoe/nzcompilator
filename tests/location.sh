@@ -10,7 +10,7 @@ export NZ_CLANG="$CLANG"
 TMP="${TMPDIR:-/tmp}/nz_loc_$$"; mkdir -p "$TMP"
 fail=0
 check() {   # <name> <source> <expected "file:line">
-  mkdir -p "$TMP/$1"; printf '%b' "$2" > "$TMP/$1/main.nz"
+  mkdir -p "$TMP/$1"; printf 'package app; %b' "$2" > "$TMP/$1/main.nz"
   (cd "$TMP/$1" && "$NZC" build main.nz -o app >build.log 2>&1) || { echo "FAIL  $1: build"; cat "$TMP/$1/build.log"; fail=1; return; }
   "$TMP/$1/app" >/dev/null 2>"$TMP/$1/err"
   if grep -q "at main.nz:$3\$" "$TMP/$1/err"; then echo "ok    $1"

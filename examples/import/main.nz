@@ -6,6 +6,8 @@
 // plusieurs fois (ici mathx.nz, via main.nz et via animals.nz) n'est chargé
 // qu'une seule fois. Seul main.nz possède la fonction main().
 
+package examples.importdemo;
+
 import "lib/mathx.nz";
 import "lib/animals";
 

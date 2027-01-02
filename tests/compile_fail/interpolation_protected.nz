@@ -1,4 +1,6 @@
 // EXPECT: protected access
+package tests.compilefail;
+
 class A { int v; }
 A a = new A();
 write("{a.v}");

@@ -1,4 +1,6 @@
 // nz.ui.widgets : boutons, champs, cases, menu, barre d'outils, dialogues, événements.
+package examples.uiwidgets;
+
 import nz.ui.widgets;
 import nz.system;
 

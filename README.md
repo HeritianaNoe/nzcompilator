@@ -107,6 +107,9 @@ nzc build main.nz -o main
 
 A command is required: `nzc main.nz -o main` is now an error.
 
+Every `.nz` file (including `main.nz` and `*_test.nz`) must declare its package, e.g. `package app;`.
+A file without one is an error.
+
 In `build.json`, each entry of `packages` maps a package name to a file under `root`. Files of
 `defaultPackage` are visible to `main.nz` without an import; other packages need `import`.
 Package and dotted package-import names contain only lowercase ASCII letters `a`–`z`, with dots separating components.

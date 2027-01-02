@@ -1,4 +1,6 @@
 // http_client/main.nz – nz.io HttpClient (plain http:// only)
+package examples.httpclient;
+
 import nz.net;
 
 HttpClient client = HttpClient("127.0.0.1", 8080);

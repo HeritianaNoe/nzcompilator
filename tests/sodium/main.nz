@@ -1,4 +1,6 @@
 // Release check: the real libsodium backend must be linked (not a stub).
+package tests.sodium;
+
 import nz.system.security;
 import nz.system;
 

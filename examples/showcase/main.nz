@@ -12,6 +12,8 @@
 //   nzc examples/showcase -o showcase
 //   ./showcase
 
+package examples.showcase;
+
 import nz.math;
 import nz.exception;
 

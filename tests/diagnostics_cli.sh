@@ -4,7 +4,7 @@ nzc=$1
 dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$dir"' EXIT
 cd "$dir" || exit 1
-printf 'foo();\nbar();\nbaz();\n' > main.nz
+printf 'package app; foo();\nbar();\nbaz();\n' > main.nz
 check() { # <expected number of errors> <options...>
     want=$1; shift
     "$nzc" --check main.nz "$@" >/dev/null 2>err.txt

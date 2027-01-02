@@ -1,4 +1,6 @@
 // Tic-tac-toe: ianao (X) vs AI (O). Fenetre (page.html) + AI anaty thread (Future<int>).
+package examples.uitictactoe;
+
 import nz.math;
 import nz.system;
 import nz.io;

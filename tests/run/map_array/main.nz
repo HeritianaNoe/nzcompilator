@@ -1,4 +1,6 @@
 // map() on arrays and lists: new collection, the source is unchanged, the element type may change.
+package tests.run.maparray;
+
 import nz.collections;
 
 class Olona {

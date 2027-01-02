@@ -1,3 +1,5 @@
+package tests.run.lambda;
+
 import nz.collections;
 
 int ampiana(int a, int b) => a + b;

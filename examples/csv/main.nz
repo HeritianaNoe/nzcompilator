@@ -1,4 +1,6 @@
 // nz.io.csv: parse, read by header name, modify, write and reload.
+package examples.csv;
+
 import nz.io.csv;
 
 CsvTable t = Csv.parse("name,city,note\nRakoto,Antananarivo,\"likes \"\"NZ\"\", a lot\"\n");

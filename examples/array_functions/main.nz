@@ -1,4 +1,6 @@
 // Fonctions de tableau : insert, reverse, sort, toList, max, min, sum
+package examples.arrayfunctions;
+
 import nz.collections;
 
 string[] fruits = ["paoma", "akondro", "manga"];

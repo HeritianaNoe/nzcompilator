@@ -1,4 +1,6 @@
 // The object decides which method runs, not the declared type of the variable.
+package tests.run.polymorphism;
+
 class A {
     void f() { write("A"); }
     void g(int n) { write("A int {n}"); }

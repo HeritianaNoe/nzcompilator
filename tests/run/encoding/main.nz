@@ -1,3 +1,5 @@
+package tests.run.encoding;
+
 import nz.system.encoding;
 
 void bad(string label, int which) {

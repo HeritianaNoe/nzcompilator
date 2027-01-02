@@ -1,5 +1,7 @@
 // finally/main.nz – the finally clause runs on EVERY way out of a try statement
 
+package examples.finallydemo;
+
 int counter = 0;
 
 int withReturn() {

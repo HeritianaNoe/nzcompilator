@@ -1,3 +1,5 @@
+package tests.run.systemthreadpoolerrors;
+
 import nz.system;
 
 int completed = 0;

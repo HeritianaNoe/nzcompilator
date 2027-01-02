@@ -1,3 +1,5 @@
+package tests.run.threadfailure;
+
 import nz.system;
 
 // Regression: an uncaught exception in a thread must not end with exit code 0.

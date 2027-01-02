@@ -1,6 +1,8 @@
 // string_utils.nz
 // left / right / toChar / reverse + Palindrome, CountVowels, AnagramCheck, CapitalizeWords
 
+package examples.nzstringutils;
+
 string left(string s, int n) {
     if (n <= 0) return "";
     if (n >= s.length()) return s;

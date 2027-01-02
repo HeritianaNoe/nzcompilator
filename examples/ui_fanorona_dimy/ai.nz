@@ -1,4 +1,6 @@
 // ai.nz - Minimax + Alpha-Beta (avy amin'ny lib/ai/alphabeta.dart)
+package examples.uifanoronadimy;
+
 import "board.nz";
 
 const int INF = 100000;

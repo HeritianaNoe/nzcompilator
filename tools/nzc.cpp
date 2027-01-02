@@ -198,8 +198,8 @@ struct UnitLoader {
                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
                     usesDateTime = true;
         }
-        // Package of this file: declared, else expected by the import, else its directory name.
-        std::string ownPackage = expectedPackage;
+        // Package of this file, as declared (mandatory, checked after parsing).
+        std::string ownPackage;
         {
             const auto w = Qualifier::words(source);
             for (size_t i = 0; i + 1 < w.size(); ++i)
@@ -208,7 +208,6 @@ struct UnitLoader {
                     for (size_t k = i + 2; k + 1 < w.size() && w[k].text == "."; k += 2) ownPackage += "." + w[k + 1].text;
                     break;
                 }
-            if (ownPackage.empty()) ownPackage = fs::path(key).parent_path().filename().string();
         }
         int syntaxErrors = 0;
         auto parse = [&](const std::string& text) {
@@ -260,7 +259,8 @@ struct UnitLoader {
             }
         }
 
-        if (!expectedPackage.empty()) {
+        // Every source file declares exactly one package.
+        {
             const PackageDecl* declaredPackage = nullptr;
             bool duplicatePackage = false;
             for (const auto& d : unit->declarations) {
@@ -269,9 +269,18 @@ struct UnitLoader {
                     declaredPackage = static_cast<const PackageDecl*>(d.get());
                 }
             }
-            // No "package" line: the file takes the default package of its directory.
-            if (duplicatePackage || (declaredPackage && declaredPackage->name != expectedPackage)) {
-                const std::string& actual = declaredPackage->name;
+            if (!declaredPackage) {
+                // suggest a name made from the directory (package names: a-z and dots only)
+                std::string suggestion;
+                for (char c : expectedPackage.empty() ? fs::path(key).parent_path().filename().string() : expectedPackage)
+                    if ((c >= 'a' && c <= 'z') || c == '.') suggestion += c;
+                if (!isValidPackageName(suggestion)) suggestion = "app";
+                std::cerr << Diagnostics::plain(file.string(),
+                             "missing package declaration: add 'package " + suggestion + ";' at the top of the file") << "\n";
+                return false;
+            }
+            const std::string& actual = declaredPackage->name;
+            if (duplicatePackage || (!expectedPackage.empty() && actual != expectedPackage)) {
                 const std::string message = duplicatePackage
                     ? "a source file may declare only one package"
                     : "package \"" + actual + "\" does not match expected package \"" +

@@ -7,6 +7,8 @@
 //
 // Implémentation pure .nz (séries de Taylor, Newton) – pas de lib C math.
 
+package examples.importdemo.lib;
+
 class Math {
     // ==========================================================
     // Constantes

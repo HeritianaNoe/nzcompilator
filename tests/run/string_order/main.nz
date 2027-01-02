@@ -1,3 +1,5 @@
+package tests.run.stringorder;
+
 import nz.system.regex;
 
 // Regression: < <= > >= must compare the text of strings, not their addresses.

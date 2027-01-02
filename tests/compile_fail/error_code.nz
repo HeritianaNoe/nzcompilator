@@ -1,2 +1,4 @@
 // EXPECT: error[NZ0202]
+package tests.compilefail;
+
 foo();

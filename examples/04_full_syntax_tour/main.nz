@@ -23,6 +23,8 @@
 //   nzc examples/04_full_syntax_tour -o tour -run
 // =============================================================================
 
+package examples.fullsyntaxtour;
+
 import "lib/geometry.nz";      // import relatif (fichier .nz)
 import nz.math;                // import de paquet (lib/nz/math.nz)
 import nz.collections;

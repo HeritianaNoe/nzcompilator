@@ -1,4 +1,6 @@
 // XML usage: nested elements, escape, parse, save/load (UTF-8).
+package examples.xml;
+
 import nz.io.xml;
 import nz.io;
 

@@ -1,3 +1,5 @@
 // EXPECT: Missing '}' in string interpolation
+package tests.compilefail;
+
 int a = 1;
 write("{a");

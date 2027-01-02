@@ -1,3 +1,5 @@
+package tests.run.systemthreadpool;
+
 import nz.system;
 
 int total = 0;

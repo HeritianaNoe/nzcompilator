@@ -1,4 +1,6 @@
 // Lalao NZ amin'ny fenêtre (WebView); ny HTML/CSS/JS dia ato anatin'ity rakitra ity.
+package examples.uibreakout;
+
 import nz.io;
 import nz.assets;
 

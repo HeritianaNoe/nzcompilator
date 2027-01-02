@@ -1,3 +1,5 @@
+package examples.lock;
+
 import nz.system;
 
 int kaonty = 0;

@@ -1,6 +1,8 @@
 // class – inheritance, constructor chaining, override, polymorphism
 // (optional `new` is accepted: new Chien(...) == Chien(...))
 
+package examples.classdemo;
+
 class Animal {
     protected string nom;
 

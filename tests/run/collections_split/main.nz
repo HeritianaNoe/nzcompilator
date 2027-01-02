@@ -1,4 +1,6 @@
 // each collection can be imported alone
+package tests.run.collectionssplit;
+
 import nz.collections.list;
 import nz.collections.map;
 import nz.collections.set;

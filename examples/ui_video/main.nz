@@ -1,4 +1,6 @@
 // Vidéo dans une fenêtre : lecture par le WebView (H.264), infos et miniature par nz.video.
+package examples.uivideo;
+
 import nz.ui.widgets;
 import nz.system;
 import nz.stream.video;

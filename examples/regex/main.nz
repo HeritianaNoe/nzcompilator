@@ -1,4 +1,6 @@
 // regex/main.nz — regular-expression API
+package examples.regex;
+
 import nz.system.regex;
 
 write("=== Regex ===");

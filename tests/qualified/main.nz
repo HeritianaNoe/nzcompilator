@@ -1,3 +1,5 @@
+package tests.qualified;
+
 import org.a.user;
 import org.b.user;
 

@@ -1,3 +1,5 @@
+package tests.run.threadsfuture;
+
 import nz.system;
 
 int bad(int k) { int[] a = [1]; return a[k]; }

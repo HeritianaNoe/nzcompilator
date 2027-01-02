@@ -1,2 +1,4 @@
-// EXPECT: :2:16: error[NZ0201]
+// EXPECT: :4:16: error[NZ0201]
+package tests.compilefail;
+
 write("Aina = {nope}");

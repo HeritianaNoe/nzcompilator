@@ -65,6 +65,18 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             }
 
             checkTypeExists(v->type, v->location);
+            // for (T x : list): iterate the items of a List<T> as an array (no copy).
+            const bool forEachSource = v->name.rfind("__nz_fe_arr_", 0) == 0 && v->initializer;
+            if (forEachSource) {
+                analyzeExpr(v->initializer.get());
+                const Type ct = typeOf(v->initializer.get());
+                if (ct.name == "List" && ct.typeArgs.size() == 1) {
+                    const Token at = v->initializer->location;
+                    v->initializer = std::make_unique<CallExpr>(at,
+                        std::make_unique<MemberExpr>(at, std::move(v->initializer), "__items"),
+                        std::vector<ExprPtr>{});
+                }
+            }
             if (v->type.kind == TypeKind::Unknown && v->initializer) {   // const/var x = expr;  (incl. array literals)
                 Type inferred = typeOf(v->initializer.get());
                 // Arrays are inferred too so that `for (T x : [a, b, c])` and `var xs = [1,2]` work.
@@ -85,7 +97,7 @@ void SemanticAnalyzer::analyzeStmt(Stmt* stmt) {
             lowerMapLiteral(v->type, v->initializer);
 
             if (v->initializer) {
-                analyzeExpr(v->initializer.get());
+                if (!forEachSource) analyzeExpr(v->initializer.get());   // already done above (once only)
                 Type it = typeOf(v->initializer.get());
                 const Expr* in = v->initializer.get();
                 const bool unknownDeclared = v->type.kind == TypeKind::Class && !v->type.name.empty() &&

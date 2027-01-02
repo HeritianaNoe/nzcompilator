@@ -1,3 +1,5 @@
+package examples.functions;
+
 void findPerimeter(int length, int breadth) {
   int perimeter = 2 * (length + breadth);
   write("The perimeter is {perimeter}");

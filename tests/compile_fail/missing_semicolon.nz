@@ -1,3 +1,5 @@
 // EXPECT: error
+package tests.compilefail;
+
 int x = 1
 write("{x}");

@@ -1,5 +1,7 @@
 // null_reference – only strings, arrays and objects can be null.
 // int, double and bool are never null (there is no T? type): they hold 0, 0.0, false by default.
+package examples.nullreference;
+
 class Olona {
     public int taona;
     public string anarana;

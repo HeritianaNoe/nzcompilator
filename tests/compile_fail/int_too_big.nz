@@ -1,2 +1,4 @@
 // EXPECT: is out of range for int
+package tests.compilefail;
+
 int x = 9223372036854775808;

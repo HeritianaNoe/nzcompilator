@@ -3,6 +3,8 @@
  *
  *   nzc run examples/sqlite --link ../../build-nzsqlite/libnzsqlite.so
  */
+package examples.sqlite;
+
 import nz.sqlite;
 import nz.system;
 

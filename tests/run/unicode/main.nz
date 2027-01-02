@@ -1,3 +1,5 @@
+package tests.run.unicode;
+
 import nz.io.json;
 string text = 'qwerty'; // Unicode
 write(text.length());

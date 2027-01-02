@@ -1,3 +1,5 @@
 // EXPECT: error[NZ0241]
 // length is a method: property access must fail
+package tests.compilefail;
+
 write('qwerty'.length);

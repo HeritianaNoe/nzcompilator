@@ -1,4 +1,6 @@
 // CSV: quotes, delimiters, line breaks, empty fields, BOM-free round trip and errors.
+package tests.run.csv;
+
 import nz.io.csv;
 
 void show(string text, string delimiter = ",") {

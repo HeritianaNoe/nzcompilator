@@ -1,3 +1,5 @@
+package examples.threadlifecycle;
+
 import nz.system;
 
 void worker(int n) {

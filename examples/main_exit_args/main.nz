@@ -2,6 +2,8 @@
 // A .nz program has no main(): the statements of main.nz are the program.
 // System.args() (nz.system) gives the command line (args[0] = program name) and
 // exit(code) ends the program with an exit code.
+package examples.mainexitargs;
+
 import nz.system;
 
 string[] args = System.args();

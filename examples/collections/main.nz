@@ -1,4 +1,6 @@
 // collections/main.nz — real generics: List<T>, Map<K,V>, function type params
+package examples.collections;
+
 import nz.collections;
 
 write("=== List<int> ===");

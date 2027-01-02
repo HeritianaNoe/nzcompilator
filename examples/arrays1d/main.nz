@@ -1,5 +1,7 @@
 // arrays/main.nz – tableaux 1D de plusieurs types + for-each
 // int[]
+package examples.arraysd;
+
 int[] nums;
 nums = [];              // tableau vide
 nums.add(10);

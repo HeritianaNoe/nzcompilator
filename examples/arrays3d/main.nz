@@ -1,6 +1,8 @@
 // 3D arrays (nested arrays). 4D is not supported and should error.
 // string[][][] eleves : [group][row][name]
 
+package examples.arraysd;
+
 string[][][] eleves = [
     [
         ["Jean", "Marie"],

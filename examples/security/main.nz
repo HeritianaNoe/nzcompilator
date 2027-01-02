@@ -1,6 +1,8 @@
 // Example: security
 // - nz.system.security : libsodium (optional; weak stubs in runtime if not linked)
 
+package examples.security;
+
 import nz.system.security;
 
 if (!Security.available()) {

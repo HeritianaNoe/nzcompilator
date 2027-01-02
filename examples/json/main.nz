@@ -1,4 +1,6 @@
 // Dynamic JSON example: nested objects, arrays, scalar values and RFC 8259 validation.
+package examples.json;
+
 import nz.io.json;
 import nz.io;
 

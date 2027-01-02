@@ -1,3 +1,5 @@
 // EXPECT: did you mean 'while'?
+package tests.compilefail;
+
 whlie (true) {
 }

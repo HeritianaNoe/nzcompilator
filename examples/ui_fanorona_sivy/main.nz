@@ -1,5 +1,7 @@
 // Fanoron-tsivy (9x5): fenetre (page.html) + AI negamax/alpha-beta anaty thread.
 // Mitovy ny lojika amin'ny examples/fanorona_sivy/main.nz (console).
+package examples.uifanoronasivy;
+
 import nz.system;
 import nz.io;
 import nz.assets;

@@ -1,2 +1,4 @@
 // EXPECT: Package names must contain only lowercase letters a-z
+package tests.compilefail;
+
 import app2;

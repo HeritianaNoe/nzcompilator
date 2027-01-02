@@ -1,3 +1,5 @@
 // EXPECT: 1 error - compilation stopped
+package tests.compilefail;
+
 int a = ;
 int b = ;

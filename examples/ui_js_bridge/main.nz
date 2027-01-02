@@ -1,4 +1,6 @@
 // Communication JavaScript <-> NZ.
+package examples.uijsbridge;
+
 import nz.ui.widgets;
 import nz.system;
 

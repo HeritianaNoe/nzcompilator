@@ -1,5 +1,7 @@
 // strings_extra/main.nz — new string methods: split, replace, contains, pad, repeat...
 
+package examples.stringsextra;
+
 string str = "bonjour tous le monde!";
 
 write("=== Native string methods ===");

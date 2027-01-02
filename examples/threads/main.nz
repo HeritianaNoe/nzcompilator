@@ -1,3 +1,5 @@
+package examples.threads;
+
 import nz.system;
 
 void asa_faha_iray(int isa) {

@@ -1,4 +1,6 @@
 // file/main.nz – File: text + binary stream (UTF-8 paths)
+package examples.files;
+
 import nz.io;
 
 const rakitra = File("soratra.txt");

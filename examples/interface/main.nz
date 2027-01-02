@@ -1,5 +1,7 @@
 // interfaceTest.nz – interface + implements
 
+package examples.interfacedemo;
+
 interface Shape {
     double area();
     string name();

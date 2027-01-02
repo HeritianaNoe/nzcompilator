@@ -1,5 +1,7 @@
 // Lecture clavier et parseInt avec bases numeriques
 
+package examples.consoleinput;
+
 write("Anaranao:");
 string s = readLine();
 if (s == null || s.trim().isEmpty) {

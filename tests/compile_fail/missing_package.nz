@@ -1,0 +1,2 @@
+// EXPECT: missing package declaration
+write("ok");

@@ -1,5 +1,7 @@
 // Example: enum + switch (payment methods)
 
+package examples.enumdemo;
+
 enum FombaFandoavana {
     VOLA_MADIO,
     MOBILE_MONEY,

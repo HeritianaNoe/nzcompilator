@@ -4,6 +4,8 @@
 //   string          : always "" by default (length 0)
 //   int, double and bool can never be null (there is no T? type)
 
+package examples.defaults;
+
 double gd;     // global -> 0.0
 int gi;        // global -> 0
 bool gb;       // global -> false

@@ -5,6 +5,8 @@
 // string is always "" by default (length 0).
 // Value types (int, double, bool) cannot be compared with null.
 
+package examples.nullable;
+
 double gd;     // global -> 0.0
 int gi;        // global -> 0
 bool gb;       // global -> false

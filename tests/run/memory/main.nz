@@ -1,5 +1,7 @@
 // Allocates several GB in total: it only finishes in bounded memory if garbage is collected,
 // and only prints the right values if nothing reachable is collected.
+package tests.run.memory;
+
 class Node {
     public int v;
     public string name;

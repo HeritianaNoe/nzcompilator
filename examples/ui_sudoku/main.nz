@@ -1,4 +1,6 @@
 // Sudoku: fenetre (page.html). Ny famoronana grille dia atao anaty thread.
+package examples.uisudoku;
+
 import nz.math;
 import nz.system;
 import nz.io;

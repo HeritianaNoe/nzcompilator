@@ -4,6 +4,8 @@
 // ------------------------------------------------------------
 // 1. Classe utilitaire avec membres static (calculs)
 // ------------------------------------------------------------
+package examples.demo;
+
 class MathUtils {
     static int add(int a, int b) {
         return a + b;

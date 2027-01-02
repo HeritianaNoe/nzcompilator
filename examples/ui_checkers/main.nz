@@ -1,4 +1,6 @@
 // Checkers 8x8, mpilalao 2: ny fitsipika ao amin'ny NZ, ny HTML/CSS/JS koa ato; sary sy feo ao amin'ny assets/.
+package examples.uicheckers;
+
 import nz.io;
 import nz.assets;
 

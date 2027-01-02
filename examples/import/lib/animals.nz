@@ -1,6 +1,8 @@
 // lib/animals.nz – classes importées ; il importe lui-même mathx.nz
 // (le chemin est relatif au fichier qui contient l'import)
 
+package examples.importdemo.lib;
+
 import "mathx.nz";
 
 abstract class Animal {

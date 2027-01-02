@@ -1,6 +1,8 @@
 // hello.nz – interpolation + arrays demo
 // A .nz program always starts from main.nz; this file shows the basics.
 
+package examples.hello;
+
 write("Hello from .nz language!");
 
 int x = 10;

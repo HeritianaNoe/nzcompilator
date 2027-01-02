@@ -1,3 +1,5 @@
+package examples.gcstress;
+
 import nz.system;
 string[] keep;
 int work(int n) {

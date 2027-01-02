@@ -1,3 +1,5 @@
 // EXPECT: cannot find package
+package tests.compilefail;
+
 import nz.nothing;
 write("x");

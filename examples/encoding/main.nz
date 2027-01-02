@@ -1,3 +1,5 @@
+package examples.encoding;
+
 import nz.system.encoding;
 
 write(Encoding.base64Encode("salama"));

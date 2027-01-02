@@ -1,3 +1,5 @@
+package tests.run.maphash;
+
 import nz.collections;
 
 Map<int, int> m = Map<int, int>();

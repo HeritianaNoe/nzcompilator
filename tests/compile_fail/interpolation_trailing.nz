@@ -1,2 +1,4 @@
 // EXPECT: Invalid expression in string interpolation {a b}
+package tests.compilefail;
+
 write("v={a b}");

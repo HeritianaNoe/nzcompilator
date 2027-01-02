@@ -1,2 +1,4 @@
 // EXPECT: error
+package tests.compilefail;
+
 int x = "abc";

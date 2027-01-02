@@ -1,4 +1,6 @@
 // Calling a method on null must throw, even when the method reads no field.
+package tests.run.nullmethod;
+
 class P {
     void f() { write("must not print"); }
 }

@@ -1,5 +1,7 @@
 // NZNative C ABI imported directly by NZ.
 // NZ int is 64-bit; NZNative's *_handle API deliberately uses int64_t.
+package examples.ui;
+
 extern int nz_webview_available();
 extern int nz_app_create_handle();
 extern void nz_app_destroy_handle(int app);

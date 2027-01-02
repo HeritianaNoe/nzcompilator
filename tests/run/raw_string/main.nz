@@ -1,3 +1,5 @@
+package tests.run.rawstring;
+
 string css = r"""
 body { color: "red"; }
 if (a) { s = 'x\n' + `${a}`; }

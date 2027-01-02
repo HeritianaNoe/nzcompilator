@@ -1,6 +1,8 @@
 // examples/visibility – public / private / protected
 // Default: fields = protected; methods and constructors = public.
 
+package examples.visibility;
+
 class BankAccount {
     private string owner;
     private double balance = 0.0;

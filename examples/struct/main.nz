@@ -4,6 +4,8 @@
 //   Point(3, 6)       positional (declaration order)
 //   then field assign  p.x = ...
 
+package examples.structdemo;
+
 struct Point {
     int x;
     int y;

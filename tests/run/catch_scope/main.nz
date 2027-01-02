@@ -1,3 +1,5 @@
+package tests.run.catchscope;
+
 class A { public string id; A() { id = "ok"; } }
 A make() { return A(); }
 try { throw "x"; } catch (e) { write("c " + e); }

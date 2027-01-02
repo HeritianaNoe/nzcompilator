@@ -1,6 +1,8 @@
 // math_demo – utilise la bibliothèque Math via package
 //   import nz.math;
 
+package examples.mathdemo;
+
 import nz.math;
 
 write("=== Math lib (import nz.math) ===");
