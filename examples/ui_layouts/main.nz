@@ -13,7 +13,7 @@ if (ui == null) {
 
 BorderBox root = BorderBox();
 root.setPadding(8);
-ui.add(root);
+ui.setLayout(root);
 
 Label title = Label("Lohateny");
 title.setStyle("font-size: 24px; color: #0d6efd");

@@ -245,7 +245,7 @@ MPEG-4 Part 2 produit par `VideoWriter`.
 
 `import nz.ui.layouts;` : `HBox`, `VBox`, `GridBox(lignes, colonnes, espace)`, `FlowBox`, `StackBox`, `BorderBox`.
 `import nz.ui.widgets;` : `Label`, `Button`, `TextField`, `CheckBox`, `RadioButton`, `ImageView`, `ComboBox`, `ListView`, `AudioPlayer`, `VideoView`, `Panel`, `Menu`, `MenuItem`, `ToolButton`, `ToolSeparator`.
-`import nz.ui.paint;` : `PaintBox` (puis `paint()` après `ui.add`).
+`import nz.ui.paint;` : `PaintBox` (puis `paint()` après `ui.setLayout`).
 
 Tous ont `setStyle(css)`, `setPadding(n)`, `setMargin(n)`, `setMargin(haut, droite, bas, gauche)`, `setVisible(bool)`.
 Événements : `bouton.clicked(e)`, `liste.changed(e)`. Exemples : `examples/ui_layouts`, `examples/ui_widget_state`.

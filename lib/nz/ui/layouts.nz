@@ -2,7 +2,7 @@
  * nz.ui.layouts — layouts built on Bootstrap (flex / grid).
  *
  *   BorderBox root = BorderBox();
- *   ui.add(root);
+ *   ui.setLayout(root);
  *   root.setLeft(VBox(8, Button("Dashboard"), Button("Settings")));
  *
  * Constructors and addAll() take up to 8 widgets; use add() for more.

@@ -34,7 +34,7 @@ Button playNz = Button("Jouer avec nz.audio");
 Button stopNz = Button("Arrêter", "secondary");
 root.addAll(heading, ImageView("images/sample.png", 320), Label(info),
     AudioPlayer("audio/sample.wav"), HBox(8, playNz, stopNz));
-ui.add(root);
+ui.setLayout(root);
 
 Sound s = null;
 UiEvent e = ui.waitEvent();

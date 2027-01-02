@@ -36,7 +36,7 @@ Button play = Button("Lire");
 Button pause = Button("Pause", "secondary");
 root.addAll(heading, player, HBox(8, play, pause), Label(info));
 if (thumb != "") root.add(ImageView(thumb, 160));
-ui.add(root);
+ui.setLayout(root);
 
 UiEvent e = ui.waitEvent();
 while (e != null) {

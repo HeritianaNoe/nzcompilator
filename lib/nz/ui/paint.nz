@@ -125,7 +125,7 @@ class PaintBox extends Widget {
     }
     /** Only once the widget is shown in a window. */
     Paint paint() {
-        if (win == null) throw "PaintBox: add it to the window before drawing";
+        if (win == null) throw "PaintBox: show its layout with ui.setLayout() before drawing";
         return Paint(win, id);
     }
 }

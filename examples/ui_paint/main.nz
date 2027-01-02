@@ -24,9 +24,9 @@ PaintBox board = PaintBox(720, 440);
 Label status = Label("Prêt.");
 VBox root = VBox(8, board, status);
 root.setPadding(8);
-ui.add(root);
+ui.setLayout(root);
 
-// dessiner : après ui.add()
+// dessiner : après ui.setLayout()
 Paint p = board.paint();
 p.rect("box", 30, 30, 140, 90, "tomato");
 p.draggable("box", true);

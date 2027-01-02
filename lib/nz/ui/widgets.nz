@@ -18,6 +18,7 @@ import nz.ui.layouts;
 
 class Gui {
     public UiWindow win;
+    public Layout layout;
 
     Gui(UiWindow w) {
         win = w;
@@ -35,7 +36,18 @@ class Gui {
     bool isOpen() { return win.isOpen(); }
     void close() { win.close(); }
 
-    /** Shows a widget or layout in the window. */
+    /** The layout that fills the window; it replaces the previous one. */
+    void setLayout(Layout root) {
+        if (layout != null) {
+            if (root != null && root.id == layout.id) return;
+            win.op("remove", UiArg.s("id", layout.id));
+            layout.unmount();
+        }
+        layout = root;
+        if (root != null) root.mount(win, "");
+    }
+
+    /** Menu and toolbar entries (they have their own place, outside the layout). */
     void add(Widget w) {
         if (w != null) w.mount(win, "");
     }

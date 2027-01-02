@@ -41,7 +41,7 @@ form.addAll(name, news, HBox(16, mg, fr), HBox(8, save, reset));
 Label status = Label("Prêt.");
 VBox root = VBox(8, form, status);
 root.setPadding(8);
-ui.add(root);
+ui.setLayout(root);
 
 bool dark = false;
 UiEvent e = ui.waitEvent();
