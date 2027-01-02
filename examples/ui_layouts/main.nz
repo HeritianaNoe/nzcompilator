@@ -1,0 +1,84 @@
+// nz.ui.layouts : HBox, VBox, GridBox, FlowBox, StackBox, BorderBox, ListView, ComboBox.
+package examples.uilayouts;
+
+import nz.ui.layouts;
+import nz.ui.widgets;
+import nz.system;
+
+Gui ui = Gui.open("NZ layouts", 800, 650);
+if (ui == null) {
+    write("Pas de WebView (ou NZ_HEADLESS=1).");
+    exit(0);
+}
+
+BorderBox root = BorderBox();
+root.setPadding(8);
+ui.add(root);
+
+Label title = Label("Lohateny");
+title.setStyle("font-size: 24px; color: #0d6efd");
+root.setTop(title);
+
+Button dashboard = Button("Dashboard");
+Button settings = Button("Settings", "secondary");
+VBox sidebar = VBox(8, dashboard, settings);
+root.setLeft(sidebar);
+
+ComboBox language = ComboBox();
+language.addItem("Malagasy");
+language.addItem("Français");
+language.addItem("English");
+
+TextField name = TextField("Anarana", "Soraty eto");
+Button add = Button("Ampio");
+ListView people = ListView();
+people.addItem("Aina");
+people.addItem("Hery");
+
+GridBox form = GridBox(2, 2, 8);
+form.add(language, 0, 0);
+form.add(name, 1, 0);
+form.add(add, 1, 1);
+
+FlowBox tags = FlowBox(6);
+tags.addAll(Button("NZ", "outline-primary"), Button("LLVM", "outline-primary"), Button("Bootstrap", "outline-primary"));
+
+Label back = Label("Ambany");
+back.setStyle("background-color: #cfe2ff; padding: 24px");
+Label front = Label("Ambony");
+front.setStyle("background-color: #ffe69c");
+front.setMargin(8);
+StackBox stack = StackBox(back, front);
+
+root.setCenter(VBox(12, form, people, tags, stack));
+
+Button cancel = Button("Cancel", "light");
+cancel.setStyle("background-color: #f0f0f0");
+Button save = Button("Save");
+HBox footer = HBox(10);
+footer.addAll(cancel, save);
+footer.setMargin(8, 8, 8, 10);
+root.setBottom(footer);
+
+UiEvent e = ui.waitEvent();
+while (e != null) {
+    if (add.clicked(e)) {
+        string value = name.getText();
+        if (value != "") {
+            people.addItem(value);
+            name.setText("");
+        }
+    } else if (people.changed(e)) {
+        title.setText("Voafidy : " + people.getSelected());
+    } else if (language.changed(e)) {
+        title.setText("Fiteny : " + language.getSelected());
+    } else if (save.clicked(e)) {
+        ui.toast("Voatahiry: " + people.size().toString() + " olona");
+    } else if (cancel.clicked(e)) {
+        break;
+    } else if (e.type == "error") {
+        write("Erreur UI : " + e.value);
+    }
+    e = ui.waitEvent();
+}
+ui.close();

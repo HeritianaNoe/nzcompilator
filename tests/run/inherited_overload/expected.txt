@@ -1,0 +1,5 @@
+base
+one
+four
+put base 7
+put base

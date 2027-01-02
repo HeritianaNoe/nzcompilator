@@ -1,0 +1,185 @@
+/**
+ * nz.ui.layouts — layouts built on Bootstrap (flex / grid).
+ *
+ *   BorderBox root = BorderBox();
+ *   ui.add(root);
+ *   root.setLeft(VBox(8, Button("Dashboard"), Button("Settings")));
+ *
+ * Constructors and addAll() take up to 8 widgets; use add() for more.
+ */
+package nz.ui.layouts;
+
+import nz.ui.core;
+
+class Layout extends Widget {
+    public Widget[] children;
+    public string baseClass;
+
+    Layout() { children = []; baseClass = ""; }
+
+    void add(Widget w) {
+        if (w == null) return;
+        if (w.id == id) throw "a layout cannot contain itself";
+        if (indexOf(w) >= 0) return;
+        children.add(w);
+        if (win != null) w.mount(win, id);
+    }
+    void addAll(Widget a = null, Widget b = null, Widget c = null, Widget d = null, Widget e = null, Widget f = null, Widget g = null, Widget h = null) { add(a); add(b); add(c); add(d); add(e); add(f); add(g); add(h); }
+
+    int indexOf(Widget w) {
+        for (int i = 0; i < children.length(); i = i + 1) {
+            if (children[i].id == w.id) return i;
+        }
+        return -1;
+    }
+    int size() { return children.length(); }
+
+    void remove(Widget w) {
+        if (w == null) return;
+        int i = indexOf(w);
+        if (i < 0) return;
+        children.removeAt(i);
+        if (win != null) win.op("remove", UiArg.s("id", w.id));
+        w.unmount();
+    }
+    void removeAll() {
+        while (children.length() > 0) remove(children[0]);
+    }
+
+    override void render(string parent) {
+        win.op("box", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.s("value", baseClass));
+        for (Widget child : children) child.mount(win, id);
+    }
+    override void unmount() {
+        win = null;
+        for (Widget child : children) child.unmount();
+    }
+
+    void gap(int spacing) {
+        if (spacing > 0) setStyle("gap: " + spacing.toString() + "px");
+    }
+}
+
+/** Children side by side. */
+class HBox extends Layout {
+    HBox(int spacing = 0, Widget a = null, Widget b = null, Widget c = null, Widget d = null, Widget e = null, Widget f = null, Widget g = null, Widget h = null) {
+        baseClass = "d-flex flex-row align-items-center";
+        gap(spacing);
+        add(a); add(b); add(c); add(d); add(e); add(f); add(g); add(h);
+    }
+}
+
+/** Children one above the other. */
+class VBox extends Layout {
+    VBox(int spacing = 0, Widget a = null, Widget b = null, Widget c = null, Widget d = null, Widget e = null, Widget f = null, Widget g = null, Widget h = null) {
+        baseClass = "d-flex flex-column";
+        gap(spacing);
+        add(a); add(b); add(c); add(d); add(e); add(f); add(g); add(h);
+    }
+}
+
+/** Like HBox, but wraps to the next line when there is no room. */
+class FlowBox extends Layout {
+    FlowBox(int spacing = 0, Widget a = null, Widget b = null, Widget c = null, Widget d = null, Widget e = null, Widget f = null, Widget g = null, Widget h = null) {
+        baseClass = "d-flex flex-wrap align-items-start";
+        gap(spacing);
+        add(a); add(b); add(c); add(d); add(e); add(f); add(g); add(h);
+    }
+}
+
+/** rows x columns; add(w) fills row by row, add(w, row, column) picks the cell (from 0). */
+class GridBox extends Layout {
+    public int rows;
+    public int columns;
+
+    GridBox(int rowCount = 1, int columnCount = 1, int spacing = 0) {
+        if (rowCount < 1 || columnCount < 1) throw "GridBox needs at least 1 row and 1 column";
+        rows = rowCount;
+        columns = columnCount;
+        baseClass = "d-grid align-items-end";
+        setStyle("grid-template-columns: repeat(" + columns.toString() + ", minmax(0, 1fr))");
+        setStyle("grid-template-rows: repeat(" + rows.toString() + ", auto)");
+        gap(spacing);
+    }
+
+    void add(Widget w, int row, int column) {
+        if (w == null) return;
+        if (row < 0 || row >= rows || column < 0 || column >= columns) {
+            throw "GridBox cell out of range: " + row.toString() + ", " + column.toString();
+        }
+        int r = row + 1;
+        int c = column + 1;
+        w.setStyle("grid-row: " + r.toString() + "; grid-column: " + c.toString());
+        add(w);
+    }
+}
+
+/** Children on top of each other (Z order): the last one added is in front. */
+class StackBox extends Layout {
+    public int front;
+
+    StackBox(Widget a = null, Widget b = null, Widget c = null, Widget d = null, Widget e = null, Widget f = null, Widget g = null, Widget h = null) {
+        baseClass = "d-grid nz-stack";
+        front = 0;
+        add(a); add(b); add(c); add(d); add(e); add(f); add(g); add(h);
+    }
+
+    void bringToFront(Widget w) {
+        if (w == null || indexOf(w) < 0) return;
+        front = front + 1;
+        w.setStyle("position: relative; z-index: " + front.toString());
+    }
+}
+
+/** top, then left | center | right, then bottom. The center takes the remaining room. */
+class BorderBox extends Layout {
+    public Widget top;
+    public Widget left;
+    public Widget center;
+    public Widget right;
+    public Widget bottom;
+
+    BorderBox(int spacing = 8) {
+        gap(spacing);
+        setStyle("min-height: calc(100vh - 32px)");
+    }
+
+    void setTop(Widget w) { top = place(top, w, "top"); }
+    void setLeft(Widget w) { left = place(left, w, "left"); }
+    void setCenter(Widget w) { center = place(center, w, "center"); }
+    void setRight(Widget w) { right = place(right, w, "right"); }
+    void setBottom(Widget w) { bottom = place(bottom, w, "bottom"); }
+
+    Widget place(Widget old, Widget w, string slot) {
+        if (old != null) remove(old);
+        if (w == null) return null;
+        children.add(w);
+        if (win != null) w.mount(win, id + ":" + slot);
+        return w;
+    }
+
+    override void remove(Widget w) {
+        if (w == null) return;
+        int i = indexOf(w);
+        if (i < 0) return;
+        children.removeAt(i);
+        if (win != null) win.op("remove", UiArg.s("id", w.id));
+        w.unmount();
+        if (top != null && top.id == w.id) top = null;
+        if (left != null && left.id == w.id) left = null;
+        if (center != null && center.id == w.id) center = null;
+        if (right != null && right.id == w.id) right = null;
+        if (bottom != null && bottom.id == w.id) bottom = null;
+    }
+
+    override void add(Widget w) { setCenter(w); }
+
+    override void render(string parent) {
+        win.op("border", UiArg.s("p", parent) + UiArg.s("id", id));
+        if (top != null) top.mount(win, id + ":top");
+        if (left != null) left.mount(win, id + ":left");
+        if (center != null) center.mount(win, id + ":center");
+        if (right != null) right.mount(win, id + ":right");
+        if (bottom != null) bottom.mount(win, id + ":bottom");
+    }
+}

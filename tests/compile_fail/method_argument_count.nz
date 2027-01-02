@@ -1,0 +1,6 @@
+// EXPECT: Wrong number of arguments for A.f()
+package tests.compilefail;
+
+class A { void f(int a) { } }
+A a = A();
+a.f(1, 2);

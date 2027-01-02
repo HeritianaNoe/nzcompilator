@@ -114,3 +114,18 @@ class Paint {
         return JsonDocument(m).getString("value");
     }
 }
+
+/** The canvas as a widget: place it in any layout, then draw through paint(). */
+class PaintBox extends Widget {
+    public int width;
+    public int height;
+    PaintBox(int w = 640, int h = 400) { width = w; height = h; }
+    override void render(string parent) {
+        win.op("p.create", UiArg.s("p", parent) + UiArg.s("id", id) + UiArg.n("w", width) + UiArg.n("h", height));
+    }
+    /** Only once the widget is shown in a window. */
+    Paint paint() {
+        if (win == null) throw "PaintBox: add it to the window before drawing";
+        return Paint(win, id);
+    }
+}

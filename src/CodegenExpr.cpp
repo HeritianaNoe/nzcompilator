@@ -1346,16 +1346,19 @@ llvm::Value* Codegen::genCall(CallExpr* c) {
                 llvm::Value* obj = genExpr(mem->object.get());
                 if (obj) {
                     if (otCi && !otCi->isTemplate) {
+                        // Overload by argument types. The receiver's class need not declare the
+                        // name itself: all the overloads may be inherited.
+                        FunctionDecl* bestDecl = pickOverload(otCi->name, method, c);
+                        llvm::Function* bestFn = bestDecl
+                            ? findImpl(otCi->name, method + "#" + mangleFunction(method, bestDecl->params))
+                            : nullptr;
+                        // no typed match (lambda, empty array...): the class's own declaration
                         auto mit = otCi->methods.find(method);
-                        if (mit != otCi->methods.end() && mit->second.fn) {
-                            MethodInfo& mi = mit->second;
-                            // Overload by argument types, inherited ones included
-                            FunctionDecl* bestDecl = pickOverload(otCi->name, method, c);
-                            if (!bestDecl) bestDecl = mi.decl;
-                            llvm::Function* bestFn = nullptr;
-                            if (bestDecl) bestFn = findImpl(otCi->name, method + "#" + mangleFunction(method, bestDecl->params));
-                            if (!bestFn) bestFn = mi.fn;
-                            if (!bestFn || !bestDecl) return nullptr;
+                        if (!bestFn && mit != otCi->methods.end() && mit->second.fn) {
+                            if (!bestDecl) bestDecl = mit->second.decl;
+                            bestFn = mit->second.fn;
+                        }
+                        if (bestFn) {
                             std::vector<llvm::Value*> args{obj};
                             auto& ps = bestDecl->params;
                             for (size_t i = 0; i < ps.size(); ++i) {

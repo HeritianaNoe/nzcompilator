@@ -190,7 +190,14 @@ FunctionDecl* Codegen::pickOverload(const std::string& cls, const std::string& m
             else if (mangleType(at) == mangleType(pt)) score += 10;
             else if ((at.kind == TypeKind::Int || at.kind == TypeKind::Double) &&
                      (pt.kind == TypeKind::Int || pt.kind == TypeKind::Double)) score += (at.kind == pt.kind) ? 8 : 4;
-            else return;
+            else {
+                // a subclass argument fits a base-class parameter; the nearest base wins
+                int depth = 0;
+                ClassInfo* k = findClass(at.name);
+                while (k && k->name != pt.name && depth < 64) { k = k->base.empty() ? nullptr : findClass(k->base); ++depth; }
+                if (!k || depth >= 64) return;
+                score += depth < 4 ? 8 - depth : 4;
+            }
         }
         if (score > best) { best = score; bestDecl = fd; }   // ties keep the most derived
     };
@@ -615,8 +622,20 @@ void Codegen::genInit(ClassInfo& ci) {
         for (auto& st : static_cast<BlockStmt*>(ci.ctor->body.get())->statements)
             if (isSuperCallStmt(st.get(), ci.base)) { explicitSuper = true; break; }
     }
-    if (b && !explicitSuper && b->init->arg_size() == 1)
-        builder_->CreateCall(b->init, {self});
+    if (b && !explicitSuper) {
+        // implicit super(): the base constructor has no parameter, or only defaulted ones
+        bool callable = true;
+        if (b->ctor) for (auto& p : b->ctor->params) if (!p.defaultValue) callable = false;
+        if (callable) {
+            std::vector<llvm::Value*> args{self};
+            if (b->ctor) for (auto& p : b->ctor->params) {
+                llvm::Type* pt = toLLVMType(p.type);
+                llvm::Value* v = genExpr(p.defaultValue.get());
+                args.push_back(v ? coerceValue(v, pt) : zeroOf(pt));
+            }
+            builder_->CreateCall(b->init, args);
+        }
+    }
 
     if (ci.ctor && ci.ctor->body) {
         inInit_ = true;

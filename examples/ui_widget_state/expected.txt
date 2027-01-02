@@ -1,0 +1,13 @@
+true
+padding: 8px 8px 8px 8px; margin: 8px 8px 8px 10px; 
+2
+3
+2
+mg
+fr 1
+-1
+Aina
+0 -1
+1 true
+2
+Aina

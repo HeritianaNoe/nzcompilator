@@ -168,6 +168,7 @@ if(NOT MSVC)    # needs the prebuilt runtime; MSVC builds are covered by the pac
                      ../tests/run/system_properties
                      ../tests/run/system_thread_pool
                      ../tests/run/system_thread_pool_errors
+                     ../tests/run/inherited_overload ui_widget_state
                      array_functions)
     set_tests_properties(runtime_behaviour_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()

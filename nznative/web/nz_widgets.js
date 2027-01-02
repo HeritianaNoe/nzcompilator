@@ -10,7 +10,12 @@
     return e;
   };
   const byId = id => document.getElementById(id);
-  const host = p => (p && els.get(p)?.box) || byId('nz-content');
+  // parent: "" (window), a layout id, or "id:slot" for a BorderBox
+  const host = p => {
+    const [id, slot] = String(p || '').split(':');
+    const e = els.get(id);
+    return (e && (slot ? e.slots?.[slot] : e.box)) || byId('nz-content');
+  };
   const drop = id => {
     const old = els.get(id);
     if (!old) return;
@@ -24,6 +29,54 @@
     host(m.p).append(root);
   };
   const clickable = (node, id) => node.addEventListener('click', ev => { ev.preventDefault(); emit(id, 'click'); });
+
+  // ---- layouts ----
+  ops.box = m => add(m, make('div', m.value));
+  ops.border = m => {
+    const root = make('div', 'd-flex flex-column'), middle = make('div', 'd-flex flex-row flex-grow-1');
+    const slots = { top: make('div'), left: make('div'), center: make('div', 'flex-grow-1'), right: make('div'), bottom: make('div') };
+    middle.style.gap = 'inherit';
+    middle.append(slots.left, slots.center, slots.right);
+    root.append(slots.top, middle, slots.bottom);
+    add(m, root);
+    els.get(m.id).slots = slots;
+  };
+  ops.css = m => {
+    const e = els.get(m.id);
+    if (!e) return;
+    // Bootstrap margin utilities are !important and would win over setMargin()
+    if (/(^|;)\s*margin/i.test(m.value)) e.root.classList.remove('mb-1', 'mb-2', 'mb-3');
+    e.root.style.cssText += ';' + m.value;
+  };
+  ops.combo = m => {
+    const s = make('select', 'form-select');
+    s.addEventListener('change', () => emit(m.id, 'change', { value: s.value }));
+    add(m, s);
+  };
+  ops.listview = m => add(m, make('div', 'list-group'));
+  ops.items = m => {
+    const e = els.get(m.id);
+    if (!e) return;
+    const items = JSON.parse(m.value);
+    if (e.ctl.tagName === 'SELECT') {
+      e.ctl.replaceChildren(...items.map((text, i) => { const o = make('option', '', text); o.value = i; return o; }));
+    } else {
+      e.ctl.replaceChildren(...items.map((text, i) => {
+        const b = make('button', 'list-group-item list-group-item-action', text); b.type = 'button';
+        b.addEventListener('click', () => { select(m.id, i); emit(m.id, 'change', { value: String(i) }); });
+        return b;
+      }));
+    }
+    select(m.id, m.index);
+  };
+  const select = (id, index) => {
+    const ctl = els.get(id)?.ctl;
+    if (!ctl) return;
+    if (ctl.tagName === 'SELECT') { ctl.selectedIndex = index; return; }
+    ctl.dataset.index = index;
+    [...ctl.children].forEach((b, i) => b.classList.toggle('active', i === index));
+  };
+  ops.select = m => select(m.id, m.index);
 
   ops.row = m => add(m, make('div', 'd-flex flex-wrap gap-2 align-items-end mb-2'));
   ops.column = m => add(m, make('div', 'd-flex flex-column gap-2 mb-2'));
@@ -68,12 +121,20 @@
     els.set(m.id, { root: li, ctl: a, label: a, box: li });
     els.get(m.p)?.box.append(li);
   };
-  ops.menusep = m => { const li = make('li'); li.append(make('hr', 'dropdown-divider')); els.get(m.p)?.box.append(li); };
+  ops.menusep = m => {
+    const li = make('li'); li.append(make('hr', 'dropdown-divider'));
+    if (m.id) els.set(m.id, { root: li, ctl: li, label: li, box: li });
+    els.get(m.p)?.box.append(li);
+  };
   ops.tool = m => {
     const b = make('button', 'btn btn-sm btn-' + (m.style || 'outline-secondary'), m.text); b.type = 'button'; b.title = m.hint;
     clickable(b, m.id); drop(m.id); els.set(m.id, { root: b, ctl: b, label: b, box: b }); byId('nz-toolbar').append(b);
   };
-  ops.toolsep = () => byId('nz-toolbar').append(make('div', 'vr'));
+  ops.toolsep = m => {
+    const bar = make('div', 'vr');
+    if (m.id) { drop(m.id); els.set(m.id, { root: bar, ctl: bar, label: bar, box: bar }); }
+    byId('nz-toolbar').append(bar);
+  };
 
   ops.dialog = m => {
     const wrap = make('div', 'modal fade'); wrap.tabIndex = -1;
@@ -136,8 +197,14 @@
 
   // JavaScript <-> NZ
   const reply = (seq, value, checked = false) => window.nz.send({ cmd: 'reply', seq, value: String(value ?? ''), checked });
-  ops.get = m => { const e = els.get(m.id);
-    reply(m.seq, e ? ('value' in e.ctl && e.ctl.tagName === 'INPUT' ? e.ctl.value : e.label.textContent) : '', !!e?.ctl.checked); };
+  const current = e => {
+    const c = e.ctl;
+    if (c.tagName === 'INPUT') return c.value;
+    if (c.tagName === 'SELECT') return c.selectedIndex;
+    if (c.dataset.index !== undefined) return c.dataset.index;
+    return e.label.textContent;
+  };
+  ops.get = m => { const e = els.get(m.id); reply(m.seq, e ? current(e) : '', !!e?.ctl.checked); };
   ops.html = m => host(m.p).insertAdjacentHTML('beforeend', m.value);
   ops.js = m => { const s = make('script'); s.textContent = m.value; document.body.append(s); s.remove(); };
   ops.send = m => (user[m.name] || []).forEach(fn => fn(m.value));

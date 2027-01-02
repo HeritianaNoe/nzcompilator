@@ -1,0 +1,24 @@
+// Regression: overloads inherited from a base class, subclass arguments, implicit super() with defaults.
+package tests.run.inheritedoverload;
+
+class Base {
+    public string id;
+    Base(string name = "base") { id = name; }
+    void set(int a) { write("one"); }
+    void set(int a, int b, int c, int d) { write("four"); }
+    void put(Base b) { write("put {b.id}"); }
+    void put(Base b, int n) { write("put {b.id} {n}"); }
+}
+class Middle extends Base {
+    Middle(int x = 0) { }
+}
+class Leaf extends Middle {
+    Leaf() { }
+}
+
+Leaf leaf = Leaf();
+write(leaf.id);
+leaf.set(1);
+leaf.set(1, 2, 3, 4);
+leaf.put(Middle(), 7);
+leaf.put(leaf);

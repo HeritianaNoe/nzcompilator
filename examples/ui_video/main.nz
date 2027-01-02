@@ -1,6 +1,7 @@
 // Vidéo dans une fenêtre : lecture par le WebView (H.264), infos et miniature par nz.video.
 package examples.uivideo;
 
+import nz.ui.layouts;
 import nz.ui.widgets;
 import nz.system;
 import nz.stream.video;
@@ -25,19 +26,23 @@ if (ui == null) {
     write("Pas de WebView (ou NZ_HEADLESS=1).");
     exit(0);
 }
-ui.heading("", "h", "Vidéo");
-ui.video("", "player", "video/sample.mp4", 480);
-ui.row("", "r");
-ui.button("r", "play", "Lire");
-ui.button("r", "pause", "Pause", "secondary");
-ui.label("", "info", info);
-if (thumb != "") ui.image("", "thumb", thumb, 160);
+VBox root = VBox(8);
+root.setPadding(8);
+
+Label heading = Label("Vidéo");
+heading.setStyle("font-size: 24px");
+VideoView player = VideoView("video/sample.mp4", 480);
+Button play = Button("Lire");
+Button pause = Button("Pause", "secondary");
+root.addAll(heading, player, HBox(8, play, pause), Label(info));
+if (thumb != "") root.add(ImageView(thumb, 160));
+ui.add(root);
 
 UiEvent e = ui.waitEvent();
 while (e != null) {
-    if (e.matches("play", "click")) ui.play("player");
-    else if (e.matches("pause", "click")) ui.pause("player");
-    else if (e.matches("player", "ended")) ui.toast("Fin de la vidéo");
+    if (play.clicked(e)) player.play();
+    else if (pause.clicked(e)) player.pause();
+    else if (player.ended(e)) ui.toast("Fin de la vidéo");
     else if (e.type == "error") ui.toast("Lecture impossible : " + e.value);
     e = ui.waitEvent();
 }

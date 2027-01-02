@@ -70,7 +70,7 @@ class UiWindow {
         if (nz_webview_available() == 0) return null;
         int app = nz_app_create_handle();
         if (app == 0) return null;
-        string page = r"""<!doctype html><html><head><meta charset="utf-8"><!--nz:bootstrap-css--><style>#nz-menu:empty,#nz-toolbar:empty{display:none!important}</style></head>
+        string page = r"""<!doctype html><html><head><meta charset="utf-8"><!--nz:bootstrap-css--><style>#nz-menu:empty,#nz-toolbar:empty{display:none!important}.nz-hidden{display:none!important}.nz-stack>*{grid-area:1/1}</style></head>
 <body><nav id="nz-menu" class="d-flex gap-1 p-1 bg-body-secondary"></nav>
 <div id="nz-toolbar" class="d-flex gap-2 p-2 border-bottom"></div>
 <main id="nz-content" class="container-fluid p-3"></main>
@@ -158,5 +158,71 @@ class UiWindow {
             nz_app_destroy_handle(app);
             window = 0;
         }
+    }
+}
+
+int nzWidgetSeq = 0;
+
+/** Base of every widget and layout. It keeps its state, so it can be set up before being shown. */
+class Widget {
+    public string id;
+    public string css;
+    public UiWindow win;
+
+    Widget() {
+        nzWidgetSeq = nzWidgetSeq + 1;
+        id = "nzw" + nzWidgetSeq.toString();
+        css = "";
+    }
+
+    /** One or more CSS declarations: "color: red; font-size: 20px". */
+    void setStyle(string style) {
+        if (style == "") return;
+        css = css + style + "; ";
+        if (win != null) sendStyle(style);
+    }
+    void setPadding(int all) { setPadding(all, all, all, all); }
+    /** CSS order: top, right, bottom, left. */
+    void setPadding(int top, int right, int bottom, int left) {
+        setStyle("padding: " + top.toString() + "px " + right.toString() + "px " + bottom.toString() + "px " + left.toString() + "px");
+    }
+    void setMargin(int all) { setStyle("margin: " + all.toString() + "px"); }
+    /** CSS order: top, right, bottom, left. */
+    void setMargin(int top, int right, int bottom, int left) {
+        setStyle("margin: " + top.toString() + "px " + right.toString() + "px " + bottom.toString() + "px " + left.toString() + "px");
+    }
+    void setVisible(bool on) {
+        if (on) setClass("nz-hidden", false);
+        else setClass("nz-hidden", true);
+    }
+    void setEnabled(bool on) {
+        if (win != null) win.op("enable", UiArg.s("id", id) + UiArg.b("on", on));
+    }
+    void setClass(string classes, bool on = true) {
+        if (win != null) win.op("cls", UiArg.s("id", id) + UiArg.s("value", classes) + UiArg.b("on", on));
+    }
+
+    bool clicked(UiEvent e) { return e != null && e.matches(id, "click"); }
+    bool changed(UiEvent e) { return e != null && e.matches(id, "change"); }
+
+    void mount(UiWindow window, string parent) {
+        win = window;
+        render(parent);
+        if (css != "") sendStyle(css);
+    }
+    void unmount() { win = null; }
+    void render(string parent) { }
+    void sendStyle(string style) {
+        win.op("css", UiArg.s("id", id) + UiArg.s("value", style));
+    }
+
+    /** Current value in the page; fallback when not shown or closed. */
+    string query(string fallback) {
+        if (win == null || !win.isOpen()) return fallback;
+        int n = win.nextSeq();
+        win.op("get", UiArg.s("id", id) + UiArg.n("seq", n));
+        string m = win.answer(n);
+        if (m == "") return fallback;
+        return JsonDocument(m).getString("value");
     }
 }

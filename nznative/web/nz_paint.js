@@ -6,7 +6,7 @@
     star: 'Star', polygon: 'RegularPolygon', image: 'Image' };
   const pointer = c => c.stage.getPointerPosition() || { x: 0, y: 0 };
   ops['p.create'] = m => {
-    const box = make('div', 'border rounded bg-white mb-2 d-inline-block');
+    const box = make('div', 'border rounded bg-white mb-2 d-inline-block align-self-start');
     add(m, box);
     const stage = new Konva.Stage({ container: box, width: m.w, height: m.h });
     const layer = new Konva.Layer(); stage.add(layer);

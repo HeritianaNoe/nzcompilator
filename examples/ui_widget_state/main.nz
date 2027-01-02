@@ -1,0 +1,50 @@
+// State of the nz.ui widgets without a window (runs headless).
+package examples.uiwidgetstate;
+
+import nz.ui.layouts;
+import nz.ui.widgets;
+
+Button a = Button("A");
+Button b = Button("B", "secondary");
+write("{a.id != b.id}");
+
+a.setPadding(8);
+a.setMargin(8, 8, 8, 10);
+write(a.css);
+
+HBox row = HBox(10, a, b);
+write("{row.size()}");
+row.addAll(a, Button("C"));
+write("{row.size()}");
+row.remove(b);
+write("{row.size()}");
+
+ComboBox combo = ComboBox();
+combo.addItem("mg");
+combo.addItem("fr");
+write(combo.getSelected());
+combo.setSelected(1);
+combo.removeItem(0);
+write("{combo.getSelected()} {combo.size()}");
+
+ListView list = ListView();
+list.addItem("Aina");
+write("{list.getSelectedIndex()}");
+list.setSelected(0);
+write(list.getSelected());
+list.clearItems();
+write("{list.size()} {list.getSelectedIndex()}");
+
+BorderBox root = BorderBox();
+root.setTop(a);
+root.setTop(b);
+write("{root.size()} {root.top.id == b.id}");
+
+GridBox grid = GridBox(2, 2, 8);
+grid.add(Label("x"), 1, 1);
+grid.add(Label("y"));
+write("{grid.size()}");
+
+TextField name = TextField("Anarana", "", "Hery");
+name.setText("Aina");
+write(name.getText());

@@ -1,6 +1,7 @@
 // nz.ui.widgets : boutons, champs, cases, menu, barre d'outils, dialogues, événements.
 package examples.uiwidgets;
 
+import nz.ui.layouts;
 import nz.ui.widgets;
 import nz.system;
 
@@ -10,49 +11,62 @@ if (ui == null) {
     exit(0);
 }
 
-ui.menu("mFile", "Fichier");
-ui.menuItem("mFile", "mNew", "Nouveau");
-ui.menuSeparator("mFile");
-ui.menuItem("mFile", "mQuit", "Quitter");
-ui.toolButton("tNew", "Nouveau");
-ui.toolSeparator();
-ui.toolButton("tDark", "Thème sombre");
+// menu
+Menu file = Menu("Fichier");
+MenuItem newItem = MenuItem("Nouveau");
+MenuItem quitItem = MenuItem("Quitter");
+file.add(newItem);
+file.addSeparator();
+file.add(quitItem);
+ui.add(file);
 
-ui.panel("", "form", "Formulaire");
-ui.textField("form", "name", "Nom", "Votre nom");
-ui.checkbox("form", "news", "Recevoir les nouvelles");
-ui.row("form", "langs");
-ui.radio("langs", "mg", "lang", "Malagasy", true);
-ui.radio("langs", "fr", "lang", "Français");
-ui.row("form", "buttons");
-ui.button("buttons", "save", "Enregistrer");
-ui.button("buttons", "reset", "Effacer", "outline-danger");
-ui.label("", "status", "Prêt.");
+// barre d'outils
+ToolButton newTool = ToolButton("Nouveau");
+ToolButton darkTool = ToolButton("Thème sombre");
+ui.add(newTool);
+ui.add(ToolSeparator());
+ui.add(darkTool);
+
+// formulaire
+TextField name = TextField("Nom", "Votre nom");
+CheckBox news = CheckBox("Recevoir les nouvelles");
+RadioButton mg = RadioButton("lang", "Malagasy", true);
+RadioButton fr = RadioButton("lang", "Français");
+Button save = Button("Enregistrer");
+Button reset = Button("Effacer", "outline-danger");
+
+Panel form = Panel("Formulaire");
+form.addAll(name, news, HBox(16, mg, fr), HBox(8, save, reset));
+
+Label status = Label("Prêt.");
+VBox root = VBox(8, form, status);
+root.setPadding(8);
+ui.add(root);
 
 bool dark = false;
 UiEvent e = ui.waitEvent();
 while (e != null) {
-    if (e.matches("save", "click") || e.matches("name", "enter")) {
-        string name = ui.value("name");
-        if (name == "") {
+    if (save.clicked(e) || name.entered(e)) {
+        string value = name.getText();
+        if (value == "") {
             ui.alert("dName", "Nom manquant", "Écrivez votre nom.");
         } else {
-            string lang = ui.isChecked("mg") ? "mg" : "fr";
-            ui.setText("status", "Enregistré : " + name + " (" + lang + ")");
+            string lang = mg.isChecked() ? "mg" : "fr";
+            status.setText("Enregistré : " + value + " (" + lang + ")");
             ui.toast("Tafiditra !");
         }
-    } else if (e.matches("reset", "click") || e.matches("tNew", "click") || e.matches("mNew", "click")) {
+    } else if (reset.clicked(e) || newTool.clicked(e) || newItem.clicked(e)) {
         ui.confirm("dReset", "Effacer", "Effacer le formulaire ?");
     } else if (e.matches("dReset", "dialog") && e.checked) {
-        ui.setValue("name", "");
-        ui.setChecked("news", false);
-        ui.setText("status", "Effacé.");
-    } else if (e.matches("news", "change")) {
-        ui.setText("status", e.checked ? "Abonné" : "Non abonné");
-    } else if (e.matches("tDark", "click")) {
+        name.setText("");
+        news.setChecked(false);
+        status.setText("Effacé.");
+    } else if (news.changed(e)) {
+        status.setText(e.checked ? "Abonné" : "Non abonné");
+    } else if (darkTool.clicked(e)) {
         dark = !dark;
         ui.theme(dark ? "dark" : "light");
-    } else if (e.matches("mQuit", "click")) {
+    } else if (quitItem.clicked(e)) {
         break;
     } else if (e.type == "error") {
         write("Erreur UI : " + e.value);

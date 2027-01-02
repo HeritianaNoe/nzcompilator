@@ -1,6 +1,7 @@
 // Images et audio dans une fenêtre. Fichiers : assets/images, assets/audio.
 package examples.uiaudioimages;
 
+import nz.ui.layouts;
 import nz.ui.widgets;
 import nz.system;
 import nz.images;
@@ -24,18 +25,21 @@ if (ui == null) {
     write("Pas de WebView (ou NZ_HEADLESS=1).");
     exit(0);
 }
-ui.heading("", "h", "Images et audio");
-ui.image("", "img", "images/sample.png", 320);
-ui.label("", "info", info);
-ui.audio("", "player", "audio/sample.wav");
-ui.row("", "r");
-ui.button("r", "playNz", "Jouer avec nz.audio");
-ui.button("r", "stopNz", "Arrêter", "secondary");
+VBox root = VBox(8);
+root.setPadding(8);
+
+Label heading = Label("Images et audio");
+heading.setStyle("font-size: 24px");
+Button playNz = Button("Jouer avec nz.audio");
+Button stopNz = Button("Arrêter", "secondary");
+root.addAll(heading, ImageView("images/sample.png", 320), Label(info),
+    AudioPlayer("audio/sample.wav"), HBox(8, playNz, stopNz));
+ui.add(root);
 
 Sound s = null;
 UiEvent e = ui.waitEvent();
 while (e != null) {
-    if (e.matches("playNz", "click")) {
+    if (playNz.clicked(e)) {
         try {
             Audio.init();
             if (s == null) s = Sound.load(dir + "/audio/sample.wav");
@@ -44,7 +48,7 @@ while (e != null) {
         } catch (ex) {
             ui.toast("Audio : " + ex);
         }
-    } else if (e.matches("stopNz", "click")) {
+    } else if (stopNz.clicked(e)) {
         if (s != null) s.stop();
     } else if (e.type == "error") {
         ui.toast("Lecture impossible : " + e.value);
