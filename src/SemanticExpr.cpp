@@ -543,6 +543,25 @@ void SemanticAnalyzer::analyzeExpr(Expr* expr) {
                 }
             }
 
+            // obj.method(...): some overload, inherited ones included, must accept this many arguments
+            if (c->callee->kind == ExprKind::Member) {
+                auto* cm = static_cast<MemberExpr*>(c->callee.get());
+                const Type ot = typeOf(cm->object.get());
+                if ((ot.kind == TypeKind::Class || ot.kind == TypeKind::Struct) && !ot.name.empty()) {
+                    MemberInfo mi;
+                    lookupMember(ot.name, cm->member, mi);
+                    bool fits = false;
+                    for (FunctionDecl* fn : mi.methods) {
+                        size_t required = 0;
+                        for (size_t i = 0; i < fn->params.size(); ++i)
+                            if (!fn->params[i].defaultValue) required = i + 1;
+                        if (c->args.size() >= required && c->args.size() <= fn->params.size()) fits = true;
+                    }
+                    if (!fits && !mi.unknown && !mi.methods.empty())
+                        error(c->location, "Wrong number of arguments for " + ot.name + "." + cm->member + "()");
+                }
+            }
+
             if (c->callee->kind == ExprKind::Ident) {
                 auto* id = static_cast<IdentExpr*>(c->callee.get());
                 std::vector<Symbol*> candidates;
