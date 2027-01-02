@@ -1,0 +1,7 @@
+import org.a.user;
+import org.b.user;
+
+org.a.user.User x = org.a.user.User();
+org.b.user.User y = org.b.user.User.make();
+write("{x.name()} {y.name()} {y.years()} {org.a.user.User().name()}");
+write("org.a.user.User");

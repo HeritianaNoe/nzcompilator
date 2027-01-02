@@ -1,0 +1,8 @@
+package org.b.user;
+
+class User {
+    private int age = 7;
+    public string name() { return "b"; }
+    public int years() { return age; }
+    public static User make() { return User(); }
+}

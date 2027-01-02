@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,6 +64,19 @@ public:
                ",\"message\":" + jsonString(message) + "}";
     }
 
+    // Internal name -> name shown to the user (org.b.user.User, see Qualify.hpp).
+    static std::map<std::string, std::string>& displayNames() {
+        static std::map<std::string, std::string> names;
+        return names;
+    }
+
+    static std::string readable(std::string message) {
+        for (const auto& n : displayNames())
+            for (size_t p = message.find(n.first); p != std::string::npos; p = message.find(n.first, p + n.second.size()))
+                message.replace(p, n.first.size(), n.second);
+        return message;
+    }
+
     // A driver error that has no source position.
     static std::string plain(const std::string& file, const std::string& message) {
         if (json()) return jsonLine(file, 0, 0, 0, "error", message);
@@ -105,8 +119,9 @@ public:
     }
 
     // "file:line:col: severity: message" (+ source excerpt when the file is registered).
-    static std::string format(const Token& at, const std::string& severity, const std::string& message,
+    static std::string format(const Token& at, const std::string& severity, const std::string& rawMessage,
                               int span = 0) {
+        const std::string message = readable(rawMessage);
         if (json())
             return jsonLine(fileName(at.file), at.line, at.column, span > 0 ? span : tokenSpan(at),
                             severity, message);

@@ -1,0 +1,5 @@
+package org.a.user;
+
+class User {
+    public string name() { return "a"; }
+}

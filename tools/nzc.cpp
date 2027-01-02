@@ -23,6 +23,7 @@
 #include "SemanticAnalyzer.hpp"
 #include "Diagnostics.hpp"
 #include "PackageName.hpp"
+#include "Qualify.hpp"
 #include "Project.hpp"
 #ifndef NZC_CHECK_ONLY            // NZC_CHECK_ONLY: front-end only build (no LLVM), used by the test-suite
 #include "Codegen.hpp"
@@ -96,11 +97,19 @@ struct UnitLoader {
     std::vector<std::string> stack;
     std::map<std::string, std::string> declaredIn;   // top-level name -> file
     std::vector<DeclPtr> decls;
+    Qualifier qualifier;                             // same type name in several packages
     fs::path installDir;                             // where nzc lives: fallback for lib/*.nz
     const nzproj::Project* project = nullptr;        // build.json: package -> files
 
     bool loadPackage(const std::vector<fs::path>& files, const std::string& packageName,
                      const fs::path& entryFile) {
+        // all files of one package see each other's types, whatever the loading order
+        for (const auto& f : files) {
+            std::error_code ec;
+            if (!fs::is_regular_file(f, ec)) continue;
+            for (const auto& type : Qualifier::localTypes(Qualifier::words(readFile(f.string()))))
+                qualifier.declare(type, packageName);
+        }
         for (const auto& f : files) {
             std::error_code ec;
             if (fs::equivalent(f, entryFile, ec)) continue;
@@ -189,17 +198,30 @@ struct UnitLoader {
                 if (t.type == TokenType::Ident && (t.lexeme == "Date" || t.lexeme == "Time" || t.lexeme == "DateTime"))
                     usesDateTime = true;
         }
-        std::unique_ptr<CompilationUnit> unit;
+        // Package of this file: declared, else expected by the import, else its directory name.
+        std::string ownPackage = expectedPackage;
+        {
+            const auto w = Qualifier::words(source);
+            for (size_t i = 0; i + 1 < w.size(); ++i)
+                if (w[i].text == "package") {
+                    ownPackage = w[i + 1].text;
+                    for (size_t k = i + 2; k + 1 < w.size() && w[k].text == "."; k += 2) ownPackage += "." + w[k + 1].text;
+                    break;
+                }
+            if (ownPackage.empty()) ownPackage = fs::path(key).parent_path().filename().string();
+        }
         int syntaxErrors = 0;
+        auto parse = [&](const std::string& text) {
+        std::unique_ptr<CompilationUnit> unit;
         try {
 #ifdef NZ_USE_ANTLR_FRONTEND
             // ANTLR shadow parse + legacy AST compatibility bridge.
             // The bridge preserves existing AST, semantic analysis and LLVM behavior.
             ANTLRFrontend frontend;
-            unit = frontend.parse(source, file.string(), fileId);
+            unit = frontend.parse(text, file.string(), fileId);
             syntaxErrors = unit ? 0 : 1;
 #else
-            Lexer lexer(source, fileId);
+            Lexer lexer(text, fileId);
             Parser parser(lexer);
             unit = parser.parseCompilationUnit(file.string());
             syntaxErrors = parser.errorCount();
@@ -208,6 +230,10 @@ struct UnitLoader {
             std::cerr << Diagnostics::format(e.token, "error", e.message) << "\n";
             syntaxErrors = 1;
         }
+        return unit;
+        };
+        const std::string parsedText = Qualifier::placeholders(source, ownPackage);
+        std::unique_ptr<CompilationUnit> unit = parse(parsedText);
         if (!unit) {
             if (!Diagnostics::json())
                 std::cerr << file.string() << ": " << syntaxErrors << " syntax error" << (syntaxErrors == 1 ? "" : "s")
@@ -317,7 +343,19 @@ struct UnitLoader {
             if (!load(target, false, true, imp->isPackageStyle ? imp->path : "")) return false;
         }
 
-        // 2. this file's own declarations
+        // 2. types with the same name in several packages: rewrite this file to unique names
+        for (const auto& type : Qualifier::localTypes(Qualifier::words(source))) qualifier.declare(type, ownPackage);
+        std::string resolved;
+        if (!qualifier.resolve(source, ownPackage, fileId, resolved)) {
+            Diagnostics::errorReported();
+            return false;
+        }
+        if (resolved != parsedText) {
+            unit = parse(resolved);
+            if (!unit) return false;
+        }
+
+        // 3. this file's own declarations
         for (auto& d : unit->declarations) {
             if (d->kind == DeclKind::Import || d->kind == DeclKind::Package) continue;
             std::string name;

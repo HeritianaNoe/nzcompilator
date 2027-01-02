@@ -176,6 +176,10 @@ endif()
 add_test(NAME project_cli_e2e COMMAND sh ${CMAKE_SOURCE_DIR}/tests/project_cli.sh $<TARGET_FILE:nzc>)
 set_tests_properties(project_cli_e2e PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 
+# same class name in two packages, written with the full name
+add_test(NAME qualified_names_e2e COMMAND sh ${CMAKE_SOURCE_DIR}/tests/qualified.sh $<TARGET_FILE:nzc> ${CMAKE_SOURCE_DIR}/tests/qualified)
+set_tests_properties(qualified_names_e2e PROPERTIES TIMEOUT 300)
+
 # Sanitizers for the C runtime and its tests only (LLVM / nzc stay uninstrumented):
 #   cmake -B build-asan -DNZ_SANITIZE="address,undefined"
 #   cmake -B build-tsan -DNZ_SANITIZE=thread
